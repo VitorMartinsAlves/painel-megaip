@@ -1,6 +1,7 @@
 import os
 import json
 import hmac
+import hashlib
 import secrets
 import sqlite3
 import threading
@@ -46,6 +47,12 @@ def clean_state(data):
         val = data.get(key)
         if not isinstance(val, str) or len(val) > limit:
             raise ValueError("Texto inválido.")
+        try:
+            val.encode("utf-8")
+        except UnicodeEncodeError:
+            raise ValueError("Texto contém caracteres inválidos.") from None
+        if any(ord(ch) < 32 or ord(ch) == 127 or ch in "\u2028\u2029" for ch in val):
+            raise ValueError("Use texto em uma única linha.")
         out[key] = val.strip()
     return out
 
@@ -68,10 +75,17 @@ def create_app(data_dir=None, password=None):
     with closing(db()) as con, con:
         con.execute("CREATE TABLE IF NOT EXISTS state (id INTEGER PRIMARY KEY CHECK(id=1), version INTEGER NOT NULL, payload TEXT NOT NULL, updated TEXT)")
         con.execute("INSERT OR IGNORE INTO state VALUES (1, 0, ?, NULL)", (json.dumps(initial_state()),))
+    def revision(version, updated, data):
+        encoded = json.dumps([version, updated, data], sort_keys=True, ensure_ascii=True, separators=(",", ":"))
+        return hashlib.sha256(encoded.encode("ascii")).hexdigest()
+    def snapshot(row):
+        data = json.loads(row["payload"])
+        return {"version": row["version"], "updated": row["updated"], "data": data,
+                "revision": revision(row["version"], row["updated"], data)}
     def read():
         with closing(db()) as con:
             row = con.execute("SELECT * FROM state WHERE id=1").fetchone()
-        return {"version": row["version"], "updated": row["updated"], "data": json.loads(row["payload"])}
+        return snapshot(row)
     def authorized():
         if not session.get("admin"):
             abort(401)
@@ -127,7 +141,7 @@ def create_app(data_dir=None, password=None):
             attempts[ip] = (start, count + 1)
         body = request.get_json(silent=True)
         supplied = body.get("password", "") if isinstance(body, dict) else ""
-        if not isinstance(supplied, str) or not hmac.compare_digest(supplied.encode(), password.encode()):
+        if not isinstance(supplied, str) or not hmac.compare_digest(supplied.encode("utf-8", errors="surrogatepass"), password.encode("utf-8")):
             return jsonify(error="Senha incorreta."), 401
         with lock:
             attempts.pop(ip, None)
@@ -147,17 +161,24 @@ def create_app(data_dir=None, password=None):
         try:
             if not isinstance(body, dict):
                 raise ValueError("Dados inválidos.")
-            version = number(body.get("version"), 0, 2**63-2, False)
+            version = number(body.get("version"), 0, 2**53-2, False)
+            base_revision = body.get("revision")
+            if base_revision is not None and (not isinstance(base_revision, str) or len(base_revision) != 64 or any(c not in "0123456789abcdef" for c in base_revision)):
+                raise ValueError("Revisão inválida.")
             data = clean_state(body.get("data"))
         except ValueError as exc:
             return jsonify(error=str(exc)), 400
         updated = datetime.now(timezone.utc).isoformat()
         with closing(db()) as con, con:
+            con.execute("BEGIN IMMEDIATE")
+            current = snapshot(con.execute("SELECT * FROM state WHERE id=1").fetchone())
+            if base_revision is not None and not hmac.compare_digest(base_revision, current["revision"]):
+                return jsonify(error="Os dados do servidor mudaram. Recarregue antes de salvar."), 409
             result = con.execute("UPDATE state SET version=version+1,payload=?,updated=? WHERE id=1 AND version=?",
                                  (json.dumps(data, ensure_ascii=False), updated, version))
             if result.rowcount != 1:
                 return jsonify(error="Outra publicação ocorreu. Recarregue antes de salvar."), 409
-        return jsonify(version=version+1, data=data, updated=updated)
+        return jsonify(version=version+1, data=data, updated=updated, revision=revision(version+1, updated, data))
     return app
 
 if __name__ == "__main__":
