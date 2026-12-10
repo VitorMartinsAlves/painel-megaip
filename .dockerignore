@@ -1,0 +1,7 @@
+.git
+.env
+.venv
+.player-venv
+data
+windows/player.json
+__pycache__

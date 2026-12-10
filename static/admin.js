@@ -1,0 +1,52 @@
+"use strict";
+const $=id=>document.getElementById(id);
+const names=["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
+const panels=[4,8,9,6,5,10,7,12,3,2,11,13];
+const keys=["installed","cancelled","additional"];
+let token="",version=0,dirty=false;
+const fmt=n=>n===null?"—":n.toLocaleString("pt-BR");
+async function api(path,method="GET",data){
+ const r=await fetch(path,{method,cache:"no-store",headers:{"Content-Type":"application/json","X-CSRF-Token":token},...(data===undefined?{}:{body:JSON.stringify(data)})});
+ if(!r.ok){let body={};try{body=await r.json()}catch{}throw Error(body.error||"Falha na comunicação ("+r.status+").");}
+ return r.json();
+}
+function error(e){$("error").textContent=e.message||String(e)}
+function number(el){return el.value===""?null:el.valueAsNumber}
+function saldo(i){
+ const vals=keys.map(k=>number($(k+i)));
+ $("balance"+i).textContent=fmt(vals[0]===null?null:vals[0]-(vals[1]??0)-(vals[2]??0));
+}
+function build(){
+ for(const id of ["compare1","compare2"])names.forEach((n,i)=>$(id).add(new Option(n,i+1)));
+ names.forEach((n,i)=>{
+  const tr=document.createElement("tr"),name=document.createElement("td");
+  name.textContent=n;const small=document.createElement("small");small.textContent="Tela "+panels[i];name.append(small);tr.append(name);
+  keys.forEach(k=>{const td=document.createElement("td"),input=document.createElement("input");input.type="number";input.min=0;input.max=100000000;input.step=1;input.id=k+i;input.placeholder="—";input.setAttribute("aria-label",n+" "+({installed:"instalações",cancelled:"cancelamentos",additional:"cancelamentos adicionais"}[k]));input.addEventListener("input",()=>saldo(i));td.append(input);tr.append(td)});
+  const td=document.createElement("td");td.id="balance"+i;td.className="saldo";tr.append(td);$("months").append(tr);
+ });
+ [1,...panels].forEach((p,i)=>{const b=document.createElement("button");b.type="button";b.textContent=i===0?"Painel 01 — Consolidado":names[i-1];const s=document.createElement("small");s.textContent=i===0?"3840 × 2160":"Tela "+p+" · 1080p";b.append(s);b.onclick=()=>{document.querySelectorAll("#wall button").forEach(x=>x.classList.toggle("active",x===b));$("preview").src="/display/"+p;$("open-preview").href="/display/"+p;$("preview-title").textContent="Painel "+String(p).padStart(2,"0")+" — "+(i===0?"Consolidado":names[i-1]);};$("wall").append(b);if(i===0)b.classList.add("active")});
+}
+function loadFields(s){
+ version=s.version;const d=s.data;
+ for(const k of ["year","goal","slogan","footer"])$(k).value=d[k]??"";
+ $("compare1").value=d.compare[0];$("compare2").value=d.compare[1];
+ d.months.forEach((m,i)=>{keys.forEach(k=>$(k+i).value=m[k]??"");saldo(i)});
+ $("updated").textContent=s.updated?"Última publicação: "+new Date(s.updated).toLocaleString("pt-BR")+" · versão "+version:"Nenhuma publicação";
+ dirty=false;
+}
+async function editor(){
+ loadFields(await api("/api/state"));$("login").hidden=true;$("editor").hidden=false;$("logout").hidden=false;
+}
+$("login-form").onsubmit=async e=>{e.preventDefault();$("error").textContent="";try{const s=await api("/api/login","POST",{password:$("password").value});token=s.csrf;$("password").value="";await editor()}catch(e){error(e)}};
+$("state-form").oninput=()=>{dirty=true;$("status").textContent="Alterações não publicadas."};
+$("state-form").onsubmit=async e=>{
+ e.preventDefault();$("error").textContent="";$("publish").disabled=true;
+ try{const d={year:number($("year")),goal:number($("goal")),slogan:$("slogan").value,footer:$("footer").value,compare:[Number($("compare1").value),Number($("compare2").value)],months:names.map((_,i)=>Object.fromEntries(keys.map(k=>[k,number($(k+i))])))};
+ const s=await api("/api/state","PUT",{version,data:d});loadFields(s);$("status").textContent="Publicado. As telas conectadas receberão a atualização automaticamente.";
+ }catch(e){error(e)}finally{$("publish").disabled=false}
+};
+$("reload").onclick=async()=>{if(dirty&&!confirm("Descartar alterações não publicadas?"))return;try{await editor();$("status").textContent="Dados recarregados.";$("error").textContent=""}catch(e){error(e)}};
+$("logout").onclick=async()=>{if(dirty&&!confirm("Descartar alterações não publicadas?"))return;try{await api("/api/logout","POST",{});dirty=false;location.reload()}catch(e){error(e)}};
+window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.returnValue=""}});
+build();
+(async()=>{try{const s=await api("/api/session");token=s.csrf;if(s.admin)await editor();else $("login").hidden=false}catch(e){error(e)}})();

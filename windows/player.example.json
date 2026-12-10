@@ -1,0 +1,18 @@
+{
+  "server": "http://127.0.0.1:8080",
+  "monitors": {
+    "\\\\.\\DISPLAY1": 1,
+    "\\\\.\\DISPLAY2": 2,
+    "\\\\.\\DISPLAY3": 3,
+    "\\\\.\\DISPLAY4": 4,
+    "\\\\.\\DISPLAY5": 5,
+    "\\\\.\\DISPLAY6": 6,
+    "\\\\.\\DISPLAY7": 7,
+    "\\\\.\\DISPLAY8": 8,
+    "\\\\.\\DISPLAY9": 9,
+    "\\\\.\\DISPLAY10": 10,
+    "\\\\.\\DISPLAY11": 11,
+    "\\\\.\\DISPLAY12": 12,
+    "\\\\.\\DISPLAY13": 13
+  }
+}

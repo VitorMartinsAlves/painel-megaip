@@ -1,0 +1,19 @@
+services:
+  painel:
+    build: .
+    ports:
+      - "${PORT:-8080}:8080"
+    environment:
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:?Configure ADMIN_PASSWORD no .env}"
+      COOKIE_SECURE: "${COOKIE_SECURE:-0}"
+      PORT: "8080"
+    volumes:
+      - painel-data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+volumes:
+  painel-data:
