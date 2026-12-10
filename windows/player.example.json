@@ -15,5 +15,6 @@
     "\\\\.\\DISPLAY11": 11,
     "\\\\.\\DISPLAY12": 12,
     "\\\\.\\DISPLAY13": 13
-  }
+  },
+  "keep_display_awake": true
 }

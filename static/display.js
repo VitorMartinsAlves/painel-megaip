@@ -48,7 +48,7 @@ function consolidated(d){
  const remaining=d.goal===null||installed===null?null:Math.max(0,d.goal-installed);
  const annual=[{label:"INSTALAÇÕES",value:installed,color:"#169f41"},{label:"CANCELAMENTOS",value:cancelled,color:"#ff304f"},{label:"FALTA PARA META",value:remaining,color:"#d2d6d2"}];
  text(s,1565,244,"ACUMULADO ANUAL",36,"#fff",700);
- donut(s,1565,485,180,[annual[0],annual[2]]);
+ donut(s,1565,485,180,d.goal!==null&&installed!==null?[annual[0],annual[2]]:[]);
  text(s,1565,465,d.goal===null?"SEM META":fmt(d.goal),49,"#fff",800,"middle",260);
  text(s,1565,520,"META BRUTA",27,"#b9c8bc",600);
  annual.forEach((item,i)=>{const y=750+i*53;rect(s,1300,y-12,25,25,item.color,5);text(s,1345,y,item.label,27,"#fff",600,"start",305);text(s,1810,y,fmt(item.value),36,"#fff",700,"end")});

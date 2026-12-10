@@ -3,12 +3,15 @@ const $=id=>document.getElementById(id);
 const names=["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
 const panels=[4,8,9,6,5,10,7,12,3,2,11,13];
 const keys=["installed","cancelled","additional"];
-let token="",version=0,dirty=false,busy=false;
+let token="",version=0,revision=null,dirty=false,busy=false,reauth=false;
 const fmt=n=>n===null?"—":n.toLocaleString("pt-BR");
 async function api(path,method="GET",data){
- const r=await fetch(path,{method,cache:"no-store",signal:AbortSignal.timeout(12000),headers:{"Content-Type":"application/json","X-CSRF-Token":token},...(data===undefined?{}:{body:JSON.stringify(data)})});
- if(!r.ok){let body={};try{body=await r.json()}catch{}throw Error(body.error||"Falha na comunicação ("+r.status+").");}
- return r.json();
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
+ try{
+  const r=await fetch(path,{method,cache:"no-store",signal:controller.signal,headers:{"Content-Type":"application/json","X-CSRF-Token":token},...(data===undefined?{}:{body:JSON.stringify(data)})});
+  if(!r.ok){let body={};try{body=await r.json()}catch{}const err=Error(body.error||"Falha na comunicação ("+r.status+").");err.status=r.status;throw err;}
+  return await r.json();
+ }finally{clearTimeout(timer)}
 }
 function setBusy(value){
  busy=value;
@@ -31,7 +34,7 @@ function build(){
  [1,...panels].forEach((p,i)=>{const b=document.createElement("button");b.type="button";b.textContent=i===0?"Painel 01 — Consolidado":names[i-1];const s=document.createElement("small");s.textContent=i===0?"3840 × 2160":"Tela "+p+" · 1080p";b.append(s);b.onclick=()=>{document.querySelectorAll("#wall button").forEach(x=>x.classList.toggle("active",x===b));$("preview").src="/display/"+p;$("open-preview").href="/display/"+p;$("preview-title").textContent="Painel "+String(p).padStart(2,"0")+" — "+(i===0?"Consolidado":names[i-1]);};$("wall").append(b);if(i===0)b.classList.add("active")});
 }
 function loadFields(s){
- version=s.version;const d=s.data;
+ version=s.version;revision=s.revision??null;const d=s.data;
  for(const k of ["year","goal","slogan","footer"])$(k).value=d[k]??"";
  $("compare1").value=d.compare[0];$("compare2").value=d.compare[1];
  d.months.forEach((m,i)=>{keys.forEach(k=>$(k+i).value=m[k]??"");saldo(i)});
@@ -41,16 +44,28 @@ function loadFields(s){
 async function editor(){
  loadFields(await api("/api/state"));$("login").hidden=true;$("editor").hidden=false;$("logout").hidden=false;
 }
-$("login-form").onsubmit=async e=>{e.preventDefault();if(busy)return;const password=$("password").value;setBusy(true);$("error").textContent="";try{const s=await api("/api/login","POST",{password});token=s.csrf;$("password").value="";await editor()}catch(e){error(e)}finally{setBusy(false)}};
+async function recoverAuth(){
+ reauth=true;$("login").hidden=false;$("editor").hidden=true;$("logout").hidden=true;
+ $("error").textContent="Sessão expirada. Entre novamente; seu rascunho foi preservado nesta aba.";
+}
+$("login-form").onsubmit=async e=>{
+ e.preventDefault();if(busy)return;const password=$("password").value;setBusy(true);$("error").textContent="";
+ try{
+  const current=await api("/api/session");token=current.csrf;
+  const s=await api("/api/login","POST",{password});token=s.csrf;$("password").value="";
+  if(reauth){reauth=false;$("login").hidden=true;$("editor").hidden=false;$("logout").hidden=false;$("status").textContent="Sessão recuperada. Revise e publique novamente.";}
+  else await editor();
+ }catch(e){error(e)}finally{setBusy(false)}
+};
 $("state-form").oninput=()=>{dirty=true;$("status").textContent="Alterações não publicadas."};
 $("state-form").onsubmit=async e=>{
  e.preventDefault();if(busy)return;$("error").textContent="";setBusy(true);
  try{const d={year:number($("year")),goal:number($("goal")),slogan:$("slogan").value,footer:$("footer").value,compare:[Number($("compare1").value),Number($("compare2").value)],months:names.map((_,i)=>Object.fromEntries(keys.map(k=>[k,number($(k+i))])))};
- const s=await api("/api/state","PUT",{version,data:d});loadFields(s);$("status").textContent="Publicado. As telas conectadas receberão a atualização automaticamente.";
- }catch(e){error(e)}finally{setBusy(false)}
+ const s=await api("/api/state","PUT",{version,revision,data:d});loadFields(s);$("status").textContent="Publicado. As telas conectadas receberão a atualização automaticamente.";
+ }catch(e){if(e.status===401||e.status===403)await recoverAuth();else error(e)}finally{setBusy(false)}
 };
 $("reload").onclick=async()=>{if(busy||dirty&&!confirm("Descartar alterações não publicadas?"))return;setBusy(true);try{await editor();$("status").textContent="Dados recarregados.";$("error").textContent=""}catch(e){error(e)}finally{setBusy(false)}};
 $("logout").onclick=async()=>{if(busy||dirty&&!confirm("Descartar alterações não publicadas?"))return;setBusy(true);try{await api("/api/logout","POST",{});dirty=false;location.reload()}catch(e){error(e)}finally{setBusy(false)}};
 window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.returnValue=""}});
 build();
-(async()=>{try{const s=await api("/api/session");token=s.csrf;if(s.admin)await editor();else $("login").hidden=false}catch(e){error(e)}})();
+(async()=>{try{const s=await api("/api/session");token=s.csrf;if(s.admin)await editor();else $("login").hidden=false}catch(e){$("login").hidden=false;error(e)}})();

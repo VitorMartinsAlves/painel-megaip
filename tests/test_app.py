@@ -1,4 +1,7 @@
 import tempfile
+import json
+import sqlite3
+from pathlib import Path
 import unittest
 from app import create_app, initial_state, PANEL_MONTHS
 
@@ -46,6 +49,27 @@ class AppTests(unittest.TestCase):
     def test_login_requires_session_csrf(self):
         response = self.client.post("/api/login", json={"password":"uma-senha-de-teste"}, headers={"X-CSRF-Token":"!"})
         self.assertEqual(response.status_code,403)
+    def test_restored_same_version_conflicts(self):
+        headers = self.auth()
+        original = self.client.get("/api/state").json
+        data = original["data"]
+        data["months"][0]["installed"] = 999
+        with sqlite3.connect(Path(self.folder.name) / "state.sqlite3") as db:
+            db.execute("UPDATE state SET payload=? WHERE id=1", (json.dumps(data),))
+        response = self.client.put("/api/state", json={"version":original["version"], "revision":original["revision"], "data":initial_state()}, headers=headers)
+        self.assertEqual(response.status_code,409)
+        current = self.client.get("/api/state").json
+        self.assertEqual(current["data"]["months"][0]["installed"],999)
+        response = self.client.put("/api/state", json={"version":current["version"],"revision":current["revision"],"data":data}, headers=headers)
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(response.json["revision"],self.client.get("/api/state").json["revision"])
+    def test_invalid_unicode_and_multiline(self):
+        headers = self.auth()
+        for value in ["bad\ud800", "a\nb"]:
+            data = initial_state()
+            data["slogan"] = value
+            self.assertEqual(self.client.put("/api/state",json={"version":0,"data":data},headers=headers).status_code,400)
+        self.assertEqual(self.client.post("/api/login",json={"password":"bad\ud800"},headers=headers).status_code,401)
     def test_health(self):
         self.assertEqual(self.client.get("/healthz").json,{"ok":True})
     def test_password_required(self):

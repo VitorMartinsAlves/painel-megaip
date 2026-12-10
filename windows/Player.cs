@@ -37,6 +37,7 @@ namespace MegaIP {
         public string server {get;set;}
         public Dictionary<string,int> monitors {get;set;}
         public int interval_seconds {get;set;}
+        public bool? keep_display_awake {get;set;}
     }
     public sealed class Cached {
         public string server {get;set;}
@@ -217,7 +218,7 @@ namespace MegaIP {
             string[] annualLabels={"INSTALAÇÕES","CANCELAMENTOS","FALTA PARA META"};
             long?[] annualValues={installed,cancelled,remaining};
             Text(g,"ACUMULADO ANUAL",1565,244,36,White);
-            Donut(g,1565,485,180,new[]{installed,remaining},new[]{annualColors[0],annualColors[2]});
+            Donut(g,1565,485,180,d.goal.HasValue&&installed.HasValue?new[]{installed,remaining}:new long?[]{null,null},new[]{annualColors[0],annualColors[2]});
             Text(g,d.goal.HasValue?Fmt(d.goal):"SEM META",1565,465,49,White,true,260);
             Text(g,"META BRUTA",1565,520,27,Hex("#b9c8bc"));
             for(int i=0;i<3;i++){
@@ -237,11 +238,17 @@ namespace MegaIP {
             AutoScaleMode=AutoScaleMode.None;ShowInTaskbar=false;TopMost=true;BackColor=Color.Black;KeyPreview=true;
             Bounds=screen.Bounds;Text="Mega IP - "+panel;
             // No double buffer or full-screen bitmap: GDI+ draws only on WM_PAINT.
-            SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.Opaque,true);
+            SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.Opaque|ControlStyles.ResizeRedraw,true);
             KeyDown+=(sender,e)=>{if(e.KeyCode==Keys.Escape)quit();};
             FormClosing+=(sender,e)=>{if(!allowClose && e.CloseReason==CloseReason.UserClosing)e.Cancel=true;};
         }
         public void CloseForRebuild(){allowClose=true;Close();Dispose();}
+        public void EnsurePlacement(Rectangle expected){
+            // The OS can minimize or move a window without changing Screen.AllScreens.
+            if(WindowState!=FormWindowState.Normal)WindowState=FormWindowState.Normal;
+            if(Bounds!=expected)Bounds=expected;
+            if(!Visible)Show();
+        }
         protected override void OnPaintBackground(PaintEventArgs e){}
         protected override void OnPaint(PaintEventArgs e){Art.Draw(e.Graphics,ClientSize,data,panel,offline,identify);}
         public void Apply(Snapshot next,bool disconnected){
@@ -297,16 +304,18 @@ namespace MegaIP {
         void RefreshScreens(){
             var screens=Screen.AllScreens;
             string signature=String.Join("|",screens.OrderBy(s=>s.DeviceName).Select(s=>s.DeviceName+":"+s.Bounds.ToString()).ToArray());
-            if(signature==topology)return;
-            topology=signature;
-            Log.Write("Topologia: "+signature);
+            bool changed=signature!=topology;
+            if(changed){
+                topology=signature;
+                Log.Write("Topologia: "+signature);
+            }
             // Preserve existing windows whose monitor and bounds are unchanged.
             var live=screens.ToDictionary(s=>s.DeviceName);
             foreach(var name in forms.Keys.ToArray()){
                 Screen screen;
-                if(!live.TryGetValue(name,out screen)||forms[name].Bounds!=screen.Bounds){
-                    forms[name].CloseForRebuild();forms.Remove(name);
-                }
+                if(!live.TryGetValue(name,out screen)||forms[name].IsDisposed){
+                    if(!forms[name].IsDisposed)forms[name].CloseForRebuild();forms.Remove(name);
+                }else forms[name].EnsurePlacement(screen.Bounds);
             }
             foreach(var screen in screens){
                 if(forms.ContainsKey(screen.DeviceName))continue;
@@ -316,17 +325,20 @@ namespace MegaIP {
                 if(!identify)f.Apply(state,offline);
                 forms.Add(screen.DeviceName,f);f.Show();f.Bounds=screen.Bounds;
             }
-            if(!identify){
+            if(changed&&!identify){
                 var missing=config.monitors.Keys.Where(name=>!forms.ContainsKey(name)).ToArray();
                 if(missing.Length>0)Log.Write("Saídas mapeadas ausentes: "+String.Join(", ",missing));
             }
         }
+        internal PanelForm TestWindow(string name){return forms[name];}
         public void Quit(){
             if(closing)return;closing=true;timer.Stop();timer.Dispose();
             foreach(var f in forms.Values)f.CloseForRebuild();forms.Clear();ExitThread();
         }
     }
     static class Program {
+        [DllImport("kernel32.dll")]static extern uint SetThreadExecutionState(uint flags);
+        const uint ES_CONTINUOUS=0x80000000, ES_SYSTEM_REQUIRED=1, ES_DISPLAY_REQUIRED=2;
         [DllImport("user32.dll")]static extern bool SetProcessDPIAware();
         [DllImport("shcore.dll")]static extern int SetProcessDpiAwareness(int value);
         static void Dpi(){try{if(SetProcessDpiAwareness(2)==0)return;}catch{}try{SetProcessDPIAware();}catch{}}
@@ -352,7 +364,7 @@ namespace MegaIP {
             }
             try {Protocol.Decode("{}");throw new Exception("Accepted invalid snapshot");}catch(InvalidDataException){}
         }
-        static int LoopTest(){
+        static int LoopTest(bool withWindow){
             var dir=Path.Combine(Path.GetTempPath(),"megaip-loop-"+Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(dir);
             string cache=Path.Combine(dir,"state.json");
@@ -361,7 +373,9 @@ namespace MegaIP {
                 mapping=Protocol.Panels.Select((x,i)=>new{x,i}).ToDictionary(x=>x.x.ToString(),x=>x.i+1)};
             string first=Protocol.Json(snapshot);snapshot.data.months[0].installed=896;snapshot.version=2;string last=Protocol.Json(snapshot);
             int calls=0,seen=0,exit=1,ui=System.Threading.Thread.CurrentThread.ManagedThreadId;
-            var config=new Config{server="http://localhost",interval_seconds=1,monitors=new Dictionary<string,int>{{"absent-display",4}}};
+            var primary=Screen.PrimaryScreen;
+            string display=withWindow?primary.DeviceName:"absent-display";
+            var config=new Config{server="http://localhost",interval_seconds=1,monitors=new Dictionary<string,int>{{display,4}}};
             Wall wall=null;
             using(var watchdog=new Timer{Interval=12000}){
                 try{
@@ -374,8 +388,24 @@ namespace MegaIP {
                         try{
                             seen++;
                             if(System.Threading.Thread.CurrentThread.ManagedThreadId!=ui)throw new Exception("Callback not on UI");
-                            if(seen==1&&(offline||s.version!=1))throw new Exception("Initial poll");
-                            if(seen==2&&(!offline||s.version!=1))throw new Exception("Offline fallback");
+                            if(seen==1){
+                                if(offline||s.version!=1)throw new Exception("Initial poll");
+                                if(withWindow){
+                                    var form=wall.TestWindow(display);
+                                    form.Close();
+                                    if(form.IsDisposed)throw new Exception("Accidental close");
+                                    form.Location=new Point(primary.Bounds.X+30,primary.Bounds.Y+30);
+                                    form.WindowState=FormWindowState.Minimized;
+                                }
+                            }
+                            if(seen==2){
+                                if(!offline||s.version!=1)throw new Exception("Offline fallback");
+                                if(withWindow){
+                                    var form=wall.TestWindow(display);
+                                    if(form.IsDisposed||form.WindowState!=FormWindowState.Normal||form.Bounds!=primary.Bounds||!form.Visible)
+                                        throw new Exception("Window not restored");
+                                }
+                            }
                             if(seen==3&&(offline||s.version!=2||s.data.months[0].installed!=896))throw new Exception("Reconnect");
                             if(seen==4){
                                 if(offline||s.version!=2||Protocol.LoadCache(cache,config.server)!=last)throw new Exception("Unchanged poll");
@@ -397,9 +427,9 @@ namespace MegaIP {
                     return snapshot.data.months[0].installed==896 && snapshot.mapping["4"]==1 ? 0:1;
                 }catch(Exception e){Console.Error.WriteLine(e);return 1;}
             }
-            Dpi();Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
+            Dpi();Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
             System.Threading.SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
-            if(args.Contains("--loop-test")){try{return LoopTest();}catch(Exception e){Console.Error.WriteLine(e);return 1;}}
+            if(args.Contains("--loop-test")){try{return LoopTest(false)==0?LoopTest(true):1;}catch(Exception e){Console.Error.WriteLine(e);return 1;}}
             bool identify=args.Contains("--identify");
             bool owner;using(var mutex=new System.Threading.Mutex(true,@"Local\MegaIP.NativeWall",out owner)){
                 if(!owner)return 0;
@@ -409,7 +439,12 @@ namespace MegaIP {
                     Config config=identify?null:Protocol.LoadConfig(path);
                     string cache=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MegaIP","state.json");
                     Log.Write("Player iniciado"+(identify?" (identificação).":"."));
-                    Application.Run(new Wall(config,identify,cache));return 0;
+                    // UI exceptions should not silently leave one or more monitors frozen.
+                    bool awake=!identify && (config.keep_display_awake??true);
+                    if(awake&&SetThreadExecutionState(ES_CONTINUOUS|ES_SYSTEM_REQUIRED|ES_DISPLAY_REQUIRED)==0)
+                        Log.Write("Windows recusou a solicitação para manter as telas ativas.");
+                    try{Application.Run(new Wall(config,identify,cache));return 0;}
+                    finally{if(awake)SetThreadExecutionState(ES_CONTINUOUS);}
                 }catch(Exception e){Log.Write("Falha fatal: "+e.GetType().Name+" "+e.Message);MessageBox.Show(e.Message,"Painel Mega IP",MessageBoxButtons.OK,MessageBoxIcon.Error);return 1;}
             }
         }
