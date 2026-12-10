@@ -105,7 +105,7 @@ def create_app(data_dir=None, password=None):
         return jsonify(ok=True)
     @app.get("/api/state")
     def state():
-        return jsonify(read(), mapping=PANEL_MONTHS)
+        return jsonify({**read(), 'mapping': PANEL_MONTHS})
     @app.get("/api/session")
     def session_info():
         session.setdefault("csrf", secrets.token_hex(32))
