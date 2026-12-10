@@ -32,6 +32,17 @@ jobs:
         run: |
           $p = Start-Process -FilePath .\windows\MegaIP.Player.exe -ArgumentList '--self-test' -PassThru -Wait
           if ($p.ExitCode -ne 0) { throw "Player self-test failed: $($p.ExitCode)" }
+      - name: Native message loop and recovery
+        shell: powershell
+        run: |
+          $p = Start-Process -FilePath .\windows\MegaIP.Player.exe -ArgumentList '--loop-test' -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "Player loop test failed: $($p.ExitCode)" }
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - name: Real HTTP API and native player integration
+        run: python tests/windows_http_integration.py
       - uses: actions/upload-artifact@v4
         with:
           name: megaip-windows-player

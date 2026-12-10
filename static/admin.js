@@ -3,12 +3,16 @@ const $=id=>document.getElementById(id);
 const names=["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
 const panels=[4,8,9,6,5,10,7,12,3,2,11,13];
 const keys=["installed","cancelled","additional"];
-let token="",version=0,dirty=false;
+let token="",version=0,dirty=false,busy=false;
 const fmt=n=>n===null?"—":n.toLocaleString("pt-BR");
 async function api(path,method="GET",data){
- const r=await fetch(path,{method,cache:"no-store",headers:{"Content-Type":"application/json","X-CSRF-Token":token},...(data===undefined?{}:{body:JSON.stringify(data)})});
+ const r=await fetch(path,{method,cache:"no-store",signal:AbortSignal.timeout(12000),headers:{"Content-Type":"application/json","X-CSRF-Token":token},...(data===undefined?{}:{body:JSON.stringify(data)})});
  if(!r.ok){let body={};try{body=await r.json()}catch{}throw Error(body.error||"Falha na comunicação ("+r.status+").");}
  return r.json();
+}
+function setBusy(value){
+ busy=value;
+ for(const el of document.querySelectorAll("#state-form input,#state-form select,#login-form input,#login-form button,#publish,#reload,#logout"))el.disabled=value;
 }
 function error(e){$("error").textContent=e.message||String(e)}
 function number(el){return el.value===""?null:el.valueAsNumber}
@@ -37,16 +41,16 @@ function loadFields(s){
 async function editor(){
  loadFields(await api("/api/state"));$("login").hidden=true;$("editor").hidden=false;$("logout").hidden=false;
 }
-$("login-form").onsubmit=async e=>{e.preventDefault();$("error").textContent="";try{const s=await api("/api/login","POST",{password:$("password").value});token=s.csrf;$("password").value="";await editor()}catch(e){error(e)}};
+$("login-form").onsubmit=async e=>{e.preventDefault();if(busy)return;const password=$("password").value;setBusy(true);$("error").textContent="";try{const s=await api("/api/login","POST",{password});token=s.csrf;$("password").value="";await editor()}catch(e){error(e)}finally{setBusy(false)}};
 $("state-form").oninput=()=>{dirty=true;$("status").textContent="Alterações não publicadas."};
 $("state-form").onsubmit=async e=>{
- e.preventDefault();$("error").textContent="";$("publish").disabled=true;
+ e.preventDefault();if(busy)return;$("error").textContent="";setBusy(true);
  try{const d={year:number($("year")),goal:number($("goal")),slogan:$("slogan").value,footer:$("footer").value,compare:[Number($("compare1").value),Number($("compare2").value)],months:names.map((_,i)=>Object.fromEntries(keys.map(k=>[k,number($(k+i))])))};
  const s=await api("/api/state","PUT",{version,data:d});loadFields(s);$("status").textContent="Publicado. As telas conectadas receberão a atualização automaticamente.";
- }catch(e){error(e)}finally{$("publish").disabled=false}
+ }catch(e){error(e)}finally{setBusy(false)}
 };
-$("reload").onclick=async()=>{if(dirty&&!confirm("Descartar alterações não publicadas?"))return;try{await editor();$("status").textContent="Dados recarregados.";$("error").textContent=""}catch(e){error(e)}};
-$("logout").onclick=async()=>{if(dirty&&!confirm("Descartar alterações não publicadas?"))return;try{await api("/api/logout","POST",{});dirty=false;location.reload()}catch(e){error(e)}};
+$("reload").onclick=async()=>{if(busy||dirty&&!confirm("Descartar alterações não publicadas?"))return;setBusy(true);try{await editor();$("status").textContent="Dados recarregados.";$("error").textContent=""}catch(e){error(e)}finally{setBusy(false)}};
+$("logout").onclick=async()=>{if(busy||dirty&&!confirm("Descartar alterações não publicadas?"))return;setBusy(true);try{await api("/api/logout","POST",{});dirty=false;location.reload()}catch(e){error(e)}finally{setBusy(false)}};
 window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.returnValue=""}});
 build();
 (async()=>{try{const s=await api("/api/session");token=s.csrf;if(s.admin)await editor();else $("login").hidden=false}catch(e){error(e)}})();

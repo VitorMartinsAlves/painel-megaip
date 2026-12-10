@@ -76,7 +76,9 @@ def create_app(data_dir=None, password=None):
         if not session.get("admin"):
             abort(401)
     def csrf():
-        if not hmac.compare_digest(request.headers.get("X-CSRF-Token", ""), session.get("csrf", "!")):
+        expected = session.get("csrf")
+        supplied = request.headers.get("X-CSRF-Token", "")
+        if not expected or not hmac.compare_digest(supplied.encode("utf-8"), expected.encode("utf-8")):
             abort(403)
     attempts = {}
     lock = threading.Lock()
