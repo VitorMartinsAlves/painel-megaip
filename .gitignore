@@ -5,3 +5,4 @@ __pycache__/
 *.pyc
 data/
 windows/player.json
+windows/MegaIP.Player.exe
