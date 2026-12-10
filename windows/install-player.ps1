@@ -1,6 +1,9 @@
 $ErrorActionPreference = 'Stop'
-Set-Location (Join-Path $PSScriptRoot '..')
-py -3.12 -m venv .player-venv
-if ($LASTEXITCODE -ne 0) { throw 'Falha ao criar ambiente Python 3.12.' }
-& .\.player-venv\Scripts\python.exe -m pip install -r windows/requirements.txt
-if ($LASTEXITCODE -ne 0) { throw 'Falha ao instalar player.' }
+$framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319'
+$csc = Join-Path $framework 'csc.exe'
+if (!(Test-Path $csc)) { throw 'Microsoft .NET Framework 4.x não encontrado.' }
+$source = Join-Path $PSScriptRoot 'Player.cs'
+$exe = Join-Path $PSScriptRoot 'MegaIP.Player.exe'
+& $csc /nologo /target:winexe /optimize+ /codepage:65001 /platform:anycpu "/out:$exe" /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.Web.Extensions.dll $source
+if ($LASTEXITCODE -ne 0 -or !(Test-Path $exe)) { throw 'Falha ao compilar player nativo.' }
+Write-Host "Player compilado: $exe"
