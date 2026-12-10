@@ -55,7 +55,7 @@ function consolidated(d){
  text(s,960,1000,d.footer,64,"#39dc7c",700,"middle",1400);brand(s,48,1035,"#39dc7c");
  return s;
 }
-let version=-1;
+let signature=null;
 try{
  const saved=JSON.parse(localStorage.getItem("megaip-display-state")||"null");
  if(saved&&saved.data&&(panel===1||saved.mapping[panel])){
@@ -68,10 +68,11 @@ async function refresh(){
   const response=await fetch("/api/state",{cache:"no-store",signal:controller.signal});
   if(!response.ok)throw Error("Servidor indisponível");
   const state=await response.json();
-  if(state.version!==version){
+  const next=JSON.stringify([state.data,state.mapping]);
+  if(next!==signature){
    const d=state.data;
    if(panel!==1&&!state.mapping[panel])throw Error("Tela inválida");
-   screen.replaceChildren(panel===1?consolidated(d):monthly(d,state.mapping[panel]-1));version=state.version;
+   screen.replaceChildren(panel===1?consolidated(d):monthly(d,state.mapping[panel]-1));signature=next;
    try{localStorage.setItem("megaip-display-state",JSON.stringify(state))}catch{}
   }
   offline.hidden=true;

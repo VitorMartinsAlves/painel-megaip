@@ -43,6 +43,9 @@ class AppTests(unittest.TestCase):
         data=initial_state()
         data["compare"]=[2,2]
         self.assertEqual(self.client.put("/api/state",json={"version":0,"data":data},headers=headers).status_code,400)
+    def test_login_requires_session_csrf(self):
+        response = self.client.post("/api/login", json={"password":"uma-senha-de-teste"}, headers={"X-CSRF-Token":"!"})
+        self.assertEqual(response.status_code,403)
     def test_health(self):
         self.assertEqual(self.client.get("/healthz").json,{"ok":True})
     def test_password_required(self):

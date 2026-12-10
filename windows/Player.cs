@@ -42,6 +42,17 @@ namespace MegaIP {
         public string server {get;set;}
         public string json {get;set;}
     }
+    static class Log {
+        static readonly object Gate=new object();
+        public static void Write(string message) {
+            try { lock(Gate) {
+                string dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MegaIP");
+                Directory.CreateDirectory(dir);string path=Path.Combine(dir,"player.log");
+                if(File.Exists(path)&&new FileInfo(path).Length>131072)File.Delete(path);
+                File.AppendAllText(path,DateTime.Now.ToString("s")+" "+message+Environment.NewLine,Encoding.UTF8);
+            }}catch{}
+        }
+    }
     static class Protocol {
         public static readonly int[] Panels = {4,8,9,6,5,10,7,12,3,2,11,13};
         static JavaScriptSerializer Serializer() {return new JavaScriptSerializer { MaxJsonLength=65536 };}
@@ -84,6 +95,7 @@ namespace MegaIP {
             var req=(HttpWebRequest)WebRequest.Create(server+"/api/state");
             req.Timeout=5000; req.ReadWriteTimeout=5000; req.AllowAutoRedirect=false;
             req.Proxy=null; req.Accept="application/json"; req.UserAgent="MegaIP-Native/2";
+            using(var deadline=new System.Threading.Timer(_=>{try{req.Abort();}catch{}},null,8000,System.Threading.Timeout.Infinite))
             using(var res=(HttpWebResponse)req.GetResponse())
             using(var stream=res.GetResponseStream())
             using(var buffer=new MemoryStream()) {
@@ -218,7 +230,7 @@ namespace MegaIP {
     }
     sealed class PanelForm : Form {
         readonly int panel;readonly string identify;readonly Action quit;
-        Snapshot data;bool offline=true;string signature="";
+        Snapshot data;bool offline=true;string signature="";bool allowClose;
         public PanelForm(Screen screen,int panel,string identify,Action quit){
             this.panel=panel;this.identify=identify;this.quit=quit;
             FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.Manual;
@@ -227,7 +239,9 @@ namespace MegaIP {
             // No double buffer or full-screen bitmap: GDI+ draws only on WM_PAINT.
             SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.Opaque,true);
             KeyDown+=(sender,e)=>{if(e.KeyCode==Keys.Escape)quit();};
+            FormClosing+=(sender,e)=>{if(!allowClose && e.CloseReason==CloseReason.UserClosing)e.Cancel=true;};
         }
+        public void CloseForRebuild(){allowClose=true;Close();Dispose();}
         protected override void OnPaintBackground(PaintEventArgs e){}
         protected override void OnPaint(PaintEventArgs e){Art.Draw(e.Graphics,ClientSize,data,panel,offline,identify);}
         public void Apply(Snapshot next,bool disconnected){
@@ -239,24 +253,45 @@ namespace MegaIP {
         readonly Config config;readonly bool identify;readonly string cachePath;
         readonly Dictionary<string,PanelForm> forms=new Dictionary<string,PanelForm>();
         readonly Timer timer=new Timer();readonly BackgroundWorker worker=new BackgroundWorker();
-        Snapshot state;string raw;bool offline=true;bool closing;string topology="";
-        public Wall(Config config,bool identify,string cachePath){
-            this.config=config;this.identify=identify;this.cachePath=cachePath;
-            if(!identify){raw=Protocol.LoadCache(cachePath,config.server);if(raw!=null)state=Protocol.Decode(raw);}
+        readonly Func<string,string> fetch;
+        Snapshot state;string raw;string cachedRaw;bool offline=true;bool closing;string topology=null;
+        bool reportedNetwork=false;
+        readonly Action<Snapshot,bool> onPoll;
+        public Wall(Config config,bool identify,string cachePath,Func<string,string> fetch=null,Action<Snapshot,bool> onPoll=null){
+            this.config=config;this.identify=identify;this.cachePath=cachePath;this.fetch=fetch??Protocol.Fetch;this.onPoll=onPoll;
+            if(!identify){raw=Protocol.LoadCache(cachePath,config.server);cachedRaw=raw;if(raw!=null)state=Protocol.Decode(raw);}
             RefreshScreens();
             worker.DoWork+=(s,e)=>{
-                var next=Protocol.Fetch(config.server);var snapshot=Protocol.Decode(next);
-                if(next!=raw)try{Protocol.SaveCache(cachePath,config.server,next);}catch{}
+                var next=this.fetch(config.server);
+                // Avoid JSON parsing, disk writes and per-panel signatures on identical responses.
+                Snapshot snapshot=next==raw?null:Protocol.Decode(next);
+                if(next!=cachedRaw)try{Protocol.SaveCache(cachePath,config.server,next);cachedRaw=next;}catch(Exception ex){Log.Write("Cache: "+ex.GetType().Name);}
                 e.Result=new Tuple<string,Snapshot>(next,snapshot);
             };
             worker.RunWorkerCompleted+=(s,e)=>{
                 if(closing)return;
-                if(e.Error!=null){offline=true;}else{var result=(Tuple<string,Snapshot>)e.Result;raw=result.Item1;state=result.Item2;offline=false;}
-                foreach(var f in forms.Values)f.Apply(state,offline);
+                bool wasOffline=offline,changed=false;
+                if(e.Error!=null){
+                    offline=true;
+                    if(!reportedNetwork||!wasOffline)Log.Write("Servidor indisponível: "+e.Error.GetType().Name);
+                }else{
+                    var result=(Tuple<string,Snapshot>)e.Result;
+                    if(result.Item2!=null){raw=result.Item1;state=result.Item2;changed=true;}
+                    offline=false;
+                    if(!reportedNetwork||wasOffline)Log.Write("Servidor conectado.");
+                }
+                reportedNetwork=true;
+                if(changed||offline!=wasOffline)foreach(var f in forms.Values)f.Apply(state,offline);
+                if(this.onPoll!=null)this.onPoll(state,offline);
             };
-            timer.Interval=identify?2000:config.interval_seconds*1000;
-            timer.Tick+=(s,e)=>{RefreshScreens();Poll();};
-            timer.Start();Poll();
+            // First tick runs after Application.Run installs the WinForms message loop.
+            // Explicit UI context also covers startup with no matched monitor.
+            timer.Interval=100;
+            timer.Tick+=(s,e)=>{
+                timer.Interval=identify?2000:config.interval_seconds*1000;
+                RefreshScreens();Poll();
+            };
+            timer.Start();
         }
         void Poll(){if(!identify && !worker.IsBusy && !closing)worker.RunWorkerAsync();}
         void RefreshScreens(){
@@ -264,19 +299,31 @@ namespace MegaIP {
             string signature=String.Join("|",screens.OrderBy(s=>s.DeviceName).Select(s=>s.DeviceName+":"+s.Bounds.ToString()).ToArray());
             if(signature==topology)return;
             topology=signature;
-            foreach(var f in forms.Values){f.Close();f.Dispose();}
-            forms.Clear();
+            Log.Write("Topologia: "+signature);
+            // Preserve existing windows whose monitor and bounds are unchanged.
+            var live=screens.ToDictionary(s=>s.DeviceName);
+            foreach(var name in forms.Keys.ToArray()){
+                Screen screen;
+                if(!live.TryGetValue(name,out screen)||forms[name].Bounds!=screen.Bounds){
+                    forms[name].CloseForRebuild();forms.Remove(name);
+                }
+            }
             foreach(var screen in screens){
+                if(forms.ContainsKey(screen.DeviceName))continue;
                 int panel=0;
                 if(!identify && !config.monitors.TryGetValue(screen.DeviceName,out panel))continue;
                 var f=new PanelForm(screen,panel,identify?screen.DeviceName:null,Quit);
                 if(!identify)f.Apply(state,offline);
                 forms.Add(screen.DeviceName,f);f.Show();f.Bounds=screen.Bounds;
             }
+            if(!identify){
+                var missing=config.monitors.Keys.Where(name=>!forms.ContainsKey(name)).ToArray();
+                if(missing.Length>0)Log.Write("Saídas mapeadas ausentes: "+String.Join(", ",missing));
+            }
         }
-        void Quit(){
+        public void Quit(){
             if(closing)return;closing=true;timer.Stop();timer.Dispose();
-            foreach(var f in forms.Values){f.Close();f.Dispose();}forms.Clear();ExitThread();
+            foreach(var f in forms.Values)f.CloseForRebuild();forms.Clear();ExitThread();
         }
     }
     static class Program {
@@ -305,9 +352,54 @@ namespace MegaIP {
             }
             try {Protocol.Decode("{}");throw new Exception("Accepted invalid snapshot");}catch(InvalidDataException){}
         }
+        static int LoopTest(){
+            var dir=Path.Combine(Path.GetTempPath(),"megaip-loop-"+Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            string cache=Path.Combine(dir,"state.json");
+            var snapshot=new Snapshot{version=1,data=new Data{year=2026,goal=15000,slogan="MEGA",footer="",compare=new[]{9,10},
+                months=Enumerable.Range(1,12).Select(i=>new Month{installed=i}).ToArray()},
+                mapping=Protocol.Panels.Select((x,i)=>new{x,i}).ToDictionary(x=>x.x.ToString(),x=>x.i+1)};
+            string first=Protocol.Json(snapshot);snapshot.data.months[0].installed=896;snapshot.version=2;string last=Protocol.Json(snapshot);
+            int calls=0,seen=0,exit=1,ui=System.Threading.Thread.CurrentThread.ManagedThreadId;
+            var config=new Config{server="http://localhost",interval_seconds=1,monitors=new Dictionary<string,int>{{"absent-display",4}}};
+            Wall wall=null;
+            using(var watchdog=new Timer{Interval=12000}){
+                try{
+                    wall=new Wall(config,false,cache,_=>{
+                        if(System.Threading.Thread.CurrentThread.ManagedThreadId==ui)throw new Exception("Network on UI");
+                        int n=System.Threading.Interlocked.Increment(ref calls);
+                        if(n==2)throw new IOException("test disconnect");
+                        return n==1?first:last;
+                    },(s,offline)=>{
+                        try{
+                            seen++;
+                            if(System.Threading.Thread.CurrentThread.ManagedThreadId!=ui)throw new Exception("Callback not on UI");
+                            if(seen==1&&(offline||s.version!=1))throw new Exception("Initial poll");
+                            if(seen==2&&(!offline||s.version!=1))throw new Exception("Offline fallback");
+                            if(seen==3&&(offline||s.version!=2||s.data.months[0].installed!=896))throw new Exception("Reconnect");
+                            if(seen==4){
+                                if(offline||s.version!=2||Protocol.LoadCache(cache,config.server)!=last)throw new Exception("Unchanged poll");
+                                exit=0;wall.Quit();
+                            }
+                        }catch{wall.Quit();}
+                    });
+                    watchdog.Tick+=(s,e)=>wall.Quit();watchdog.Start();Application.Run(wall);
+                    return exit;
+                }finally{watchdog.Stop();Directory.Delete(dir,true);}
+            }
+        }
         [STAThread]static int Main(string[] args){
             if(args.Contains("--self-test")){try{SelfTest();return 0;}catch(Exception e){Console.Error.WriteLine(e);return 1;}}
+            if(args.Contains("--probe-state")){
+                try{
+                    int i=Array.IndexOf(args,"--probe-state");
+                    var snapshot=Protocol.Decode(Protocol.Fetch(args[i+1]));
+                    return snapshot.data.months[0].installed==896 && snapshot.mapping["4"]==1 ? 0:1;
+                }catch(Exception e){Console.Error.WriteLine(e);return 1;}
+            }
             Dpi();Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
+            System.Threading.SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
+            if(args.Contains("--loop-test")){try{return LoopTest();}catch(Exception e){Console.Error.WriteLine(e);return 1;}}
             bool identify=args.Contains("--identify");
             bool owner;using(var mutex=new System.Threading.Mutex(true,@"Local\MegaIP.NativeWall",out owner)){
                 if(!owner)return 0;
@@ -316,9 +408,9 @@ namespace MegaIP {
                     int index=Array.IndexOf(args,"--config");if(index>=0){if(index+1>=args.Length)throw new ArgumentException("Informe o arquivo de configuração.");path=Path.GetFullPath(args[index+1]);}
                     Config config=identify?null:Protocol.LoadConfig(path);
                     string cache=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MegaIP","state.json");
-                    if(!identify && !Screen.AllScreens.Any(s=>config.monitors.ContainsKey(s.DeviceName)))throw new InvalidDataException("Nenhuma saída corresponde à configuração. Execute o modo Identify.");
+                    Log.Write("Player iniciado"+(identify?" (identificação).":"."));
                     Application.Run(new Wall(config,identify,cache));return 0;
-                }catch(Exception e){MessageBox.Show(e.Message,"Painel Mega IP",MessageBoxButtons.OK,MessageBoxIcon.Error);return 1;}
+                }catch(Exception e){Log.Write("Falha fatal: "+e.GetType().Name+" "+e.Message);MessageBox.Show(e.Message,"Painel Mega IP",MessageBoxButtons.OK,MessageBoxIcon.Error);return 1;}
             }
         }
     }
