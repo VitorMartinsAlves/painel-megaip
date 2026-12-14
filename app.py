@@ -258,6 +258,8 @@ def create_app(data_dir=None, password=None, start_worker=False):
         return jsonify(version=version, data=data, updated=updated, revision=revision(version, updated, data))
     from ixc import register_ixc
     register_ixc(app, db, authorized, csrf, snapshot, start_worker)
+    from backups import register_backups
+    register_backups(app, db, authorized, csrf, snapshot, clean_state, number)
     return app
 
 if __name__ == "__main__":
