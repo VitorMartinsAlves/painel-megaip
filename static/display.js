@@ -229,7 +229,8 @@ function dynamicFrame(id,scene,seconds){
  });
  return s;
 }
-let signature=null,lastState=null,connected=false,showingCampaign=false,transition=0,lastTick=Date.now(),rendered=null,previewScene=null;
+let signature=null;
+let lastState=null,connected=false,showingCampaign=false,transition=0,lastTick=Date.now(),rendered=null,previewScene=null;
 function normalFrame(){
  if(lastState?.data)screen.replaceChildren(panelFrame(lastState.data,lastState.mapping,panel));
  else if(panel!==1)screen.replaceChildren(emptyMonthly());
