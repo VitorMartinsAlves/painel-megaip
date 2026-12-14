@@ -491,12 +491,22 @@ namespace MegaIP {
         readonly Dictionary<string,PanelForm> forms=new Dictionary<string,PanelForm>();
         readonly Timer timer=new Timer();readonly BackgroundWorker worker=new BackgroundWorker();
         readonly Timer animation=new Timer{Interval=125};Bitmap campaignFrame;
+        readonly BackgroundWorker updateWorker=new BackgroundWorker();
+        DateTime nextUpdate=DateTime.UtcNow.AddSeconds(30);
+        readonly bool allowUpdates;Action ready;
         readonly Func<string,string> fetch;
         Snapshot state;string raw;string cachedRaw;bool offline=true;bool closing;string topology=null;
         bool reportedNetwork=false;
         readonly Action<Snapshot,bool> onPoll;
-        public Wall(Config config,bool identify,string cachePath,Func<string,string> fetch=null,Action<Snapshot,bool> onPoll=null){
+        public Wall(Config config,bool identify,string cachePath,Func<string,string> fetch=null,Action<Snapshot,bool> onPoll=null,bool allowUpdates=false,Action ready=null){
             this.config=config;this.identify=identify;this.cachePath=cachePath;this.fetch=fetch??Protocol.Fetch;this.onPoll=onPoll;
+            this.allowUpdates=allowUpdates;this.ready=ready;
+            updateWorker.DoWork+=(s,e)=>e.Result=Updater.Check(config.server);
+            updateWorker.RunWorkerCompleted+=(s,e)=>{
+                if(closing||offline||e.Error!=null||CampaignRunning())return;
+                string hash=e.Result as string;
+                if(hash!=null&&Updater.Begin(hash))Quit();
+            };
             if(!identify){raw=Protocol.LoadCache(cachePath,config.server);cachedRaw=raw;if(raw!=null)state=Protocol.Decode(raw);}
             RefreshScreens();
             worker.DoWork+=(s,e)=>{
@@ -529,10 +539,15 @@ namespace MegaIP {
             timer.Tick+=(s,e)=>{
                 timer.Interval=identify?2000:config.interval_seconds*1000;
                 RefreshScreens();Poll();
+                if(this.ready!=null){var signal=this.ready;this.ready=null;signal();}
+                if(this.allowUpdates&&!offline&&!CampaignRunning()&&DateTime.UtcNow>=nextUpdate&&!updateWorker.IsBusy){
+                    nextUpdate=DateTime.UtcNow.AddMinutes(5);updateWorker.RunWorkerAsync();
+                }
             };
             animation.Tick+=(s,e)=>UpdateCampaign();
             timer.Start();
         }
+        bool CampaignRunning(){return state!=null&&state.campaign!=null&&state.campaign.Active(Campaign.Now());}
         void UpdateCampaign(){
             double now=Campaign.Now();
             if(closing||identify||offline||state==null||state.campaign==null||!state.campaign.Active(now)){
@@ -592,6 +607,7 @@ namespace MegaIP {
         [DllImport("shcore.dll")]static extern int SetProcessDpiAwareness(int value);
         static void Dpi(){try{if(SetProcessDpiAwareness(2)==0)return;}catch{}try{SetProcessDPIAware();}catch{}}
         static void SelfTest(){
+            Updater.SelfTest();
             var months=Enumerable.Range(1,12).Select(i=>new Month{installed=i*100,cancelled=10,additional=2}).ToArray();
             var snap=new Snapshot{version=1,data=new Data{year=2026,goal=15000,slogan="MEGA IP",footer="12 -10",compare=new[]{9,10},months=months},
                 mapping=Protocol.Panels.Select((p,i)=>new{p,i}).ToDictionary(x=>x.p.ToString(),x=>x.i+1)};
@@ -719,6 +735,8 @@ namespace MegaIP {
             }
         }
         [STAThread]static int Main(string[] args){
+            if(args.Length==3&&args[0]=="--apply-update"){int parent;if(!Int32.TryParse(args[1],out parent)||parent<=0)return 1;return Updater.Apply(parent,args[2]);}
+            if(args.Contains("--update-probe")){try{Protocol.LoadConfig(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"player.json"));Updater.SelfTest();return 0;}catch{return 1;}}
             if(args.Contains("--self-test")){try{SelfTest();return 0;}catch(Exception e){Console.Error.WriteLine(e);return 1;}}
             if(args.Contains("--probe-state")){
                 try{
@@ -743,7 +761,9 @@ namespace MegaIP {
                     bool awake=!identify && (config.keep_display_awake??true);
                     if(awake&&SetThreadExecutionState(ES_CONTINUOUS|ES_SYSTEM_REQUIRED|ES_DISPLAY_REQUIRED)==0)
                         Log.Write("Windows recusou a solicitação para manter as telas ativas.");
-                    try{Application.Run(new Wall(config,identify,cache));return 0;}
+                    Action ready=null;
+                    if(args.Length==2&&args[0]=="--update-ready")ready=()=>Updater.Ready(args[1]);
+                    try{Application.Run(new Wall(config,identify,cache,allowUpdates:!identify&&index<0,ready:ready));return 0;}
                     finally{if(awake)SetThreadExecutionState(ES_CONTINUOUS);}
                 }catch(Exception e){Log.Write("Falha fatal: "+e.GetType().Name+" "+e.Message);MessageBox.Show(e.Message,"Painel Mega IP",MessageBoxButtons.OK,MessageBoxIcon.Error);return 1;}
             }
