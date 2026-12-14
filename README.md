@@ -1,6 +1,6 @@
 # Painel Mega IP
 
-Sinalização digital interna: 12 monitores mensais Full HD e um painel consolidado 4K. Um único formulário web publica todos os indicadores de forma atômica; o player nativo consulta o servidor uma vez a cada 5 segundos e redesenha apenas os painéis afetados.
+Sinalização digital interna: 12 monitores mensais Full HD e um painel consolidado 4K. Cada painel pode ser publicado ou ocultado individualmente; o player nativo consulta o servidor uma vez a cada 5 segundos e redesenha apenas os painéis afetados.
 
 ## 1. Servidor (em outra máquina, recomendado)
 
@@ -99,3 +99,7 @@ A consulta usa GET + `ixcsoft: listar`, filtro de datas e `rp=1`, com autentica�
 ## Tipografia dos painéis mensais
 
 Os nomes dos meses e números são desenhados com os mesmos contornos vetoriais no SVG e no player GDI+. O desenho usa Inter Black (The Inter Project Authors, [SIL OFL 1.1](https://github.com/rsms/inter/blob/master/LICENSE.txt)) como referência, com o numeral 1 e o ponto adaptados ao painel original. Não são distribuídos arquivos de fonte nem é necessário instalar fontes no Windows. Junho e julho usam caixa alta conforme a referência. O tamanho reduz proporcionalmente em números mais longos, sem esticar as letras ou invadir a logo.
+
+## Publicação individual
+
+No /admin, cada um dos 13 painéis possui Publicar e Ocultar (?). Publicar grava apenas o mês selecionado ou as configurações do consolidado; outros rascunhos permanecem na aba. Ocultar altera somente a visibilidade e mantém os valores no banco. Os totais do consolidado continuam incluindo meses ocultos; ocultar não significa excluir dados comerciais. O IXC atualiza os valores conforme o modo selecionado sem reativar telas ocultas. Bancos existentes mantêm a visibilidade original. O player Windows anterior ignora a nova propriedade de visibilidade: atualize o executável com o artefato novo, preservando player.json, para os telões respeitarem Ocultar. O player novo também aceita respostas antigas.

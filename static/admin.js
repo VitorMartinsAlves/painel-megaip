@@ -4,6 +4,7 @@ const names=["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agos
 const panels=[4,8,9,6,5,10,7,12,3,2,11,13];
 const keys=["installed","cancelled","additional"];
 let token="",version=0,revision=null,dirty=false,busy=false,reauth=false,ixc=null,checkingIXC=false;
+const drafts=new Set();
 const fmt=n=>n===null?"—":n.toLocaleString("pt-BR");
 async function api(path,method="GET",data){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
@@ -15,7 +16,7 @@ async function api(path,method="GET",data){
 }
 function setBusy(value){
  busy=value;
- for(const el of document.querySelectorAll("#state-form input,#state-form select,#login-form input,#login-form button,#publish,#reload,#logout,#ixc-mode,#ixc-save,#ixc-test,#ixc-sync"))el.disabled=value;
+ for(const el of document.querySelectorAll("#state-form input,#state-form select,#login-form input,#login-form button,#state-form button,#reload,#logout,#ixc-mode,#ixc-save,#ixc-test,#ixc-sync"))el.disabled=value;
  applyIXCControls();
 }
 function error(e){$("error").textContent=e.message||String(e)}
@@ -24,23 +25,39 @@ function saldo(i){
  const vals=keys.map(k=>number($(k+i)));
  $("balance"+i).textContent=fmt(vals[0]===null?null:vals[0]-(vals[1]??0)-(vals[2]??0));
 }
+function panelControls(p){
+ const wrap=document.createElement("div");wrap.className="panel-controls";
+ const state=document.createElement("span");state.id="publication"+p;state.className="publication-status";wrap.append(state);
+ for(const [label,visible] of [["Publicar",true],["Ocultar (?)",false]]){
+  const b=document.createElement("button");b.type="button";b.textContent=label;b.className=visible?"primary":"hide-panel";b.onclick=()=>publishPanel(p,visible);wrap.append(b);
+ }
+ return wrap;
+}
 function build(){
+ $("panel-one-controls").append(panelControls(1));
  for(const id of ["compare1","compare2"])names.forEach((n,i)=>$(id).add(new Option(n,i+1)));
  names.forEach((n,i)=>{
   const tr=document.createElement("tr"),name=document.createElement("td");
   name.textContent=n;const small=document.createElement("small");small.textContent="Tela "+panels[i];name.append(small);tr.append(name);
   keys.forEach(k=>{const td=document.createElement("td"),input=document.createElement("input");input.type="number";input.min=0;input.max=100000000;input.step=1;input.id=k+i;input.placeholder="—";input.setAttribute("aria-label",n+" "+({installed:"instalações",cancelled:"cancelamentos",additional:"cancelamentos adicionais"}[k]));input.addEventListener("input",()=>saldo(i));td.append(input);tr.append(td)});
-  const td=document.createElement("td");td.id="balance"+i;td.className="saldo";tr.append(td);$("months").append(tr);
+  const td=document.createElement("td");td.id="balance"+i;td.className="saldo";tr.append(td);const actions=document.createElement("td");actions.append(panelControls(panels[i]));tr.append(actions);$("months").append(tr);
  });
  [1,...panels].forEach((p,i)=>{const b=document.createElement("button");b.type="button";b.textContent=i===0?"Painel 01 — Consolidado":names[i-1];const s=document.createElement("small");s.textContent=i===0?"3840 × 2160":"Tela "+p+" · 1080p";b.append(s);b.onclick=()=>{document.querySelectorAll("#wall button").forEach(x=>x.classList.toggle("active",x===b));$("preview").src="/display/"+p;$("open-preview").href="/display/"+p;$("preview-title").textContent="Painel "+String(p).padStart(2,"0")+" — "+(i===0?"Consolidado":names[i-1]);};$("wall").append(b);if(i===0)b.classList.add("active")});
 }
-function loadFields(s){
+function loadFields(s,preserve=false){
+ if(!preserve)drafts.clear();
  version=s.version;revision=s.revision??null;const d=s.data;
- for(const k of ["year","goal","slogan","footer"])$(k).value=d[k]??"";
- $("compare1").value=d.compare[0];$("compare2").value=d.compare[1];
- d.months.forEach((m,i)=>{keys.forEach(k=>$(k+i).value=m[k]??"");saldo(i)});
+ if(!drafts.has(1)){
+  for(const k of ["year","goal","slogan","footer"])$(k).value=d[k]??"";
+  $("compare1").value=d.compare[0];$("compare2").value=d.compare[1];
+ }
+ d.months.forEach((m,i)=>{if(!drafts.has(panels[i])){keys.forEach(k=>$(k+i).value=m[k]??"");saldo(i)}});
+ for(const p of [1,...panels]){
+  const visible=d.published?.[String(p)]!==false;
+  const el=$("publication"+p);el.textContent=visible?"Publicado":"Oculto";el.classList.toggle("is-hidden",!visible);
+ }
  $("updated").textContent=s.updated?"Última publicação: "+new Date(s.updated).toLocaleString("pt-BR")+" · versão "+version:"Nenhuma publicação";
- dirty=false;
+ dirty=drafts.size>0;
 }
 async function editor(){
  await refreshIXC(true);loadFields(await api("/api/state"));$("login").hidden=true;$("editor").hidden=false;$("logout").hidden=false;
@@ -58,13 +75,31 @@ $("login-form").onsubmit=async e=>{
   else await editor();
  }catch(e){error(e)}finally{setBusy(false)}
 };
-$("state-form").oninput=()=>{dirty=true;$("status").textContent="Alterações não publicadas."};
-$("state-form").onsubmit=async e=>{
- e.preventDefault();if(busy)return;$("error").textContent="";setBusy(true);
- try{const d={year:number($("year")),goal:number($("goal")),slogan:$("slogan").value,footer:$("footer").value,compare:[Number($("compare1").value),Number($("compare2").value)],months:names.map((_,i)=>Object.fromEntries(keys.map(k=>[k,number($(k+i))])))};
- const s=await api("/api/state","PUT",{version,revision,data:d});loadFields(s);$("status").textContent="Publicado. As telas conectadas receberão a atualização automaticamente.";
- }catch(e){if(e.status===401||e.status===403)await recoverAuth();else error(e)}finally{setBusy(false)}
+$("state-form").oninput=e=>{
+ const match=e.target.id.match(/^(installed|cancelled|additional)(\d+)$/);
+ drafts.add(match?panels[Number(match[2])]:1);dirty=true;
+ $("status").textContent="Alterações não publicadas.";
 };
+$("state-form").onsubmit=e=>e.preventDefault();
+async function publishPanel(p,visible){
+ if(busy||checkingIXC)return;
+ const body={revision,published:visible};
+ if(visible&&p===1){
+  for(const k of ["year","goal","slogan","footer","compare1","compare2"])if(!$(k).reportValidity())return;
+  body.settings={year:number($("year")),goal:number($("goal")),slogan:$("slogan").value,footer:$("footer").value,compare:[Number($("compare1").value),Number($("compare2").value)]};
+ }else if(visible&&ixc?.mode!=="ixc"){
+  const i=panels.indexOf(p);
+  for(const k of keys)if(!$(k+i).reportValidity())return;
+  body.month=Object.fromEntries(keys.map(k=>[k,number($(k+i))]));
+ }
+ $("error").textContent="";setBusy(true);
+ try{
+  const s=await api("/api/panels/"+p,"PUT",body);
+  if(visible)drafts.delete(p);
+  loadFields(s,true);
+  $("status").textContent="Painel "+String(p).padStart(2,"0")+(visible?" publicado.":" oculto. Valores preservados.")+(dirty?" Há outros rascunhos não publicados.":"");
+ }catch(e){if(e.status===401||e.status===403)await recoverAuth();else error(e)}finally{setBusy(false)}
+}
 $("reload").onclick=async()=>{if(busy||dirty&&!confirm("Descartar alterações não publicadas?"))return;setBusy(true);try{await editor();$("status").textContent="Dados recarregados.";$("error").textContent=""}catch(e){error(e)}finally{setBusy(false)}};
 $("logout").onclick=async()=>{if(busy||dirty&&!confirm("Descartar alterações não publicadas?"))return;setBusy(true);try{await api("/api/logout","POST",{});dirty=false;location.reload()}catch(e){error(e)}finally{setBusy(false)}};
 window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.returnValue=""}});
