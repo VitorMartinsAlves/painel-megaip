@@ -28,7 +28,15 @@ namespace MegaIP {
         public Month[] months {get;set;}
         public Dictionary<string,bool> published {get;set;}
     }
+    public sealed class Campaign {
+        public string kind {get;set;}
+        public long started_at {get;set;}
+        public long ends_at {get;set;}
+        public static double Now(){return (DateTime.UtcNow-new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc)).TotalSeconds;}
+        public bool Active(double now){return kind=="christmas" && started_at>0 && ends_at>started_at && ends_at-started_at<=3600 && now>=started_at && now<ends_at;}
+    }
     public sealed class Snapshot {
+        public Campaign campaign {get;set;}
         public long version {get;set;}
         public string updated {get;set;}
         public Data data {get;set;}
@@ -278,6 +286,64 @@ namespace MegaIP {
                 }
             }finally{g.Restore(saved);}
         }
+        // Physical wall coordinates, independent of Windows desktop coordinates.
+        // One 1920x1266 composition, 12 equal 480x270 tiles and a wider panel above.
+        public static Rectangle CampaignBounds(int panel){
+            if(panel==1)return new Rectangle(576,0,768,432);
+            int i=Array.IndexOf(Protocol.Panels,panel);
+            if(i<0)throw new ArgumentOutOfRangeException("panel");
+            return new Rectangle((i%4)*480,456+(i/4)*270,480,270);
+        }
+        public static void DrawCampaign(Graphics g,double seconds){
+            double t=((seconds%24)+24)%24;
+            g.SmoothingMode=SmoothingMode.AntiAlias;
+            g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            using(var bg=new LinearGradientBrush(new Rectangle(0,0,1920,1266),Hex("#06170f"),Hex("#0e633c"),LinearGradientMode.Vertical))
+                g.FillRectangle(bg,0,0,1920,1266);
+            // Moving light ribbons share the same coordinates across display bezels.
+            for(int j=0;j<3;j++){
+                float dy=(float)(22*Math.Sin(t*Math.PI/6+j));
+                using(var pen=new Pen(Color.FromArgb(35+j*12,110,255,178),3+j*2))
+                    g.DrawBezier(pen,-120,1160+j*26+dy,580,880+j*42,1300,1400-j*40,2040,1040+j*30+dy);
+            }
+            // Deterministic particles: no per-screen random state or network traffic.
+            for(int i=0;i<76;i++){
+                float x=(float)((i*137.507+28*Math.Sin(t*Math.PI/12+i)+1920)%1920);
+                float y=(float)((i*83.7+t*(i%3+1)*52.75)%1266);
+                float radius=1.5f+i%4;
+                using(var brush=new SolidBrush(Color.FromArgb(105+i%4*38,255,243,203)))
+                    g.FillEllipse(brush,x-radius,y-radius,radius*2,radius*2);
+            }
+            // The original brand bitmap is already embedded in the player.
+            float logoWidth=(float)(445+8*Math.Sin(t*Math.PI/6));
+            float logoHeight=logoWidth*118/195;
+            g.DrawImage(MonthlyLogoWhite,new RectangleF(960-logoWidth/2,183-logoHeight/2,logoWidth,logoHeight));
+            Text(g,"CONECTANDO PESSOAS",960,354,30,Hex("#e8cd83"),true,690);
+            Text(g,"FELIZ",480,591,156,White,true,850);
+            Text(g,"NATAL",1440,591,156,White,true,850);
+            using(var pen=new Pen(Hex("#e7c76e"),3)){g.DrawLine(pen,110,679,1810,679);}
+            double phase=t<12?t: t-12;
+            float fade=(float)Math.Min(1,Math.Min(phase,12-phase)/0.8);
+            var greeting=Color.FromArgb((int)(255*fade),255,241,207);
+            Text(g,t<12?"Que a união nos conecte":"Obrigado por fazer parte",480,850,53,greeting,true,860);
+            Text(g,t<12?"a um novo ano de conquistas":"da nossa história!",1440,850,53,greeting,true,860);
+            Text(g,"MEGA IP CONNECT",960,1045,53,White,true,1400);
+            Text(g,"Boas festas • Boas conexões",960,1120,40,Hex("#e8cd83"),false,1460);
+            // Gold stars on the outside edges.
+            for(int i=0;i<4;i++){
+                float x=i%2==0?100:1820,y=i<2?500:986;
+                float r=(float)(23+5*Math.Sin(t*Math.PI/3+i));
+                PointF[] points=new PointF[8];
+                for(int j=0;j<8;j++){double a=j*Math.PI/4-Math.PI/2;float rr=j%2==0?r:r*.26f;points[j]=new PointF(x+rr*(float)Math.Cos(a),y+rr*(float)Math.Sin(a));}
+                using(var brush=new SolidBrush(Hex("#f5d583")))g.FillPolygon(brush,points);
+            }
+        }
+        public static void DrawCampaignSlice(Graphics g,Size size,Bitmap frame,int panel){
+            if(size.Width<=0||size.Height<=0)return;
+            Rectangle source=CampaignBounds(panel);
+            g.InterpolationMode=InterpolationMode.Bilinear;
+            g.DrawImage(frame,new Rectangle(Point.Empty,size),source,GraphicsUnit.Pixel);
+        }
         static void EmptyMonthly(Graphics g){
             Rect(g,0,0,1920,1080,Color.Black);
             Shape(g,"M 999 80 C 840 70 720 179 686 307 C 679 330 680 351 687 360 C 711 369 850 395 892 382 C 902 377 897 365 903 340 C 913 305 943 274 976 272 C 1032 266 1060 311 1059 351 C 1061 413 1023 448 951 518 C 897 576 875 647 875 722 C 875 744 1041 745 1041 727 C 1041 655 1080 605 1135 550 C 1212 474 1260 416 1257 350 C 1259 205 1135 86 999 80 Z M 952 805 C 1015 805 1063 847 1063 902 C 1063 958 1014 999 952 999 C 891 999 843 959 843 902 C 843 847 890 805 952 805 Z",MonthlyRed);
@@ -388,6 +454,7 @@ namespace MegaIP {
     sealed class PanelForm : Form {
         readonly int panel;readonly string identify;readonly Action quit;
         Snapshot data;bool offline=true;string signature="";bool allowClose;
+        Bitmap campaignFrame;
         public PanelForm(Screen screen,int panel,string identify,Action quit){
             this.panel=panel;this.identify=identify;this.quit=quit;
             FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.Manual;
@@ -406,16 +473,24 @@ namespace MegaIP {
             if(!Visible)Show();
         }
         protected override void OnPaintBackground(PaintEventArgs e){}
-        protected override void OnPaint(PaintEventArgs e){Art.Draw(e.Graphics,ClientSize,data,panel,offline,identify);}
+        public void SetCampaignFrame(Bitmap frame){
+            if(frame!=campaignFrame || frame!=null){campaignFrame=frame;Invalidate();}
+        }
+        protected override void OnPaint(PaintEventArgs e){
+            if(campaignFrame!=null)Art.DrawCampaignSlice(e.Graphics,ClientSize,campaignFrame,panel);
+            else Art.Draw(e.Graphics,ClientSize,data,panel,offline,identify);
+        }
         public void Apply(Snapshot next,bool disconnected){
             string sig=Protocol.Signature(next,panel);
-            if(sig!=signature || disconnected!=offline){signature=sig;offline=disconnected;data=next;Invalidate();}
+            data=next;
+            if(sig!=signature || disconnected!=offline){signature=sig;offline=disconnected;Invalidate();}
         }
     }
     sealed class Wall : ApplicationContext {
         readonly Config config;readonly bool identify;readonly string cachePath;
         readonly Dictionary<string,PanelForm> forms=new Dictionary<string,PanelForm>();
         readonly Timer timer=new Timer();readonly BackgroundWorker worker=new BackgroundWorker();
+        readonly Timer animation=new Timer{Interval=125};Bitmap campaignFrame;
         readonly Func<string,string> fetch;
         Snapshot state;string raw;string cachedRaw;bool offline=true;bool closing;string topology=null;
         bool reportedNetwork=false;
@@ -445,6 +520,7 @@ namespace MegaIP {
                 }
                 reportedNetwork=true;
                 if(changed||offline!=wasOffline)foreach(var f in forms.Values)f.Apply(state,offline);
+                UpdateCampaign();
                 if(this.onPoll!=null)this.onPoll(state,offline);
             };
             // First tick runs after Application.Run installs the WinForms message loop.
@@ -454,7 +530,23 @@ namespace MegaIP {
                 timer.Interval=identify?2000:config.interval_seconds*1000;
                 RefreshScreens();Poll();
             };
+            animation.Tick+=(s,e)=>UpdateCampaign();
             timer.Start();
+        }
+        void UpdateCampaign(){
+            double now=Campaign.Now();
+            if(closing||identify||offline||state==null||state.campaign==null||!state.campaign.Active(now)){
+                animation.Stop();
+                if(campaignFrame!=null){
+                    foreach(var f in forms.Values)f.SetCampaignFrame(null);
+                    campaignFrame.Dispose();campaignFrame=null;
+                }
+                return;
+            }
+            if(campaignFrame==null)campaignFrame=new Bitmap(1920,1266,System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+            using(var g=Graphics.FromImage(campaignFrame))Art.DrawCampaign(g,now-state.campaign.started_at);
+            foreach(var f in forms.Values)f.SetCampaignFrame(campaignFrame);
+            if(!animation.Enabled)animation.Start();
         }
         void Poll(){if(!identify && !worker.IsBusy && !closing)worker.RunWorkerAsync();}
         void RefreshScreens(){
@@ -479,6 +571,7 @@ namespace MegaIP {
                 if(!identify && !config.monitors.TryGetValue(screen.DeviceName,out panel))continue;
                 var f=new PanelForm(screen,panel,identify?screen.DeviceName:null,Quit);
                 if(!identify)f.Apply(state,offline);
+                f.SetCampaignFrame(campaignFrame);
                 forms.Add(screen.DeviceName,f);f.Show();f.Bounds=screen.Bounds;
             }
             if(changed&&!identify){
@@ -488,7 +581,7 @@ namespace MegaIP {
         }
         internal PanelForm TestWindow(string name){return forms[name];}
         public void Quit(){
-            if(closing)return;closing=true;timer.Stop();timer.Dispose();
+            if(closing)return;closing=true;timer.Stop();timer.Dispose();UpdateCampaign();animation.Dispose();
             foreach(var f in forms.Values)f.CloseForRebuild();forms.Clear();ExitThread();
         }
     }
@@ -558,6 +651,16 @@ namespace MegaIP {
                 if(bitmap.GetPixel(1311,517).ToArgb()!=ColorTranslator.FromHtml("#dbd9dc").ToArgb())throw new Exception("Annual remaining sector");
                 example.footer=new string('9',100);Art.Draw(g,bitmap.Size,reference,1,false,null);
                 for(int yy=860;yy<1000;yy+=3)for(int xx=1430;xx<1450;xx++)if(bitmap.GetPixel(xx,yy).ToArgb()!=Color.Black.ToArgb())throw new Exception("Footer leaked into rocket spacing");
+            }
+            var campaign=new Campaign{kind="christmas",started_at=100,ends_at=160};
+            if(!campaign.Active(100)||campaign.Active(160)||campaign.Active(99))throw new Exception("Campaign expiry");
+            if(Art.CampaignBounds(1)!=new Rectangle(576,0,768,432)||Art.CampaignBounds(4)!=new Rectangle(0,456,480,270)||Art.CampaignBounds(13)!=new Rectangle(1440,996,480,270))throw new Exception("Physical wall mapping");
+            using(var frame=new Bitmap(1920,1266))using(var g=Graphics.FromImage(frame)){
+                Art.DrawCampaign(g,6);
+                for(int p=1;p<=13;p++)using(var tile=new Bitmap(480,270))using(var tg=Graphics.FromImage(tile)){
+                    Art.DrawCampaignSlice(tg,tile.Size,frame,p);
+                    if(tile.GetPixel(20,20).ToArgb()==Color.Black.ToArgb())throw new Exception("Campaign blank tile "+p);
+                }
             }
             try {Protocol.Decode("{}");throw new Exception("Accepted invalid snapshot");}catch(InvalidDataException){}
         }
