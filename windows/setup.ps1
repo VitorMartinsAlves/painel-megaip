@@ -38,7 +38,8 @@ $interval = if ($old -and $old.interval_seconds -ge 3 -and $old.interval_seconds
 $awake = if ($old -and $null -ne $old.keep_display_awake) { [bool]$old.keep_display_awake } else { $true }
 # Never stop an unrelated process or replace a configuration before validation.
 if (!$NoStart -and @(Get-Process -Name 'MegaIP.Player' -ErrorAction SilentlyContinue).Count) { throw 'Player já está aberto. Pressione ESC nele antes de executar a instalação novamente.' }
-$config = [ordered]@{server=$Server;interval_seconds=$interval;monitors=$mapping;keep_display_awake=$awake}
+$autoUpdate = if ($old -and $null -ne $old.auto_update) { [bool]$old.auto_update } else { $true }
+$config = [ordered]@{server=$Server;interval_seconds=$interval;monitors=$mapping;keep_display_awake=$awake;auto_update=$autoUpdate}
 $temp = "$configPath.tmp"
 try {
     $json = $config | ConvertTo-Json -Depth 5

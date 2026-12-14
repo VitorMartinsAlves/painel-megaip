@@ -10,13 +10,12 @@ using System.Windows.Forms;
 
 namespace MegaIP {
     public sealed class UpdateManifest {
-        public string nonce {get;set;}
+        public int protocol {get;set;}
         public string sha256 {get;set;}
         public int size {get;set;}
-        public string signature {get;set;}
     }
-    // A pinned local key authenticates a fresh challenge and the executable hash.
-    // The key is never sent over HTTP. No URL or executable path is accepted from the server.
+    // Trust the locally configured intranet server; HTTPS uses normal certificate validation.
+    // A hash detects corruption, not impersonation of an HTTP server.
     static class Updater {
         const int MaxBinary=4*1024*1024;
         static string Dir {get{return AppDomain.CurrentDomain.BaseDirectory;}}
@@ -27,19 +26,12 @@ namespace MegaIP {
         static string Previous {get{return Local("MegaIP.Player.previous.exe");}}
         static string Failed {get{return Local("update.failed");}}
         static string ReadyFile {get{return Local("update.ready");}}
-        public static bool Enabled {get{return File.Exists(Local("update.key")) &&
-            String.Equals(Application.ExecutablePath,Exe,StringComparison.OrdinalIgnoreCase);}}
+        public static bool Enabled {get{return String.Equals(Application.ExecutablePath,Exe,StringComparison.OrdinalIgnoreCase);}}
         static string Hex(byte[] bytes){return BitConverter.ToString(bytes).Replace("-","").ToLowerInvariant();}
         static bool IsHex(string value,int length){
             if(value==null||value.Length!=length)return false;
             foreach(char c in value)if(!(c>='0'&&c<='9')&&!(c>='a'&&c<='f'))return false;
             return true;
-        }
-        static byte[] Unhex(string text){
-            if(!IsHex(text,64))throw new InvalidDataException("Chave de atualização inválida.");
-            var bytes=new byte[32];
-            for(int i=0;i<bytes.Length;i++)bytes[i]=Byte.Parse(text.Substring(i*2,2),NumberStyles.HexNumber,CultureInfo.InvariantCulture);
-            return bytes;
         }
         static bool Equal(string a,string b){
             if(a==null||b==null||a.Length!=b.Length)return false;
@@ -47,13 +39,21 @@ namespace MegaIP {
         }
         static string Hash(byte[] data){using(var sha=SHA256.Create())return Hex(sha.ComputeHash(data));}
         static string HashFile(string path){using(var sha=SHA256.Create())using(var file=File.OpenRead(path))return Hex(sha.ComputeHash(file));}
-        static string Sign(byte[] key,UpdateManifest m){
-            string message="megaip-player-v1\n"+m.nonce+"\n"+m.sha256+"\n"+m.size.ToString(CultureInfo.InvariantCulture);
-            using(var h=new HMACSHA256(key))return Hex(h.ComputeHash(Encoding.ASCII.GetBytes(message)));
+        static bool AllowedServer(string server){
+            Uri uri;
+            if(!Uri.TryCreate(server,UriKind.Absolute,out uri)||uri.UserInfo!=""||uri.AbsolutePath!="/"||uri.Query!=""||uri.Fragment!="")return false;
+            if(uri.Scheme=="https")return true;
+            if(uri.Scheme!="http")return false;
+            IPAddress address;
+            if(!IPAddress.TryParse(uri.DnsSafeHost,out address))return false;
+            if(IPAddress.IsLoopback(address))return true;
+            var bytes=address.GetAddressBytes();
+            if(bytes.Length==4)return bytes[0]==10 || (bytes[0]==172&&bytes[1]>=16&&bytes[1]<=31) || (bytes[0]==192&&bytes[1]==168);
+            // IPv6 unique-local addresses; public HTTP addresses are not supported.
+            return bytes.Length==16&&(bytes[0]&254)==252;
         }
-        static bool Verified(UpdateManifest m,string nonce,byte[] key){
-            return m!=null && IsHex(nonce,32) && m.nonce==nonce && IsHex(m.sha256,64) &&
-                m.size>0 && m.size<=MaxBinary && IsHex(m.signature,64) && Equal(Sign(key,m),m.signature);
+        static bool Valid(UpdateManifest m){
+            return m!=null&&m.protocol==2&&IsHex(m.sha256,64)&&m.size>=2&&m.size<=MaxBinary;
         }
         static byte[] Download(string url,int limit){
             var req=(HttpWebRequest)WebRequest.Create(url);
@@ -79,15 +79,13 @@ namespace MegaIP {
         public static string Check(string server){
             if(!Enabled)return null;
             try{
-                byte[] key=Unhex(File.ReadAllText(Local("update.key"),Encoding.ASCII).Trim());
-                byte[] random=new byte[16];using(var rng=RandomNumberGenerator.Create())rng.GetBytes(random);
-                string nonce=Hex(random);
-                var m=Protocol.Parse<UpdateManifest>(Encoding.UTF8.GetString(Download(server+"/api/player/update?nonce="+nonce,8192)));
-                if(!Verified(m,nonce,key))throw new InvalidDataException("Assinatura do servidor inválida.");
+                if(!AllowedServer(server))return null;
+                var m=Protocol.Parse<UpdateManifest>(Encoding.UTF8.GetString(Download(server+"/api/player/update",8192)));
+                if(!Valid(m))throw new InvalidDataException("Manifesto de atualização inválido.");
                 if(Equal(HashFile(Exe),m.sha256))return null;
                 if(File.Exists(Failed)&&Equal(File.ReadAllText(Failed).Trim(),m.sha256))return null;
                 var data=Download(server+"/api/player/binary/"+m.sha256,m.size);
-                if(data.Length!=m.size||!Equal(Hash(data),m.sha256))throw new InvalidDataException("Hash da atualização inválido.");
+                if(data.Length!=m.size||data.Length<2||data[0]!=77||data[1]!=90||!Equal(Hash(data),m.sha256))throw new InvalidDataException("Hash da atualização inválido.");
                 File.WriteAllBytes(Stage,data);
                 // Test the new executable without opening any wall windows.
                 using(var probe=Launch(Stage,"--update-probe")){
@@ -145,12 +143,14 @@ namespace MegaIP {
             if(IsHex(hash,64)&&Equal(HashFile(Exe),hash))File.WriteAllText(ReadyFile,hash,Encoding.ASCII);
         }
         public static void SelfTest(){
-            var key=new byte[32];
-            var m=new UpdateManifest{nonce=new string('a',32),sha256=new string('b',64),size=123};
-            m.signature=Sign(key,m);
-            if(!Verified(m,m.nonce,key)||Verified(m,new string('c',32),key))throw new Exception("Update challenge");
-            m.size++;
-            if(Verified(m,m.nonce,key))throw new Exception("Update authentication");
+            var m=new UpdateManifest{protocol=2,sha256=new string('b',64),size=123};
+            if(!Valid(m)||Valid(null))throw new Exception("Update manifest");
+            m.size=MaxBinary+1;if(Valid(m))throw new Exception("Update size");
+            m.size=123;m.sha256="bad";if(Valid(m))throw new Exception("Update hash");
+            foreach(string server in new[]{"http://192.168.99.150:8080","http://10.0.0.1","http://172.31.1.1","http://127.0.0.1","http://[fd00::1]","https://intranet.example"})
+                if(!AllowedServer(server))throw new Exception("Intranet update server "+server);
+            foreach(string server in new[]{"http://8.8.8.8","http://172.32.1.1","http://intranet.example","http://192.168.1.1/path","ftp://192.168.1.1"})
+                if(AllowedServer(server))throw new Exception("Untrusted update server "+server);
         }
     }
 }
