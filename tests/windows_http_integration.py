@@ -30,6 +30,8 @@ with tempfile.TemporaryDirectory() as folder:
         request("/api/state", {"version":state["version"],"data":state["data"]}, "PUT", token)
         exe = Path(__file__).resolve().parents[1]/"windows"/"MegaIP.Player.exe"
         subprocess.run([str(exe), "--probe-state", url], check=True, timeout=20)
+        request("/api/campaign", {"kind":"christmas","duration_minutes":1}, "PUT", token)
+        subprocess.run([str(exe), "--probe-campaign", url], check=True, timeout=20)
     finally:
         server.shutdown()
         thread.join(timeout=5)

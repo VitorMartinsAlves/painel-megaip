@@ -30,6 +30,7 @@ def validate_scene(scene):
     integer(scene["loop_seconds"],4,120)
     layers=scene["layers"]
     if not isinstance(layers,list) or not 1<=len(layers)<=160: raise ValueError("Quantidade de camadas inválida.")
+    particles=0
     for layer in layers:
         if not isinstance(layer,dict) or not isinstance(layer.get("type"),str) or layer["type"] not in FIELDS: raise ValueError("Tipo de camada inválido.")
         kind=layer["type"]
@@ -47,7 +48,9 @@ def validate_scene(scene):
         if "text" in layer:
             v=layer["text"]
             if not isinstance(v,str) or not 1<=len(v)<=100 or any(ord(c)<32 for c in v): raise ValueError("Texto inválido.")
-        if "count" in layer: integer(layer["count"],1,128)
+        if "count" in layer:
+            particles+=integer(layer["count"],1,128)
+            if particles>256 or layer["size"]>30: raise ValueError("Partículas demais ou muito grandes.")
         if "motion" in layer and layer["motion"]!="pulse": raise ValueError("Efeito inválido.")
         if "speed" in layer: numeric(layer["speed"],.5,120)
         if "amount" in layer: numeric(layer["amount"],0,.5)

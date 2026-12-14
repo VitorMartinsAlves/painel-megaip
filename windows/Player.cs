@@ -835,6 +835,13 @@ namespace MegaIP {
             if(args.Length==3&&args[0]=="--apply-update"){int parent;if(!Int32.TryParse(args[1],out parent)||parent<=0)return 1;return Updater.Apply(parent,args[2]);}
             if(args.Contains("--update-probe")){try{Protocol.LoadConfig(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"player.json"));Updater.SelfTest();return 0;}catch{return 1;}}
             if(args.Contains("--self-test")){try{SelfTest();return 0;}catch(Exception e){Console.Error.WriteLine(e);return 1;}}
+            if(args.Contains("--probe-campaign")){
+                try{
+                    int i=Array.IndexOf(args,"--probe-campaign");var snapshot=Protocol.Decode(Protocol.Fetch(args[i+1]));
+                    if(snapshot.campaign==null||snapshot.campaign.scene==null||!snapshot.campaign.scene.Valid())return 1;
+                    using(var bitmap=new Bitmap(1920,1266))using(var graphics=Graphics.FromImage(bitmap)){Art.DrawScene(graphics,snapshot.campaign.scene,6);return bitmap.GetPixel(100,500).ToArgb()!=Color.Black.ToArgb()?0:1;}
+                }catch{return 1;}
+            }
             if(args.Contains("--probe-state")){
                 try{
                     int i=Array.IndexOf(args,"--probe-state");
