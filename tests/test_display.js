@@ -76,11 +76,15 @@ console.log("Christmas wall tests passed");
 
 const christmas=JSON.parse(fs.readFileSync("campaigns/christmas.json","utf8")).scene;
 run("var dynamicScene="+JSON.stringify(christmas));
-const dynamic=walk(run("dynamicFrame(0,dynamicScene,4)"));
+const dynamic=walk(run("dynamicFrame(0,dynamicScene,10)"));
 assert.ok(dynamic.some(n=>n.tag==="image"));
 assert.ok(dynamic.some(n=>n.textContent==="FELIZ"));
 assert.ok(dynamic.some(n=>n.textContent==="NATAL"));
 assert.ok(dynamic.filter(n=>n.tag==="polygon").length>20);
+assert.ok(dynamic.some(n=>n.tag==="radialGradient"));
+assert.ok(dynamic.some(n=>n.tag==="image"&&n.attrs.href==="data:image/png;base64,"+run("monthlyLogo")));
+assert.ok(walk(run("dynamicFrame(0,dynamicScene,3)")).some(n=>n.textContent==="Um Natal"));
+assert.ok(walk(run("dynamicFrame(0,dynamicScene,23)")).some(n=>n.textContent==="obrigado!"));
 assert.notEqual(JSON.stringify(run("dynamicFrame(0,dynamicScene,2)")),JSON.stringify(run("dynamicFrame(0,dynamicScene,3)")));
 for(let p=1;p<=13;p++)assert.doesNotThrow(()=>run("dynamicFrame("+p+",dynamicScene,6)"));
 console.log("Declarative scene checks passed");
