@@ -204,7 +204,8 @@ function campaignFrame(id,seconds){
  for(let i=0;i<4;i++){const x=i%2===0?100:1820,y=i<2?500:986,r=23+5*Math.sin(t*Math.PI/3+i);const points=Array.from({length:8},(_,j)=>{const a=j*Math.PI/4-Math.PI/2,rr=j%2===0?r:r*.26;return (x+rr*Math.cos(a))+","+(y+rr*Math.sin(a))}).join(" ");scene.append(node("polygon",{points,fill:"#f5d583"}))}
  return s;
 }
-let signature=null,lastState=null,connected=false,showingCampaign=false;
+let signature=null;
+let lastState=null,connected=false,showingCampaign=false;
 function normalFrame(){
  if(lastState?.data)screen.replaceChildren(panelFrame(lastState.data,lastState.mapping,panel));
  else if(panel!==1)screen.replaceChildren(emptyMonthly());
