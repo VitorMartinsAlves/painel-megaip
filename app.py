@@ -177,11 +177,56 @@ def create_app(data_dir=None, password=None, start_worker=False):
                 return jsonify(error="Ano e resultados mensais são controlados pelo IXC. Use o modo manual para editá-los."), 409
             if base_revision is not None and not hmac.compare_digest(base_revision, current["revision"]):
                 return jsonify(error="Os dados do servidor mudaram. Recarregue antes de salvar."), 409
+            if "published" in current["data"]:
+                data["published"] = current["data"]["published"]
             result = con.execute("UPDATE state SET version=version+1,payload=?,updated=? WHERE id=1 AND version=?",
                                  (json.dumps(data, ensure_ascii=False), updated, version))
             if result.rowcount != 1:
                 return jsonify(error="Outra publicação ocorreu. Recarregue antes de salvar."), 409
         return jsonify(version=version+1, data=data, updated=updated, revision=revision(version+1, updated, data))
+    @app.put("/api/panels/<int:panel>")
+    def publish_panel(panel):
+        authorized()
+        csrf()
+        if not 1 <= panel <= 13:
+            abort(404)
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict) or type(body.get("published")) is not bool or not isinstance(body.get("revision"), str):
+            return jsonify(error="Publicação inválida."), 400
+        published = body["published"]
+        updated = datetime.now(timezone.utc).isoformat()
+        with closing(db()) as con, con:
+            con.execute("BEGIN IMMEDIATE")
+            current = snapshot(con.execute("SELECT * FROM state WHERE id=1").fetchone())
+            if body["revision"] != current["revision"]:
+                return jsonify(error="Os dados do servidor mudaram. Recarregue antes de publicar."), 409
+            data = current["data"]
+            automatic = con.execute("SELECT mode FROM ixc_settings WHERE id=1").fetchone()["mode"] == "ixc"
+            try:
+                if published and panel == 1:
+                    settings = body.get("settings")
+                    if not isinstance(settings, dict) or set(settings) != {"year", "goal", "slogan", "footer", "compare"}:
+                        raise ValueError("Configuração do painel 01 inválida.")
+                    if automatic and settings["year"] != data["year"]:
+                        return jsonify(error="Ano controlado pelo IXC."), 409
+                    data = clean_state({**data, **settings}) | {k: data[k] for k in ("published",) if k in data}
+                elif published and not automatic:
+                    month = body.get("month")
+                    if not isinstance(month, dict) or set(month) != set(FIELDS):
+                        raise ValueError("Informe os valores do mês.")
+                    data["months"][PANEL_MONTHS[panel]-1] = {k: number(month[k]) for k in FIELDS}
+                elif published and "month" in body:
+                    return jsonify(error="Resultados controlados pelo IXC."), 409
+            except ValueError as exc:
+                return jsonify(error=str(exc)), 400
+            # Existing databases and older clients retain their original visibility.
+            visibility = dict(data.get("published", {}))
+            visibility[str(panel)] = published
+            data["published"] = visibility
+            version = current["version"] + 1
+            con.execute("UPDATE state SET version=?,payload=?,updated=? WHERE id=1",
+                        (version, json.dumps(data, ensure_ascii=False), updated))
+        return jsonify(version=version, data=data, updated=updated, revision=revision(version, updated, data))
     from ixc import register_ixc
     register_ixc(app, db, authorized, csrf, snapshot, start_worker)
     return app

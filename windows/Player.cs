@@ -26,6 +26,7 @@ namespace MegaIP {
         public string footer {get;set;}
         public int[] compare {get;set;}
         public Month[] months {get;set;}
+        public Dictionary<string,bool> published {get;set;}
     }
     public sealed class Snapshot {
         public long version {get;set;}
@@ -109,8 +110,13 @@ namespace MegaIP {
                 return Encoding.UTF8.GetString(buffer.ToArray());
             }
         }
+        public static bool Visible(Data data,int panel) {
+            bool value;
+            return data.published==null || !data.published.TryGetValue(panel.ToString(CultureInfo.InvariantCulture),out value) || value;
+        }
         public static string Signature(Snapshot s,int panel) {
             if(s==null) return "";
+            if(!Visible(s.data,panel)) return "hidden";
             if(panel==1) return Json(s.data);
             return s.data.year.ToString(CultureInfo.InvariantCulture)+":"+Json(s.data.months[s.mapping[panel.ToString(CultureInfo.InvariantCulture)]-1]);
         }
@@ -177,7 +183,8 @@ namespace MegaIP {
                     Rect(g,0,0,1920,1080,Dark);Text(g,identify,960,400,96,Green);Text(g,size.Width+" × "+size.Height,960,575,75,White);Text(g,"ESC para sair",960,750,48,White);
                 } else if(s==null) {
                     if(panel!=1)EmptyMonthly(g);else {Text(g,"MEGA IP",960,435,180,Green);Text(g,"Aguardando dados do servidor",960,625,65,White);}
-                } else if(panel==1) Consolidated(g,s.data); else Monthly(g,s.data,s.mapping[panel.ToString(CultureInfo.InvariantCulture)]-1);
+                } else if(!Protocol.Visible(s.data,panel)) EmptyMonthly(g);
+                else if(panel==1) Consolidated(g,s.data); else Monthly(g,s.data,s.mapping[panel.ToString(CultureInfo.InvariantCulture)]-1);
                 if(offline && identify==null) {
                     Rect(g,1270,1024,650,56,Hex("#ad5900"));
                     Text(g,s==null?"SEM CONEXÃO":"SEM CONEXÃO · Últimos dados disponíveis",1595,1052,26,White);
@@ -517,6 +524,14 @@ namespace MegaIP {
                 if(bitmap.GetPixel(10,10).ToArgb()!=Color.Black.ToArgb()||bitmap.GetPixel(950,900).ToArgb()!=ColorTranslator.FromHtml("#ff1929").ToArgb())throw new Exception("Invalid empty month artwork");
                 Art.Draw(g,bitmap.Size,null,4,false,null);
                 if(bitmap.GetPixel(950,900).ToArgb()!=ColorTranslator.FromHtml("#ff1929").ToArgb())throw new Exception("Invalid unpublished artwork");
+                decoded.data.published=new Dictionary<string,bool>{{"1",false},{"4",false}};
+                decoded=Protocol.Decode(Protocol.Json(decoded));
+                foreach(int hidden in new[]{1,4}){
+                    Art.Draw(g,bitmap.Size,decoded,hidden,false,null);
+                    if(bitmap.GetPixel(950,900).ToArgb()!=ColorTranslator.FromHtml("#ff1929").ToArgb()||Protocol.Signature(decoded,hidden)!="hidden")throw new Exception("Invalid hidden panel");
+                }
+                if(!Protocol.Visible(decoded.data,8))throw new Exception("Unrelated visibility changed");
+                decoded.data.published["4"]=true;
                 decoded.data.months[0].installed=0;
                 Art.Draw(g,bitmap.Size,decoded,4,false,null);
                 if(bitmap.GetPixel(10,10).ToArgb()!=ColorTranslator.FromHtml("#fec430").ToArgb()||bitmap.GetPixel(10,200).ToArgb()!=ColorTranslator.FromHtml("#ff1929").ToArgb())throw new Exception("Zero must be published as a value");
