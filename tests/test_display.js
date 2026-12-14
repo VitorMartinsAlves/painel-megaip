@@ -48,7 +48,7 @@ assert.equal(numberArt.children.length,5);
 assert.ok(!numberArt.children.some(n=>n.tag==="text"));
 for(const value of ["0","639","1.055","100.000.000"]){
  const layout=run("monthlyArtworkLayout("+JSON.stringify(value)+",'number')");
- assert.ok(layout.x>=215&&layout.x+layout.advance*layout.scale<=1705);
+ assert.ok(layout.x>=270&&layout.x+layout.advance*layout.scale<=1690);
  assert.ok(layout.y+layout.scale<=970);
 }
 for(let i=0;i<12;i++)assert.doesNotThrow(()=>run("monthly({...sample,months:sample.months.map(()=>({installed:123,cancelled:0,additional:null}))},"+i+")"));
