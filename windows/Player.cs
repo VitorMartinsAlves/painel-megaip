@@ -176,7 +176,7 @@ namespace MegaIP {
                 if(identify!=null) {
                     Rect(g,0,0,1920,1080,Dark);Text(g,identify,960,400,96,Green);Text(g,size.Width+" × "+size.Height,960,575,75,White);Text(g,"ESC para sair",960,750,48,White);
                 } else if(s==null) {
-                    Text(g,"MEGA IP",960,435,180,Green);Text(g,"Aguardando dados do servidor",960,625,65,White);
+                    if(panel!=1)EmptyMonthly(g);else {Text(g,"MEGA IP",960,435,180,Green);Text(g,"Aguardando dados do servidor",960,625,65,White);}
                 } else if(panel==1) Consolidated(g,s.data); else Monthly(g,s.data,s.mapping[panel.ToString(CultureInfo.InvariantCulture)]-1);
                 if(offline && identify==null) {
                     Rect(g,1270,1024,650,56,Hex("#ad5900"));
@@ -184,16 +184,75 @@ namespace MegaIP {
                 }
             } finally {g.Restore(state);}
         }
+        // Matching reference artwork for the lightweight native player.
+        static readonly Color MonthlyRed=Hex("#ff1929"), MonthlyYellow=Hex("#fec430");
+        static readonly Bitmap MonthlyLogo=LoadLogo("iVBORw0KGgoAAAANSUhEUgAAAMMAAAB2AgMAAAAIFs//AAAADFBMVEUAAAAAyBz///8AAADMcfcfAAAAAXRSTlMAQObYZgAABKBJREFUeNrtmDGL3EYUx38zJ8FxaVRoXV8VjsVFykCKTMBFIM0Qdo98hnyK/RLpU5rdJciFIZCAJ5B8A2MfuLleMpGLGIPEKsWMtBpJo9UH8DQn7c1f8/7vvfnPmwefx9Ihgv+JNQCHhYht/yU3FxHbwXtznEc4c0KQMWKlJlbtQcQli9yosvbpauCIAICrJ4/uSfqATdDZq8k14h9nIvflg/0bzTiptd36Ih4zH5h05urc4X64CgEOD72Xt2tAvvERPsCLMvDuDoR1V+erdA5AZYBkxHySghtFx721Kv76eg4A+S08eTxbJXQ1D6BozXKIDSszC6AxjoL0UyAIgNIFTwLECvhqHkAFKIcQuu7WzsKJZbrcFZvmb0drFIeBWYmNR8qLNgWPE1u4it2nKktdgjpqgAxyEFt9QaQkHFIMoMgN8YZpJgowCEASCYUCksoQ67Gi2ZFYIpbHs87SMIAIqEEZJHX1DwaKWYB1veORGlUqGgOafF6kjWMe/5FAwc0v5Obn5+v9fsd+v4P1/tc2C8seHUnxw39QGZK0Mlg9vIE1csfNzs579WcXQ5CkZVKQIZTovnQL7K7dw3BI+Ovb15XbtS73d0zPru2cQr9XGUKBJ9G3ANcTTpbwql3i1lPWXcC9Ej6oDKEaM/XNaR4cIKVI3C+n+x0f793DNKIBVGOWrdDaHFs3THpzGHTpQpktPs8tQjXj02cWEVMQ8uhk3pNghr/fs59bwxq1bAkiQDhPBYls+5klgYhyoZ9aTexo3C32VXN5Xu3xUJX3jf0DrHcfkXtOE0oqQSyhUXbKKHuqveOisBuQ3uF5mjs83MwIkovED/1N2A/a4yVk4tbouerTDZx+ks9DAazCifFmdtd2zv10sTYuAelVio8XsrbdtWZhHiZup0aXo9HL3CHz3TyNelQt3beZeLOfpFGGtt0pFD+zXHF6EtWqKCM6jwEaSJJxsf845YTURVr6p4Npg3+aMKqN22q77PrUFiyLmaetmC9FCNUAGpBd5sYasUV8p9CalWKlWG164SucNsouX5KIyO4zmwcq6a+hG0PcvJy0Kjlrx1mVYgrQxVlF24I2g6hEQAMV1EXLQjeGmPSLxFujmJYo66gCdMkLWm0Py6C1SVWGmKROS5A9Dfac2X/RTYbQ8PKb1FXIF0KxobBliM58Xw2Na8vYDZVBKBoa8RQkTReQwU2gO9KqjCQFwQv92q2RtKZrKKEG0d3mtlQZ8TMFVPpfa5Xx7KldodLdWvOMWAuAuDGFW0MAlDV1fzuaEog4GISmAgzvt3ZyrAe3/InDuY6ooypujudKZh4AEDUxR8ujDkb9fGOyhUJ+1hKhwgDlXyNbpQ6aFatONdyNyZ0f8XzTBGG6G5P0dDvc1njabQbpjt50HkBSmX7XIL9tr9I+6e97CfybV8mU/rVzrnHiEFU/ubvAeYDjoBY1o77EoHGSD6vXoud6a9Fm3ALwr4bW5tblwzaIl6jiYjNmeJ++6jUFAiP/fVwh+9RCpdKw7/N2vQzQ68m8u5vvdE1coye6aVO7Wcx0r6Z7DiKYSqEOgpjOv3xpBfV5zI3/AUM2aw/cHpWNAAAAAElFTkSuQmCC");
+        static readonly Bitmap MonthlyLogoWhite=LoadLogo("iVBORw0KGgoAAAANSUhEUgAAAMMAAAB2AgMAAAAIFs//AAAADFBMVEUAAAD///////8AAAA4fh26AAAAAXRSTlMAQObYZgAABKBJREFUeNrtmDGL3EYUx38zJ8FxaVRoXV8VjsVFykCKTMBFIM0Qdo98hnyK/RLpU5rdJciFIZCAJ5B8A2MfuLleMpGLGIPEKsWMtBpJo9UH8DQn7c1f8/7vvfnPmwefx9Ihgv+JNQCHhYht/yU3FxHbwXtznEc4c0KQMWKlJlbtQcQli9yosvbpauCIAICrJ4/uSfqATdDZq8k14h9nIvflg/0bzTiptd36Ih4zH5h05urc4X64CgEOD72Xt2tAvvERPsCLMvDuDoR1V+erdA5AZYBkxHySghtFx721Kv76eg4A+S08eTxbJXQ1D6BozXKIDSszC6AxjoL0UyAIgNIFTwLECvhqHkAFKIcQuu7WzsKJZbrcFZvmb0drFIeBWYmNR8qLNgWPE1u4it2nKktdgjpqgAxyEFt9QaQkHFIMoMgN8YZpJgowCEASCYUCksoQ67Gi2ZFYIpbHs87SMIAIqEEZJHX1DwaKWYB1veORGlUqGgOafF6kjWMe/5FAwc0v5Obn5+v9fsd+v4P1/tc2C8seHUnxw39QGZK0Mlg9vIE1csfNzs579WcXQ5CkZVKQIZTovnQL7K7dw3BI+Ovb15XbtS73d0zPru2cQr9XGUKBJ9G3ANcTTpbwql3i1lPWXcC9Ej6oDKEaM/XNaR4cIKVI3C+n+x0f793DNKIBVGOWrdDaHFs3THpzGHTpQpktPs8tQjXj02cWEVMQ8uhk3pNghr/fs59bwxq1bAkiQDhPBYls+5klgYhyoZ9aTexo3C32VXN5Xu3xUJX3jf0DrHcfkXtOE0oqQSyhUXbKKHuqveOisBuQ3uF5mjs83MwIkovED/1N2A/a4yVk4tbouerTDZx+ks9DAazCifFmdtd2zv10sTYuAelVio8XsrbdtWZhHiZup0aXo9HL3CHz3TyNelQt3beZeLOfpFGGtt0pFD+zXHF6EtWqKCM6jwEaSJJxsf845YTURVr6p4Npg3+aMKqN22q77PrUFiyLmaetmC9FCNUAGpBd5sYasUV8p9CalWKlWG164SucNsouX5KIyO4zmwcq6a+hG0PcvJy0Kjlrx1mVYgrQxVlF24I2g6hEQAMV1EXLQjeGmPSLxFujmJYo66gCdMkLWm0Py6C1SVWGmKROS5A9Dfac2X/RTYbQ8PKb1FXIF0KxobBliM58Xw2Na8vYDZVBKBoa8RQkTReQwU2gO9KqjCQFwQv92q2RtKZrKKEG0d3mtlQZ8TMFVPpfa5Xx7KldodLdWvOMWAuAuDGFW0MAlDV1fzuaEog4GISmAgzvt3ZyrAe3/InDuY6ooypujudKZh4AEDUxR8ujDkb9fGOyhUJ+1hKhwgDlXyNbpQ6aFatONdyNyZ0f8XzTBGG6G5P0dDvc1njabQbpjt50HkBSmX7XIL9tr9I+6e97CfybV8mU/rVzrnHiEFU/ubvAeYDjoBY1o77EoHGSD6vXoud6a9Fm3ALwr4bW5tblwzaIl6jiYjNmeJ++6jUFAiP/fVwh+9RCpdKw7/N2vQzQ68m8u5vvdE1coye6aVO7Wcx0r6Z7DiKYSqEOgpjOv3xpBfV5zI3/AUM2aw/cHpWNAAAAAElFTkSuQmCC");
+        static Bitmap LoadLogo(string encoded){
+            using(var ms=new MemoryStream(Convert.FromBase64String(encoded)))
+            using(var im=Image.FromStream(ms))return new Bitmap(im);
+        }
+        static void Shape(Graphics g,string commands,Color color){
+            var tokens=commands.Split(new[]{' '},StringSplitOptions.RemoveEmptyEntries);
+            int i=0;
+            using(var p=new GraphicsPath(FillMode.Winding)){
+                PointF last=PointF.Empty,first=PointF.Empty;
+                Func<PointF> next=()=>new PointF(float.Parse(tokens[i++],CultureInfo.InvariantCulture),float.Parse(tokens[i++],CultureInfo.InvariantCulture));
+                while(i<tokens.Length){
+                    switch(tokens[i++]){
+                        case "M":p.StartFigure();last=first=next();break;
+                        case "L":var to=next();p.AddLine(last,to);last=to;break;
+                        case "C":var a=next();var b=next();var c=next();p.AddBezier(last,a,b,c);last=c;break;
+                        case "Z":p.CloseFigure();last=first;break;
+                        default:throw new InvalidDataException("Invalid artwork path");
+                    }
+                }
+                using(var brush=new SolidBrush(color))g.FillPath(brush,p);
+            }
+        }
+        static void Heavy(Graphics g,string value,float cx,float y,float height,float width){
+            using(var p=new GraphicsPath()){
+                using(var font=new Font("Arial Black",100,FontStyle.Regular,GraphicsUnit.Pixel)){
+                    var style=font.FontFamily.IsStyleAvailable(FontStyle.Regular)?FontStyle.Regular:FontStyle.Bold;
+                    p.AddString(value,font.FontFamily,(int)style,100,PointF.Empty,StringFormat.GenericTypographic);
+                }
+                var b=p.GetBounds();
+                if(b.Width<=0||b.Height<=0)return;
+                using(var matrix=new Matrix(width/b.Width,0,0,height/b.Height,cx-width/2-b.X*width/b.Width,y-b.Y*height/b.Height))p.Transform(matrix);
+                using(var brush=new SolidBrush(White))g.FillPath(brush,p);
+            }
+        }
+        static void EmptyMonthly(Graphics g){
+            Rect(g,0,0,1920,1080,Color.Black);
+            Shape(g,"M 999 80 C 840 70 720 179 686 307 C 679 330 680 351 687 360 C 711 369 850 395 892 382 C 902 377 897 365 903 340 C 913 305 943 274 976 272 C 1032 266 1060 311 1059 351 C 1061 413 1023 448 951 518 C 897 576 875 647 875 722 C 875 744 1041 745 1041 727 C 1041 655 1080 605 1135 550 C 1212 474 1260 416 1257 350 C 1259 205 1135 86 999 80 Z M 952 805 C 1015 805 1063 847 1063 902 C 1063 958 1014 999 952 999 C 891 999 843 959 843 902 C 843 847 890 805 952 805 Z",MonthlyRed);
+            g.DrawImage(MonthlyLogo,new Rectangle(58,913,205,124));
+        }
+        static void Rocket(Graphics g){
+            var state=g.Save();
+            try{
+                g.TranslateTransform(1528,220);
+            Shape(g,"M 283 16 C 274 4 256 9 235 13 C 187 20 157 44 122 85 C 77 80 47 108 23 137 C 15 149 28 157 41 150 C 54 143 64 140 74 140 L 74 154 C 49 164 28 183 17 202 L 34 198 C 16 220 7 243 6 265 C 19 272 44 263 61 253 L 58 266 C 83 255 106 237 120 206 L 135 209 C 132 224 121 241 118 247 C 115 257 125 263 134 257 C 170 233 193 203 195 167 C 247 132 278 82 287 34 C 289 26 287 20 283 16 Z",Hex("#101010"));
+            Shape(g,"M 115 93 C 79 88 48 118 28 145 C 50 136 64 132 81 133 Z M 186 173 C 184 210 153 239 126 253 C 140 229 142 215 142 203 Z M 100 124 L 154 183 L 131 200 L 127 200 L 81 148 Z M 206 29 C 235 19 272 10 279 24 C 281 40 271 70 259 91 Z",Hex("#ff1929"));
+            Shape(g,"M 86 158 C 67 162 48 174 32 188 L 57 188 C 31 207 15 234 13 261 C 36 264 60 245 77 230 L 71 251 C 94 234 110 217 117 193 Z",Hex("#ffdb3e"));
+            Shape(g,"M 90 164 L 62 177 L 79 182 C 52 201 32 227 26 250 C 50 244 73 219 92 206 L 88 225 C 101 214 111 202 113 190 Z M 203 31 C 168 45 143 74 101 120 L 157 183 C 204 153 239 126 258 94 Z M 268 25 C 254 22 238 28 227 32 C 223 37 231 38 238 35 L 267 29 Z",Hex("#ffffff"));
+            Shape(g,"M 187 71 C 203 71 217 84 217 100 C 217 116 204 129 188 129 C 172 129 159 116 159 100 C 159 84 172 71 187 71 Z M 153 119 C 160 119 165 124 165 131 C 165 138 160 142 153 142 C 146 142 142 138 142 131 C 142 124 147 119 153 119 Z M 90 155 L 104 141 L 106 144 L 92 158 Z M 102 169 L 118 153 L 120 156 L 104 172 Z M 113 181 L 129 167 L 131 170 L 115 184 Z M 119 190 L 136 181 L 138 184 L 121 193 Z",Hex("#101010"));
+            Shape(g,"M 188 74 C 202 74 214 86 214 100 C 214 115 202 126 188 126 C 173 126 162 115 162 100 C 162 86 173 74 188 74 Z M 153 122 C 158 122 162 126 162 131 C 162 136 158 139 153 139 C 148 139 145 136 145 131 C 145 126 148 122 153 122 Z",Hex("#21dc7b"));
+            Shape(g,"M 174 89 C 180 77 194 76 204 86 C 208 92 205 94 201 91 C 192 84 182 85 176 91 Z",Hex("#ffffff"));
+            }finally{g.Restore(state);}
+        }
         static void Monthly(Graphics g,Data d,int i) {
-            var m=d.months[i];long? balance=m.installed.HasValue?(long?)m.installed.Value-(m.Cancel??0):null;
-            Rect(g,0,0,1920,1080,m.installed.HasValue?Hex("#e51c36"):Hex("#101411"));
-            Rect(g,0,0,1920,108,Hex("#f8d34b"));
-            Text(g,"INST. "+Fmt(m.installed)+"   |   CANC. "+Fmt(m.cancelled)+"   |   ADIC. "+Fmt(m.additional)+"   |   SALDO "+Fmt(balance),960,54,48,Hex("#1c211a"));
-            Text(g,Names[i].ToUpper(Pt),960,250,124,White);
-            Text(g,Fmt(m.installed),960,555,m.installed.HasValue?420:300,m.installed.HasValue?White:Green);
-            Text(g,m.installed.HasValue?"INSTALAÇÕES":"AGUARDANDO RESULTADO",960,825,70,White);
-            Text(g,"MEGA IP",68,1005,40,White,true,400,StringAlignment.Near);
-            Text(g,d.year.ToString(),1850,1005,40,White,true,400,StringAlignment.Far);
+            var m=d.months[i];
+            if(!m.installed.HasValue){EmptyMonthly(g);return;}
+            long balance=(long)m.installed.Value-(m.Cancel??0);
+            Rect(g,0,0,1920,1080,MonthlyRed);
+            Rect(g,0,0,1920,153,MonthlyYellow);
+            string header="Inst. "+Fmt(m.installed)+" - Canc. "+Fmt(m.cancelled)+(m.additional.HasValue?" + Canc. "+Fmt(m.additional)+" = "+Fmt(m.Cancel):"")+" / Resultado "+Fmt(balance);
+            Text(g,header,960,77,72,Color.Black,true,1830);
+            Heavy(g,Names[i],945,245,195,Math.Min(Names[i].Length*143,1400));
+            string value=Fmt(m.installed);
+            Heavy(g,value,945,512,465,Math.Min(value.Length*422,1470));
+            Rocket(g);
+            g.DrawImage(MonthlyLogoWhite,new Rectangle(78,925,198,120));
         }
         static void Consolidated(Graphics g,Data d) {
             Rect(g,0,0,1920,1080,Dark);
@@ -360,7 +419,17 @@ namespace MegaIP {
             }finally{Directory.Delete(temp,true);}
             for(int p=1;p<=13;p++)using(var bitmap=new Bitmap(p==1?3840:1920,p==1?2160:1080))using(var g=Graphics.FromImage(bitmap)){
                 Art.Draw(g,bitmap.Size,decoded,p,false,null);
-                if(p!=1&&bitmap.GetPixel(10,10).ToArgb()!=ColorTranslator.FromHtml("#f8d34b").ToArgb())throw new Exception("Invalid frame");
+                if(p!=1&&bitmap.GetPixel(10,10).ToArgb()!=ColorTranslator.FromHtml("#fec430").ToArgb())throw new Exception("Invalid frame");
+            }
+            using(var bitmap=new Bitmap(1920,1080))using(var g=Graphics.FromImage(bitmap)){
+                decoded.data.months[0].installed=null;
+                Art.Draw(g,bitmap.Size,decoded,4,false,null);
+                if(bitmap.GetPixel(10,10).ToArgb()!=Color.Black.ToArgb()||bitmap.GetPixel(950,900).ToArgb()!=ColorTranslator.FromHtml("#ff1929").ToArgb())throw new Exception("Invalid empty month artwork");
+                Art.Draw(g,bitmap.Size,null,4,false,null);
+                if(bitmap.GetPixel(950,900).ToArgb()!=ColorTranslator.FromHtml("#ff1929").ToArgb())throw new Exception("Invalid unpublished artwork");
+                decoded.data.months[0].installed=0;
+                Art.Draw(g,bitmap.Size,decoded,4,false,null);
+                if(bitmap.GetPixel(10,10).ToArgb()!=ColorTranslator.FromHtml("#fec430").ToArgb()||bitmap.GetPixel(10,200).ToArgb()!=ColorTranslator.FromHtml("#ff1929").ToArgb())throw new Exception("Zero must be published as a value");
             }
             try {Protocol.Decode("{}");throw new Exception("Accepted invalid snapshot");}catch(InvalidDataException){}
         }
