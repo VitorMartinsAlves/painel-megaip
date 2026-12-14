@@ -16,7 +16,16 @@ Alternativa Windows sem Docker: instale Python 3.12, copie `.env.example` para `
 
 ## 2. Windows conectado às 13 telas
 
-Configure o Windows para **Estender estes vídeos**, mantenha a disposição física e as resoluções atuais. Copie apenas a pasta `windows` para o computador das TVs (ou baixe o artefato `megaip-windows-player` do GitHub Actions). O player é um único executável WinForms/GDI+ para Windows 10/11 com .NET Framework 4.x, sem navegador, Python, Docker ou dependências NuGet. Se usar o artefato, não precisa compilar. Caso use o código-fonte, execute:
+**Mantenha a configuração de vídeo atual do Windows.** Não altere o modo de projeção (Win+P), a disposição, o monitor principal ou as resoluções para instalar o player. Ele utiliza somente as saídas independentes que o Windows já disponibiliza via `Screen.AllScreens`, posicionando as janelas pelos limites existentes (`Screen.Bounds`). A disposição original da Mega IP, com os 12 monitores em grade 4 × 3 e a tela 1 à direita, é compatível desde que as 13 saídas estejam ativas e acessíveis individualmente. Se houver espelhamento ou um controlador que exponha várias TVs como uma única saída lógica, o player não consegue separá-las automaticamente. Confira as saídas sem modificar a configuração, no PowerShell da sessão local:
+
+```powershell
+Add-Type -AssemblyName System.Windows.Forms
+[System.Windows.Forms.Screen]::AllScreens | Select-Object DeviceName, Primary, Bounds
+```
+
+A numeração `DISPLAYn` deve ser conferida com o identificador; não assuma que coincide com os números mostrados nas configurações do Windows.
+
+ Copie apenas a pasta `windows` para o computador das TVs (ou baixe o artefato `megaip-windows-player` do GitHub Actions). O player é um único executável WinForms/GDI+ para Windows 10/11 com .NET Framework 4.x, sem navegador, Python, Docker ou dependências NuGet. Se usar o artefato, não precisa compilar. Caso use o código-fonte, execute:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File windows/install-player.ps1
