@@ -28,12 +28,54 @@ namespace MegaIP {
         public Month[] months {get;set;}
         public Dictionary<string,bool> published {get;set;}
     }
+    public sealed class SceneLayer {
+        public string type {get;set;}
+        public string color {get;set;}
+        public string color2 {get;set;}
+        public string text {get;set;}
+        public string motion {get;set;}
+        public float x {get;set;}
+        public float y {get;set;}
+        public float w {get;set;}
+        public float h {get;set;}
+        public float size {get;set;}
+        public float speed {get;set;}
+        public float amount {get;set;}
+        public int count {get;set;}
+        public float[] points {get;set;}
+    }
+    public sealed class Scene {
+        public int version {get;set;}
+        public int loop_seconds {get;set;}
+        public SceneLayer[] layers {get;set;}
+        static bool Range(float value,float min,float max){return !Single.IsNaN(value)&&value>=min&&value<=max;}
+        static bool ColorOk(string value){return value!=null&&System.Text.RegularExpressions.Regex.IsMatch(value,@"\A#[0-9a-fA-F]{6}\z");}
+        public bool Valid(){
+            if(version!=1||loop_seconds<4||loop_seconds>120||layers==null||layers.Length<1||layers.Length>160)return false;
+            int particles=0;
+            foreach(var l in layers){
+                if(l==null||!Range(l.x,-200,2200)||!Range(l.y,-200,2200)||!Range(l.amount,0,.5f)||!Range(l.speed,0,120)||l.motion!=null&&l.motion!="pulse")return false;
+                if(l.type!="logo"&&!ColorOk(l.color))return false;
+                switch(l.type){
+                    case "gradient": if(!ColorOk(l.color2))return false;break;
+                    case "rect":case "ellipse":case "logo": if(!Range(l.w,1,2000)||!Range(l.h,1,2000))return false;break;
+                    case "polygon":if(l.points==null||l.points.Length<6||l.points.Length>80||l.points.Length%2!=0||l.points.Any(v=>!Range(v,-200,2200)))return false;break;
+                    case "text":if(String.IsNullOrEmpty(l.text)||l.text.Length>100||!Range(l.size,1,2000)||!Range(l.w,1,2000))return false;break;
+                    case "snow":particles+=l.count;if(l.count<1||particles>256||!Range(l.size,1,30))return false;break;
+                    case "star":if(!Range(l.size,1,2000))return false;break;
+                    default:return false;
+                }
+            }
+            return true;
+        }
+    }
     public sealed class Campaign {
+        public Scene scene {get;set;}
         public string kind {get;set;}
         public long started_at {get;set;}
         public long ends_at {get;set;}
         public static double Now(){return (DateTime.UtcNow-new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc)).TotalSeconds;}
-        public bool Active(double now){return kind=="christmas" && started_at>0 && ends_at>started_at && ends_at-started_at<=3600 && now>=started_at && now<ends_at;}
+        public bool Active(double now){return (scene!=null?scene.Valid():kind=="christmas") && started_at>0 && ends_at>started_at && ends_at-started_at<=3600 && now>=started_at && now<ends_at;}
     }
     public sealed class Snapshot {
         public Campaign campaign {get;set;}
@@ -339,6 +381,43 @@ namespace MegaIP {
                 using(var brush=new SolidBrush(Hex("#f5d583")))g.FillPolygon(brush,points);
             }
         }
+        public static void DrawScene(Graphics g,Scene scene,double seconds){
+            if(scene==null){DrawCampaign(g,seconds);return;}
+            double t=((seconds%scene.loop_seconds)+scene.loop_seconds)%scene.loop_seconds;
+            g.Clear(Hex("#041b12"));
+            g.SmoothingMode=SmoothingMode.AntiAlias;
+            g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            foreach(var l in scene.layers){
+                double cycles=Math.Max(1,Math.Round(scene.loop_seconds/Math.Max(.5,l.speed)));
+                float pulse=l.motion=="pulse"?(float)(1+l.amount*Math.Sin(2*Math.PI*t/scene.loop_seconds*cycles)):1f;
+                Color color=l.type=="logo"?White:Hex(l.color);
+                switch(l.type){
+                    case "gradient":
+                        using(var brush=new LinearGradientBrush(new Rectangle(0,0,1920,1266),color,Hex(l.color2),LinearGradientMode.Vertical))g.FillRectangle(brush,0,0,1920,1266);
+                        break;
+                    case "rect":Rect(g,l.x,l.y,l.w,l.h,color);break;
+                    case "ellipse":
+                        using(var brush=new SolidBrush(color))g.FillEllipse(brush,l.x+l.w*(1-pulse)/2,l.y+l.h*(1-pulse)/2,l.w*pulse,l.h*pulse);
+                        break;
+                    case "polygon":
+                        var points=new PointF[l.points.Length/2];for(int i=0;i<points.Length;i++)points[i]=new PointF(l.points[i*2],l.points[i*2+1]);
+                        using(var brush=new SolidBrush(color))g.FillPolygon(brush,points);break;
+                    case "text":Text(g,l.text,l.x,l.y,l.size*pulse,color,true,l.w);break;
+                    case "logo":g.DrawImage(MonthlyLogoWhite,new RectangleF(l.x-l.w*pulse/2,l.y-l.h*pulse/2,l.w*pulse,l.h*pulse));break;
+                    case "snow":
+                        for(int i=0;i<l.count;i++){
+                            double turns=Math.Max(1,Math.Round(Math.Max(1,l.speed)*scene.loop_seconds/1266.0))+(i%2);
+                            float x=(float)((i*137.507+22*Math.Sin(t*2*Math.PI/scene.loop_seconds+i)+1920)%1920);
+                            float y=(float)((i*83.7+t/scene.loop_seconds*1266*turns)%1266);
+                            float r=l.size*(.35f+(i%4)*.22f);
+                            using(var brush=new SolidBrush(Color.FromArgb(95+i%4*40,color)))g.FillEllipse(brush,x-r,y-r,2*r,2*r);
+                        }break;
+                    case "star":
+                        var star=new PointF[8];for(int j=0;j<8;j++){double angle=j*Math.PI/4-Math.PI/2;float r=l.size*pulse*(j%2==0?1f:.25f);star[j]=new PointF(l.x+r*(float)Math.Cos(angle),l.y+r*(float)Math.Sin(angle));}
+                        using(var brush=new SolidBrush(color))g.FillPolygon(brush,star);break;
+                }
+            }
+        }
         public static void DrawCampaignSlice(Graphics g,Size size,Bitmap frame,int panel){
             if(size.Width<=0||size.Height<=0)return;
             Rectangle source=CampaignBounds(panel);
@@ -455,7 +534,7 @@ namespace MegaIP {
     sealed class PanelForm : Form {
         readonly int panel;readonly string identify;readonly Action quit;
         Snapshot data;bool offline=true;string signature="";bool allowClose;
-        Bitmap campaignFrame;
+        Bitmap campaignFrame;float shade;
         public PanelForm(Screen screen,int panel,string identify,Action quit){
             this.panel=panel;this.identify=identify;this.quit=quit;
             FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.Manual;
@@ -474,12 +553,13 @@ namespace MegaIP {
             if(!Visible)Show();
         }
         protected override void OnPaintBackground(PaintEventArgs e){}
-        public void SetCampaignFrame(Bitmap frame){
-            if(frame!=campaignFrame || frame!=null){campaignFrame=frame;Invalidate();}
+        public void SetCampaignFrame(Bitmap frame,float darkness=0){
+            if(frame!=campaignFrame||frame!=null||darkness!=shade){campaignFrame=frame;shade=darkness;Invalidate();}
         }
         protected override void OnPaint(PaintEventArgs e){
             if(campaignFrame!=null)Art.DrawCampaignSlice(e.Graphics,ClientSize,campaignFrame,panel);
             else Art.Draw(e.Graphics,ClientSize,data,panel,offline,identify);
+            if(shade>0)using(var brush=new SolidBrush(Color.FromArgb((int)(255*shade),Color.Black)))e.Graphics.FillRectangle(brush,ClientRectangle);
         }
         public void Apply(Snapshot next,bool disconnected){
             string sig=Protocol.Signature(next,panel);
@@ -492,6 +572,7 @@ namespace MegaIP {
         readonly Dictionary<string,PanelForm> forms=new Dictionary<string,PanelForm>();
         readonly Timer timer=new Timer();readonly BackgroundWorker worker=new BackgroundWorker();
         readonly Timer animation=new Timer{Interval=125};Bitmap campaignFrame;
+        double transition=0;DateTime lastAnimation;Campaign renderedCampaign;
         readonly BackgroundWorker updateWorker=new BackgroundWorker();
         DateTime nextUpdate=DateTime.UtcNow.AddSeconds(30);
         readonly bool allowUpdates;Action ready;
@@ -548,21 +629,29 @@ namespace MegaIP {
             animation.Tick+=(s,e)=>UpdateCampaign();
             timer.Start();
         }
-        bool CampaignRunning(){return state!=null&&state.campaign!=null&&state.campaign.Active(Campaign.Now());}
+        bool CampaignRunning(){return transition>0||(state!=null&&state.campaign!=null&&state.campaign.Active(Campaign.Now()));}
         void UpdateCampaign(){
             double now=Campaign.Now();
-            if(closing||identify||offline||state==null||state.campaign==null||!state.campaign.Active(now)){
-                animation.Stop();
-                if(campaignFrame!=null){
-                    foreach(var f in forms.Values)f.SetCampaignFrame(null);
-                    campaignFrame.Dispose();campaignFrame=null;
+            bool active=!closing&&!identify&&!offline&&state!=null&&state.campaign!=null&&state.campaign.Active(now);
+            if(closing){animation.Stop();foreach(var f in forms.Values)f.SetCampaignFrame(null);if(campaignFrame!=null)campaignFrame.Dispose();campaignFrame=null;return;}
+            DateTime tick=DateTime.UtcNow;
+            double dt=lastAnimation==default(DateTime)?0:Math.Max(0,Math.Min(.25,(tick-lastAnimation).TotalSeconds));
+            lastAnimation=tick;
+            if(active)renderedCampaign=state.campaign;
+            transition=Math.Max(0,Math.Min(1,transition+(active?1:-1)*dt/2.0));
+            if(active||transition>0){
+                if(transition>=.5&&renderedCampaign!=null){
+                    if(campaignFrame==null)campaignFrame=new Bitmap(1920,1266,System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+                    using(var g=Graphics.FromImage(campaignFrame))Art.DrawScene(g,renderedCampaign.scene,now-renderedCampaign.started_at);
                 }
-                return;
+                float shade=(float)(transition<=.5?transition*2:(1-transition)*2);
+                foreach(var f in forms.Values)f.SetCampaignFrame(transition>=.5?campaignFrame:null,shade);
+                if(!animation.Enabled)animation.Start();
+            }else{
+                animation.Stop();lastAnimation=default(DateTime);
+                foreach(var f in forms.Values)f.SetCampaignFrame(null);
+                if(campaignFrame!=null){campaignFrame.Dispose();campaignFrame=null;}renderedCampaign=null;
             }
-            if(campaignFrame==null)campaignFrame=new Bitmap(1920,1266,System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
-            using(var g=Graphics.FromImage(campaignFrame))Art.DrawCampaign(g,now-state.campaign.started_at);
-            foreach(var f in forms.Values)f.SetCampaignFrame(campaignFrame);
-            if(!animation.Enabled)animation.Start();
         }
         void Poll(){if(!identify && !worker.IsBusy && !closing)worker.RunWorkerAsync();}
         void RefreshScreens(){
@@ -587,7 +676,7 @@ namespace MegaIP {
                 if(!identify && !config.monitors.TryGetValue(screen.DeviceName,out panel))continue;
                 var f=new PanelForm(screen,panel,identify?screen.DeviceName:null,Quit);
                 if(!identify)f.Apply(state,offline);
-                f.SetCampaignFrame(campaignFrame);
+                f.SetCampaignFrame(transition>=.5?campaignFrame:null,(float)(transition<=.5?transition*2:(1-transition)*2));
                 forms.Add(screen.DeviceName,f);f.Show();f.Bounds=screen.Bounds;
             }
             if(changed&&!identify){
@@ -669,6 +758,13 @@ namespace MegaIP {
                 example.footer=new string('9',100);Art.Draw(g,bitmap.Size,reference,1,false,null);
                 for(int yy=860;yy<1000;yy+=3)for(int xx=1430;xx<1450;xx++)if(bitmap.GetPixel(xx,yy).ToArgb()!=Color.Black.ToArgb())throw new Exception("Footer leaked into rocket spacing");
             }
+            var dynamicScene=new Scene{version=1,loop_seconds=24,layers=new[]{new SceneLayer{type="gradient",color="#041b12",color2="#0a4931"},new SceneLayer{type="text",text="Future event",x=720,y=566,size=80,w=440,color="#f7d477"},new SceneLayer{type="logo",x=960,y=190,w=500,h=300}}};
+            if(!dynamicScene.Valid())throw new Exception("Scene validation");
+            using(var canvas=new Bitmap(1920,1266))using(var graphics=Graphics.FromImage(canvas)){
+                Art.DrawScene(graphics,dynamicScene,3);
+                if(canvas.GetPixel(100,500).ToArgb()==Color.Black.ToArgb())throw new Exception("Dynamic scene blank");
+            }
+            dynamicScene.layers[0].color="bad";if(dynamicScene.Valid())throw new Exception("Invalid scene color");
             var campaign=new Campaign{kind="christmas",started_at=100,ends_at=160};
             if(!campaign.Active(100)||campaign.Active(160)||campaign.Active(99))throw new Exception("Campaign expiry");
             if(Art.CampaignBounds(1)!=new Rectangle(576,0,768,432)||Art.CampaignBounds(4)!=new Rectangle(0,456,480,270)||Art.CampaignBounds(13)!=new Rectangle(1440,996,480,270))throw new Exception("Physical wall mapping");
