@@ -1,6 +1,6 @@
 import tempfile
 import unittest
-from unittest.mock import patch
+import time
 from app import create_app
 
 class CampaignTests(unittest.TestCase):
@@ -15,10 +15,12 @@ class CampaignTests(unittest.TestCase):
 
     def test_independent_timed_campaign(self):
         before = self.client.get("/api/state").json
-        with patch("app.time.time", return_value=1700000000):
-            r = self.client.put("/api/campaign", json={"kind":"christmas","duration_minutes":5},headers=self.headers)
+        start = int(time.time())
+        r = self.client.put("/api/campaign", json={"kind":"christmas","duration_minutes":5},headers=self.headers)
         self.assertEqual(r.status_code,200)
-        self.assertEqual(r.json["ends_at"],1700000300)
+        self.assertGreaterEqual(r.json["started_at"], start)
+        self.assertLessEqual(r.json["started_at"], int(time.time()))
+        self.assertEqual(r.json["ends_at"]-r.json["started_at"],300)
         state = self.client.get("/api/state").json
         self.assertEqual(state["campaign"],r.json)
         self.assertEqual(state["data"],before["data"])
