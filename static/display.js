@@ -1,6 +1,6 @@
 "use strict";
 const names=["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
-const panel=Number(location.pathname.split("/").pop());
+const panel=location.pathname==="/campaign-preview"?0:Number(location.pathname.split("/").pop());
 const NS="http://www.w3.org/2000/svg";
 const screen=document.getElementById("screen");
 const offline=document.getElementById("offline");
@@ -166,28 +166,77 @@ function panelFrame(d,mapping,id){
  if(d.published?.[String(id)]===false)return emptyMonthly();
  return id===1?consolidated(d):monthly(d,mapping[id]-1);
 }
-let signature=null;
-if(panel!==1)screen.replaceChildren(emptyMonthly());
-try{
- const saved=JSON.parse(localStorage.getItem("megaip-display-state")||"null");
- if(saved&&saved.data&&(panel===1||saved.mapping[panel])){
-  screen.replaceChildren(panelFrame(saved.data,saved.mapping,panel));offline.hidden=false;
- }
-}catch{}
-async function refresh(){
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),5000);
- try{
-  const response=await fetch("/api/state",{cache:"no-store",signal:controller.signal});
-  if(!response.ok)throw Error("Servidor indisponível");
-  const state=await response.json();
-  const next=JSON.stringify([state.data,state.mapping]);
-  if(next!==signature){
-   const d=state.data;
-   if(panel!==1&&!state.mapping[panel])throw Error("Tela inválida");
-   screen.replaceChildren(panelFrame(d,state.mapping,panel));signature=next;
-   try{localStorage.setItem("megaip-display-state",JSON.stringify(state))}catch{}
-  }
-  offline.hidden=true;
- }catch{offline.hidden=false}finally{clearTimeout(timer);setTimeout(refresh,3000)}
+// The physical wall is intentionally unrelated to the Windows desktop topology.
+const physicalPanels=[4,8,9,6,5,10,7,12,3,2,11,13];
+function campaignBounds(id){
+ if(id===0)return [0,0,1920,1266];
+ if(id===1)return [576,0,768,432];
+ const i=physicalPanels.indexOf(id);
+ if(i<0)throw Error("Painel inválido");
+ return [i%4*480,456+Math.floor(i/4)*270,480,270];
 }
-refresh();
+function campaignActive(c,now=Date.now()/1000){
+ return c?.kind==="christmas"&&c.started_at>0&&c.ends_at>c.started_at&&c.ends_at-c.started_at<=3600&&now>=c.started_at&&now<c.ends_at;
+}
+function campaignFrame(id,seconds){
+ const t=((seconds%24)+24)%24;
+ const s=node("svg",{viewBox:campaignBounds(id).join(" "),role:"img","aria-label":"Campanha de Natal Mega IP",preserveAspectRatio:"xMidYMid meet"});
+ const defs=node("defs"),gradient=node("linearGradient",{id:"christmas-bg",x1:"0",y1:"0",x2:"0",y2:"1"});
+ gradient.append(node("stop",{offset:"0%","stop-color":"#06170f"}),node("stop",{offset:"100%","stop-color":"#0e633c"}));defs.append(gradient);
+ const mask=node("clipPath",{id:"physical-wall"});
+ [1,...physicalPanels].forEach(p=>{const [x,y,w,h]=campaignBounds(p);mask.append(node("rect",{x,y,width:w,height:h}))});
+ defs.append(mask);s.append(defs);
+ const scene=node("g",id===0?{"clip-path":"url(#physical-wall)"}:{});s.append(scene);
+ rect(scene,0,0,1920,1266,"url(#christmas-bg)");
+ for(let j=0;j<3;j++){const dy=22*Math.sin(t*Math.PI/6+j);scene.append(node("path",{d:"M -120 "+(1160+j*26+dy)+" C 580 "+(880+j*42)+" 1300 "+(1400-j*40)+" 2040 "+(1040+j*30+dy),fill:"none",stroke:"#6effb2","stroke-width":3+j*2,opacity:(35+j*12)/255}))}
+ for(let i=0;i<76;i++){const x=(i*137.507+28*Math.sin(t*Math.PI/12+i)+1920)%1920,y=(i*83.7+t*(i%3+1)*52.75)%1266;scene.append(node("circle",{cx:x,cy:y,r:1.5+i%4,fill:"#fff3cb",opacity:(105+i%4*38)/255}))}
+ const w=445+8*Math.sin(t*Math.PI/6),h=w*118/195;
+ logoImage(scene,960-w/2,183-h/2,w,h,true);
+ text(scene,960,354,"CONECTANDO PESSOAS",30,"#e8cd83",700,"middle",690);
+ text(scene,480,591,"FELIZ",156,"#fff",700,"middle",850);
+ text(scene,1440,591,"NATAL",156,"#fff",700,"middle",850);
+ scene.append(node("line",{x1:110,y1:679,x2:1810,y2:679,stroke:"#e7c76e","stroke-width":3}));
+ const phase=t%12,greeting=node("g",{opacity:Math.min(1,Math.min(phase,12-phase)/.8)});scene.append(greeting);
+ text(greeting,480,850,t<12?"Que a união nos conecte":"Obrigado por fazer parte",53,"#fff1cf",700,"middle",860);
+ text(greeting,1440,850,t<12?"a um novo ano de conquistas":"da nossa história!",53,"#fff1cf",700,"middle",860);
+ text(scene,960,1045,"MEGA IP CONNECT",53,"#fff",700,"middle",1400);
+ text(scene,960,1120,"Boas festas • Boas conexões",40,"#e8cd83",400,"middle",1460);
+ for(let i=0;i<4;i++){const x=i%2===0?100:1820,y=i<2?500:986,r=23+5*Math.sin(t*Math.PI/3+i);const points=Array.from({length:8},(_,j)=>{const a=j*Math.PI/4-Math.PI/2,rr=j%2===0?r:r*.26;return (x+rr*Math.cos(a))+","+(y+rr*Math.sin(a))}).join(" ");scene.append(node("polygon",{points,fill:"#f5d583"}))}
+ return s;
+}
+let signature=null;
+let lastState=null,connected=false,showingCampaign=false;
+function normalFrame(){
+ if(lastState?.data)screen.replaceChildren(panelFrame(lastState.data,lastState.mapping,panel));
+ else if(panel!==1)screen.replaceChildren(emptyMonthly());
+}
+function animateCampaign(){
+ if(panel===0){if(!document.hidden)screen.replaceChildren(campaignFrame(0,Date.now()/1000));return;}
+ const active=connected&&campaignActive(lastState?.campaign);
+ if(active){screen.replaceChildren(campaignFrame(panel,Date.now()/1000-lastState.campaign.started_at));showingCampaign=true;}
+ else if(showingCampaign){showingCampaign=false;normalFrame();}
+}
+if(panel===0){
+ screen.replaceChildren(campaignFrame(0,6));setInterval(animateCampaign,125);
+}else{
+ if(panel!==1)screen.replaceChildren(emptyMonthly());
+ try{
+  const saved=JSON.parse(localStorage.getItem("megaip-display-state")||"null");
+  if(saved&&saved.data&&(panel===1||saved.mapping[panel])){lastState=saved;normalFrame();offline.hidden=false;}
+ }catch{}
+ setInterval(animateCampaign,125);
+ async function refresh(){
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),5000);
+  try{
+   const response=await fetch("/api/state",{cache:"no-store",signal:controller.signal});
+   if(!response.ok)throw Error("Servidor indisponível");
+   const state=await response.json();
+   if(panel!==1&&!state.mapping[panel])throw Error("Tela inválida");
+   const next=JSON.stringify([state.data,state.mapping,state.campaign]);
+   lastState=state;connected=true;
+   if(next!==signature){signature=next;if(!campaignActive(state.campaign)){showingCampaign=false;normalFrame();}try{localStorage.setItem("megaip-display-state",JSON.stringify(state))}catch{}}
+   animateCampaign();offline.hidden=true;
+  }catch{connected=false;animateCampaign();offline.hidden=false}finally{clearTimeout(timer);setTimeout(refresh,3000)}
+ }
+ refresh();
+}

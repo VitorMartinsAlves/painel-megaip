@@ -4,6 +4,7 @@ const names=["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agos
 const panels=[4,8,9,6,5,10,7,12,3,2,11,13];
 const keys=["installed","cancelled","additional"];
 let token="",version=0,revision=null,dirty=false,busy=false,reauth=false,ixc=null,checkingIXC=false;
+let campaign=null;
 const drafts=new Set();
 const fmt=n=>n===null?"—":n.toLocaleString("pt-BR");
 async function api(path,method="GET",data){
@@ -16,7 +17,7 @@ async function api(path,method="GET",data){
 }
 function setBusy(value){
  busy=value;
- for(const el of document.querySelectorAll("#state-form input,#state-form select,#login-form input,#login-form button,#state-form button,#reload,#logout,#ixc-mode,#ixc-save,#ixc-test,#ixc-sync"))el.disabled=value;
+ for(const el of document.querySelectorAll("#state-form input,#state-form select,#login-form input,#login-form button,#state-form button,#reload,#logout,#ixc-mode,#ixc-save,#ixc-test,#ixc-sync,#campaign-duration,#campaign-start,#campaign-stop"))el.disabled=value;
  applyIXCControls();
 }
 function error(e){$("error").textContent=e.message||String(e)}
@@ -60,7 +61,7 @@ function loadFields(s,preserve=false){
  dirty=drafts.size>0;
 }
 async function editor(){
- await refreshIXC(true);loadFields(await api("/api/state"));$("login").hidden=true;$("editor").hidden=false;$("logout").hidden=false;
+ await refreshIXC(true);await refreshCampaign();loadFields(await api("/api/state"));$("login").hidden=true;$("editor").hidden=false;$("logout").hidden=false;
 }
 async function recoverAuth(){
  reauth=true;$("login").hidden=false;$("editor").hidden=true;$("logout").hidden=true;
@@ -146,11 +147,27 @@ $("ixc-sync").onclick=async()=>{
  catch(e){if(e.status===401||e.status===403)await recoverAuth();else error(e)}
  finally{setBusy(false)}
 };
+function showCampaign(){
+ const active=campaign?.kind==="christmas"&&campaign.ends_at>Date.now()/1000;
+ $("campaign-status").textContent=active?"Natal solicitado até "+new Date(campaign.ends_at*1000).toLocaleTimeString("pt-BR")+" · os players atualizados recebem o comando na próxima consulta.":"Modo indicadores · campanha inativa.";
+}
+async function refreshCampaign(){campaign=await api("/api/campaign");showCampaign()}
+async function changeCampaign(kind){
+ if(busy||checkingIXC)return;
+ if(kind==="christmas"&&!confirm("Exibir campanha de Natal nas 13 telas? Os indicadores voltarão automaticamente no fim."))return;
+ setBusy(true);$("error").textContent="";
+ try{campaign=await api("/api/campaign","PUT",{kind,duration_minutes:Number($("campaign-duration").value)});showCampaign()}
+ catch(e){if(e.status===401||e.status===403)await recoverAuth();else error(e)}
+ finally{setBusy(false)}
+}
+$("campaign-start").onclick=()=>changeCampaign("christmas");
+$("campaign-stop").onclick=()=>changeCampaign("indicators");
 setInterval(async()=>{
  if(busy||checkingIXC||$("editor").hidden)return;
  checkingIXC=true;
  try{
   await refreshIXC();
+  await refreshCampaign();
   if(!busy&&!dirty){
    const s=await api("/api/state");
    if(!busy&&!dirty&&s.revision!==revision)loadFields(s);

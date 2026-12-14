@@ -75,6 +75,8 @@ def create_app(data_dir=None, password=None, start_worker=False):
     with closing(db()) as con, con:
         con.execute("CREATE TABLE IF NOT EXISTS state (id INTEGER PRIMARY KEY CHECK(id=1), version INTEGER NOT NULL, payload TEXT NOT NULL, updated TEXT)")
         con.execute("INSERT OR IGNORE INTO state VALUES (1, 0, ?, NULL)", (json.dumps(initial_state()),))
+        con.execute("CREATE TABLE IF NOT EXISTS campaign (id INTEGER PRIMARY KEY CHECK(id=1), kind TEXT NOT NULL, started_at INTEGER NOT NULL, ends_at INTEGER NOT NULL)")
+        con.execute("INSERT OR IGNORE INTO campaign VALUES (1, 'indicators', 0, 0)")
     def revision(version, updated, data):
         encoded = json.dumps([version, updated, data], sort_keys=True, ensure_ascii=True, separators=(",", ":"))
         return hashlib.sha256(encoded.encode("ascii")).hexdigest()
@@ -115,13 +117,40 @@ def create_app(data_dir=None, password=None, start_worker=False):
         if panel != 1 and panel not in PANEL_MONTHS:
             abort(404)
         return send_from_directory(app.static_folder, "display.html")
+    @app.get("/campaign-preview")
+    def campaign_preview():
+        return send_from_directory(app.static_folder, "display.html")
+    def campaign_state():
+        with closing(db()) as con:
+            row = con.execute("SELECT kind,started_at,ends_at FROM campaign WHERE id=1").fetchone()
+        return dict(row)
+    @app.get("/api/campaign")
+    def get_campaign():
+        authorized()
+        return jsonify(campaign_state())
+    @app.put("/api/campaign")
+    def set_campaign():
+        authorized()
+        csrf()
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict) or body.get("kind") not in ("christmas", "indicators"):
+            return jsonify(error="Campanha inválida."), 400
+        kind = body["kind"]
+        duration = body.get("duration_minutes")
+        if kind == "christmas" and (type(duration) is not int or duration not in (1, 5, 15, 30, 60)):
+            return jsonify(error="Duração inválida."), 400
+        start = int(time.time()) if kind == "christmas" else 0
+        end = start + duration * 60 if kind == "christmas" else 0
+        with closing(db()) as con, con:
+            con.execute("UPDATE campaign SET kind=?,started_at=?,ends_at=? WHERE id=1", (kind, start, end))
+        return jsonify(kind=kind, started_at=start, ends_at=end)
     @app.get("/healthz")
     def health():
         read()
         return jsonify(ok=True)
     @app.get("/api/state")
     def state():
-        return jsonify({**read(), 'mapping': PANEL_MONTHS})
+        return jsonify({**read(), 'mapping': PANEL_MONTHS, 'campaign': campaign_state()})
     @app.get("/api/session")
     def session_info():
         session.setdefault("csrf", secrets.token_hex(32))

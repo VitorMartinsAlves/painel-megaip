@@ -58,3 +58,18 @@ run('sample.published={"1":false,"7":false}');
 for(const id of [1,7]) assert.equal(JSON.stringify(run("panelFrame(sample,{7:7},"+id+")")),JSON.stringify(run("emptyMonthly()")));
 run('sample.published["7"]=true');
 assert.ok(walk(run("panelFrame(sample,{7:7},7)")).some(n=>n.attrs["aria-label"]==="1.055"));
+
+// The physical wall is not the Windows desktop layout.
+assert.equal(JSON.stringify(run("campaignBounds(1)")),"[576,0,768,432]");
+assert.equal(JSON.stringify(run("campaignBounds(4)")),"[0,456,480,270]");
+assert.equal(JSON.stringify(run("campaignBounds(13)")),"[1440,996,480,270]");
+assert.equal(run("campaignActive({kind:'christmas',started_at:100,ends_at:160},159)"),true);
+assert.equal(run("campaignActive({kind:'christmas',started_at:100,ends_at:160},160)"),false);
+const wall=walk(run("campaignFrame(0,6)"));
+assert.equal(wall.find(n=>n.tag==="clipPath").children.length,13);
+assert.ok(wall.some(n=>n.tag==="image"));
+assert.ok(wall.some(n=>n.textContent==="FELIZ"));
+assert.ok(wall.some(n=>n.textContent==="NATAL"));
+assert.notEqual(JSON.stringify(run("campaignFrame(0,1)")),JSON.stringify(run("campaignFrame(0,2)")));
+for(let p=1;p<=13;p++)assert.doesNotThrow(()=>run("campaignFrame("+p+",6)"));
+console.log("Christmas wall tests passed");
