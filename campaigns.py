@@ -10,11 +10,12 @@ from flask import abort, jsonify, request, send_from_directory
 CATALOG = Path(__file__).resolve().parent / "campaigns"
 COLOR = re.compile(r"#[0-9a-fA-F]{6}")
 ID = re.compile(r"[a-z0-9-]{1,40}")
-COMMON = {"type", "color", "motion", "speed", "amount"}
+COMMON = {"type", "color", "motion", "speed", "amount", "from", "until", "fade", "opacity", "font", "variant"}
 FIELDS = {
     "gradient": {"color2"}, "rect": {"x","y","w","h"}, "ellipse": {"x","y","w","h"},
     "polygon": {"points"}, "text": {"x","y","text","size","w"}, "logo": {"x","y","w","h"},
     "snow": {"count","size"}, "star": {"x","y","size"},
+    "glow": {"x","y","w","h"}, "ribbon": {"points","size"},
 }
 def integer(value, low, high):
     if type(value) is not int or not low <= value <= high:
@@ -51,7 +52,16 @@ def validate_scene(scene):
         if "count" in layer:
             particles+=integer(layer["count"],1,128)
             if particles>256 or layer["size"]>30: raise ValueError("Partículas demais ou muito grandes.")
-        if "motion" in layer and layer["motion"]!="pulse": raise ValueError("Efeito inválido.")
+        if "motion" in layer and layer["motion"] not in ("pulse","sway"): raise ValueError("Efeito inválido.")
+        if "opacity" in layer: numeric(layer["opacity"],0,1)
+        if "font" in layer and (kind!="text" or layer["font"] not in ("serif","sans")): raise ValueError("Fonte inválida.")
+        if "variant" in layer and (kind!="logo" or layer["variant"] not in ("brand","white")): raise ValueError("Logo inválido.")
+        if "from" in layer or "until" in layer or "fade" in layer:
+            start=numeric(layer.get("from",0),0,scene["loop_seconds"])
+            end=numeric(layer.get("until",scene["loop_seconds"]),0,scene["loop_seconds"])
+            fade=numeric(layer.get("fade",0),0,6)
+            if start>=end or 2*fade>end-start: raise ValueError("Janela de animação inválida.")
+        if kind=="ribbon" and len(layer["points"])!=8: raise ValueError("Curva inválida.")
         if "speed" in layer: numeric(layer["speed"],.5,120)
         if "amount" in layer: numeric(layer["amount"],0,.5)
     if len(json.dumps(scene,ensure_ascii=True).encode())>24000: raise ValueError("Animação muito grande.")
