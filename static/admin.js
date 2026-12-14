@@ -4,7 +4,7 @@ const names=["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agos
 const panels=[4,8,9,6,5,10,7,12,3,2,11,13];
 const keys=["installed","cancelled","additional"];
 let token="",version=0,revision=null,dirty=false,busy=false,reauth=false,ixc=null,checkingIXC=false;
-let campaign=null,backupPending=null;
+let campaign=null,backupPending=null,campaignOptions=null,scheduleDirty=false;
 const drafts=new Set();
 const fmt=n=>n===null?"—":n.toLocaleString("pt-BR");
 async function api(path,method="GET",data){
@@ -17,7 +17,7 @@ async function api(path,method="GET",data){
 }
 function setBusy(value){
  busy=value;
- for(const el of document.querySelectorAll("#state-form input,#state-form select,#login-form input,#login-form button,#state-form button,#reload,#logout,#ixc-mode,#ixc-save,#ixc-test,#ixc-sync,#campaign-duration,#campaign-start,#campaign-stop,#backup-file,#backup-mode,#backup-validate,#backup-import"))el.disabled=value;
+ for(const el of document.querySelectorAll("#state-form input,#state-form select,#login-form input,#login-form button,#state-form button,#reload,#logout,#ixc-mode,#ixc-save,#ixc-test,#ixc-sync,#campaign-duration,#campaign-start,#campaign-stop,#campaign-scene,#campaign-from,#campaign-to,#campaign-interval,#campaign-seconds,#campaign-enabled,#campaign-save,#backup-file,#backup-mode,#backup-validate,#backup-import"))el.disabled=value;
  applyIXCControls();applyBackupControls();
 }
 function error(e){$("error").textContent=e.message||String(e)}
@@ -61,7 +61,7 @@ function loadFields(s,preserve=false){
  dirty=drafts.size>0;
 }
 async function editor(){
- await refreshIXC(true);await refreshCampaign();await refreshBackupStatus();loadFields(await api("/api/state"));$("login").hidden=true;$("editor").hidden=false;$("logout").hidden=false;
+ await refreshIXC(true);await refreshCampaign(true);await refreshBackupStatus();loadFields(await api("/api/state"));$("login").hidden=true;$("editor").hidden=false;$("logout").hidden=false;
 }
 async function recoverAuth(){
  reauth=true;$("login").hidden=false;$("editor").hidden=true;$("logout").hidden=true;
@@ -208,20 +208,51 @@ $("backup-import").onclick=async()=>{
   else{if(e.status===409)clearBackupPreview();$("backup-message").textContent=e.message;}
  }finally{setBusy(false)}
 };
-function showCampaign(){
- const active=campaign?.kind==="christmas"&&campaign.ends_at>Date.now()/1000;
- $("campaign-status").textContent=active?"Natal solicitado até "+new Date(campaign.ends_at*1000).toLocaleTimeString("pt-BR")+" · os players atualizados recebem o comando na próxima consulta.":"Modo indicadores · campanha inativa.";
+function localDate(seconds){
+ const d=new Date(seconds*1000);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);
 }
-async function refreshCampaign(){campaign=await api("/api/campaign");showCampaign()}
+function updateCampaignPreview(){
+ const url="/campaign-preview?scene="+encodeURIComponent($("campaign-scene").value);
+ if($("campaign-preview").getAttribute("src")!==url)$("campaign-preview").src=url;
+ $("campaign-preview-link").href=url;
+}
+function showCampaign(){
+ const active=campaign&&campaign.kind!=="indicators"&&campaign.ends_at>Date.now()/1000;
+ const name=campaignOptions?.catalog.find(c=>c.id===campaign?.kind)?.title??campaign?.kind;
+ $("campaign-status").textContent=active?name+" · "+(campaign.mode==="scheduled"?"programação":"manual")+" até "+new Date(campaign.ends_at*1000).toLocaleTimeString("pt-BR"):"Modo indicadores.";
+ const s=campaignOptions?.schedule;
+ if(s){const now=Date.now()/1000;let next=Math.max(s.start_at,s.start_at+Math.ceil((now-s.start_at)/s.interval_seconds)*s.interval_seconds);$("campaign-schedule-status").textContent=!s.enabled?"Programação desativada.":next>=s.end_at?"Programação encerrada.":"Programação ativa · próxima exibição: "+new Date(next*1000).toLocaleString("pt-BR");}
+}
+async function refreshCampaign(reset=false){
+ campaign=await api("/api/campaign");campaignOptions=await api("/api/campaign/schedule");
+ if(reset||!scheduleDirty){
+  const s=campaignOptions.schedule,sel=$("campaign-scene");sel.replaceChildren(...campaignOptions.catalog.map(c=>new Option(c.title,c.id)));
+  sel.value=s.scene_id;$("campaign-from").value=localDate(s.start_at);$("campaign-to").value=localDate(s.end_at);
+  $("campaign-interval").value=s.interval_seconds/60;$("campaign-seconds").value=s.duration_seconds;$("campaign-enabled").checked=s.enabled;updateCampaignPreview();scheduleDirty=false;
+ }
+ showCampaign();
+}
+for(const id of ["campaign-scene","campaign-from","campaign-to","campaign-interval","campaign-seconds","campaign-enabled"]){
+ $(id).onchange=()=>{scheduleDirty=true;if(id==="campaign-scene")updateCampaignPreview();};
+}
+$("campaign-save").onclick=async()=>{
+ if(busy||checkingIXC)return;
+ const body={scene_id:$("campaign-scene").value,enabled:$("campaign-enabled").checked,start_at:Math.floor(new Date($("campaign-from").value).getTime()/1000),end_at:Math.floor(new Date($("campaign-to").value).getTime()/1000),interval_seconds:Number($("campaign-interval").value)*60,duration_seconds:Number($("campaign-seconds").value)};
+ setBusy(true);$("error").textContent="";
+ try{await api("/api/campaign/schedule","PUT",body);await refreshCampaign(true)}
+ catch(e){if(e.status===401||e.status===403)await recoverAuth();else error(e)}
+ finally{setBusy(false)}
+};
 async function changeCampaign(kind){
  if(busy||checkingIXC)return;
- if(kind==="christmas"&&!confirm("Exibir campanha de Natal nas 13 telas? Os indicadores voltarão automaticamente no fim."))return;
+ if(kind!=="indicators"&&!confirm("Exibir a campanha nas 13 telas agora?"))return;
+ if(kind==="indicators"&&!confirm("Voltar aos indicadores e desativar a programação automática?"))return;
  setBusy(true);$("error").textContent="";
- try{campaign=await api("/api/campaign","PUT",{kind,duration_minutes:Number($("campaign-duration").value)});showCampaign()}
+ try{await api("/api/campaign","PUT",{kind,duration_minutes:Number($("campaign-duration").value)});await refreshCampaign(kind==="indicators")}
  catch(e){if(e.status===401||e.status===403)await recoverAuth();else error(e)}
  finally{setBusy(false)}
 }
-$("campaign-start").onclick=()=>changeCampaign("christmas");
+$("campaign-start").onclick=()=>changeCampaign($("campaign-scene").value);
 $("campaign-stop").onclick=()=>changeCampaign("indicators");
 setInterval(async()=>{
  if(busy||checkingIXC||$("editor").hidden)return;

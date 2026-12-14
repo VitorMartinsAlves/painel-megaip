@@ -9,7 +9,8 @@ WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 DATA_DIR=/data
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt && groupadd -r painel && useradd -r -g painel painel && mkdir /data && chown painel:painel /data
-COPY app.py ixc.py backups.py player_updates.py ./
+COPY app.py ixc.py backups.py player_updates.py campaigns.py ./
+COPY campaigns/ campaigns/
 COPY --from=player-build /build/MegaIP.Player.exe /opt/megaip/MegaIP.Player.exe
 ENV PLAYER_BINARY=/opt/megaip/MegaIP.Player.exe
 COPY static/ static/
