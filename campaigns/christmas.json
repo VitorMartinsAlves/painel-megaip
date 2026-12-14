@@ -1,1074 +1,1687 @@
 {
   "id": "christmas",
-  "title": "Natal Mega IP",
+  "title": "Natal Mega IP · Conexões que iluminam",
   "scene": {
     "version": 1,
-    "loop_seconds": 24,
+    "loop_seconds": 28,
     "layers": [
       {
         "type": "gradient",
-        "color": "#041b12",
-        "color2": "#0a4931"
+        "color": "#020b08",
+        "color2": "#0b3525"
+      },
+      {
+        "type": "glow",
+        "x": 960,
+        "y": 210,
+        "w": 760,
+        "h": 420,
+        "color": "#126d41",
+        "opacity": 0.55,
+        "motion": "pulse",
+        "speed": 8,
+        "amount": 0.14
+      },
+      {
+        "type": "glow",
+        "x": 960,
+        "y": 850,
+        "w": 1800,
+        "h": 750,
+        "color": "#087b48",
+        "opacity": 0.36,
+        "motion": "pulse",
+        "speed": 10,
+        "amount": 0.18
+      },
+      {
+        "type": "glow",
+        "x": 0,
+        "y": 1000,
+        "w": 740,
+        "h": 800,
+        "color": "#b17d28",
+        "opacity": 0.24
+      },
+      {
+        "type": "glow",
+        "x": 1920,
+        "y": 1000,
+        "w": 740,
+        "h": 800,
+        "color": "#b17d28",
+        "opacity": 0.24
+      },
+      {
+        "type": "ribbon",
+        "points": [
+          -100,
+          650,
+          450,
+          395,
+          1370,
+          1210,
+          2020,
+          620
+        ],
+        "size": 1.5,
+        "color": "#b59149",
+        "opacity": 0.35,
+        "motion": "sway",
+        "speed": 12,
+        "amount": 0.28
+      },
+      {
+        "type": "ribbon",
+        "points": [
+          -80,
+          1080,
+          500,
+          1340,
+          1420,
+          840,
+          2000,
+          1140
+        ],
+        "size": 1.5,
+        "color": "#e1b968",
+        "opacity": 0.22,
+        "motion": "sway",
+        "speed": 15,
+        "amount": 0.3
+      },
+      {
+        "type": "ribbon",
+        "points": [
+          -100,
+          663,
+          450,
+          419,
+          1370,
+          1178,
+          2020,
+          636
+        ],
+        "size": 1.5,
+        "color": "#b59149",
+        "opacity": 0.35,
+        "motion": "sway",
+        "speed": 12,
+        "amount": 0.28
+      },
+      {
+        "type": "ribbon",
+        "points": [
+          -80,
+          1092,
+          500,
+          1322,
+          1420,
+          862,
+          2000,
+          1148
+        ],
+        "size": 1.5,
+        "color": "#e1b968",
+        "opacity": 0.22,
+        "motion": "sway",
+        "speed": 15,
+        "amount": 0.3
+      },
+      {
+        "type": "ribbon",
+        "points": [
+          -100,
+          676,
+          450,
+          443,
+          1370,
+          1146,
+          2020,
+          652
+        ],
+        "size": 3,
+        "color": "#f9d88a",
+        "opacity": 0.8,
+        "motion": "sway",
+        "speed": 12,
+        "amount": 0.28
+      },
+      {
+        "type": "ribbon",
+        "points": [
+          -80,
+          1104,
+          500,
+          1304,
+          1420,
+          884,
+          2000,
+          1156
+        ],
+        "size": 3,
+        "color": "#e1b968",
+        "opacity": 0.65,
+        "motion": "sway",
+        "speed": 15,
+        "amount": 0.3
+      },
+      {
+        "type": "ribbon",
+        "points": [
+          -100,
+          689,
+          450,
+          467,
+          1370,
+          1114,
+          2020,
+          668
+        ],
+        "size": 1.5,
+        "color": "#b59149",
+        "opacity": 0.35,
+        "motion": "sway",
+        "speed": 12,
+        "amount": 0.28
+      },
+      {
+        "type": "ribbon",
+        "points": [
+          -80,
+          1116,
+          500,
+          1286,
+          1420,
+          906,
+          2000,
+          1164
+        ],
+        "size": 1.5,
+        "color": "#e1b968",
+        "opacity": 0.22,
+        "motion": "sway",
+        "speed": 15,
+        "amount": 0.3
       },
       {
         "type": "rect",
-        "x": 0,
-        "y": 456,
-        "w": 1920,
-        "h": 10,
-        "color": "#b18b3c"
+        "x": 590,
+        "y": 14,
+        "w": 740,
+        "h": 3,
+        "color": "#c7a25f",
+        "opacity": 0.8
       },
       {
         "type": "rect",
-        "x": 0,
+        "x": 590,
+        "y": 415,
+        "w": 740,
+        "h": 3,
+        "color": "#c7a25f",
+        "opacity": 0.8
+      },
+      {
+        "type": "rect",
+        "x": 25,
+        "y": 467,
+        "w": 1870,
+        "h": 3,
+        "color": "#c7a25f",
+        "opacity": 0.8
+      },
+      {
+        "type": "rect",
+        "x": 25,
         "y": 1253,
-        "w": 1920,
-        "h": 13,
-        "color": "#d8af56"
-      },
-      {
-        "type": "rect",
-        "x": 590,
-        "y": 12,
-        "w": 740,
-        "h": 4,
-        "color": "#c49a46"
-      },
-      {
-        "type": "rect",
-        "x": 590,
-        "y": 416,
-        "w": 740,
-        "h": 4,
-        "color": "#c49a46"
-      },
-      {
-        "type": "rect",
-        "x": 42,
-        "y": 475,
-        "w": 396,
+        "w": 1870,
         "h": 3,
-        "color": "#90763b"
-      },
-      {
-        "type": "rect",
-        "x": 42,
-        "y": 703,
-        "w": 396,
-        "h": 3,
-        "color": "#90763b"
-      },
-      {
-        "type": "rect",
-        "x": 1482,
-        "y": 475,
-        "w": 396,
-        "h": 3,
-        "color": "#90763b"
-      },
-      {
-        "type": "rect",
-        "x": 1482,
-        "y": 703,
-        "w": 396,
-        "h": 3,
-        "color": "#90763b"
-      },
-      {
-        "type": "rect",
-        "x": 42,
-        "y": 746,
-        "w": 396,
-        "h": 3,
-        "color": "#90763b"
-      },
-      {
-        "type": "rect",
-        "x": 42,
-        "y": 950,
-        "w": 396,
-        "h": 3,
-        "color": "#90763b"
-      },
-      {
-        "type": "rect",
-        "x": 1482,
-        "y": 746,
-        "w": 396,
-        "h": 3,
-        "color": "#90763b"
-      },
-      {
-        "type": "rect",
-        "x": 1482,
-        "y": 950,
-        "w": 396,
-        "h": 3,
-        "color": "#90763b"
-      },
-      {
-        "type": "snow",
-        "count": 104,
-        "color": "#fff2cb",
-        "speed": 39,
-        "size": 4
-      },
-      {
-        "type": "rect",
-        "x": 228,
-        "y": 660,
-        "w": 24,
-        "h": 44,
-        "color": "#8a6232"
-      },
-      {
-        "type": "polygon",
-        "points": [
-          240,
-          505,
-          193,
-          610,
-          287,
-          610
-        ],
-        "color": "#0b5834"
-      },
-      {
-        "type": "polygon",
-        "points": [
-          240,
-          555,
-          168,
-          660,
-          312,
-          660
-        ],
-        "color": "#127443"
-      },
-      {
-        "type": "polygon",
-        "points": [
-          240,
-          605,
-          143,
-          710,
-          337,
-          710
-        ],
-        "color": "#0b5834"
-      },
-      {
-        "type": "star",
-        "x": 240,
-        "y": 505,
-        "size": 20,
-        "color": "#f8d67f",
-        "motion": "pulse",
-        "speed": 3,
-        "amount": 0.25
-      },
-      {
-        "type": "ellipse",
-        "x": 217,
-        "y": 571,
-        "w": 10,
-        "h": 10,
-        "color": "#f6ce73",
-        "motion": "pulse",
-        "speed": 4,
-        "amount": 0.35
-      },
-      {
-        "type": "ellipse",
-        "x": 253,
-        "y": 609,
-        "w": 10,
-        "h": 10,
-        "color": "#f6ce73",
-        "motion": "pulse",
-        "speed": 4,
-        "amount": 0.35
-      },
-      {
-        "type": "ellipse",
-        "x": 203,
-        "y": 634,
-        "w": 10,
-        "h": 10,
-        "color": "#f6ce73",
-        "motion": "pulse",
-        "speed": 4,
-        "amount": 0.35
-      },
-      {
-        "type": "ellipse",
-        "x": 275,
-        "y": 658,
-        "w": 10,
-        "h": 10,
-        "color": "#f6ce73",
-        "motion": "pulse",
-        "speed": 4,
-        "amount": 0.35
-      },
-      {
-        "type": "ellipse",
-        "x": 185,
-        "y": 688,
-        "w": 10,
-        "h": 10,
-        "color": "#f6ce73",
-        "motion": "pulse",
-        "speed": 4,
-        "amount": 0.35
-      },
-      {
-        "type": "ellipse",
-        "x": 242,
-        "y": 690,
-        "w": 10,
-        "h": 10,
-        "color": "#f6ce73",
-        "motion": "pulse",
-        "speed": 4,
-        "amount": 0.35
-      },
-      {
-        "type": "rect",
-        "x": 1668,
-        "y": 660,
-        "w": 24,
-        "h": 44,
-        "color": "#8a6232"
-      },
-      {
-        "type": "polygon",
-        "points": [
-          1680,
-          505,
-          1633,
-          610,
-          1727,
-          610
-        ],
-        "color": "#0b5834"
-      },
-      {
-        "type": "polygon",
-        "points": [
-          1680,
-          555,
-          1608,
-          660,
-          1752,
-          660
-        ],
-        "color": "#127443"
-      },
-      {
-        "type": "polygon",
-        "points": [
-          1680,
-          605,
-          1583,
-          710,
-          1777,
-          710
-        ],
-        "color": "#0b5834"
-      },
-      {
-        "type": "star",
-        "x": 1680,
-        "y": 505,
-        "size": 20,
-        "color": "#f8d67f",
-        "motion": "pulse",
-        "speed": 3,
-        "amount": 0.25
-      },
-      {
-        "type": "ellipse",
-        "x": 1657,
-        "y": 571,
-        "w": 10,
-        "h": 10,
-        "color": "#f6ce73",
-        "motion": "pulse",
-        "speed": 4,
-        "amount": 0.35
-      },
-      {
-        "type": "ellipse",
-        "x": 1693,
-        "y": 609,
-        "w": 10,
-        "h": 10,
-        "color": "#f6ce73",
-        "motion": "pulse",
-        "speed": 4,
-        "amount": 0.35
-      },
-      {
-        "type": "ellipse",
-        "x": 1643,
-        "y": 634,
-        "w": 10,
-        "h": 10,
-        "color": "#f6ce73",
-        "motion": "pulse",
-        "speed": 4,
-        "amount": 0.35
-      },
-      {
-        "type": "ellipse",
-        "x": 1715,
-        "y": 658,
-        "w": 10,
-        "h": 10,
-        "color": "#f6ce73",
-        "motion": "pulse",
-        "speed": 4,
-        "amount": 0.35
-      },
-      {
-        "type": "ellipse",
-        "x": 1625,
-        "y": 688,
-        "w": 10,
-        "h": 10,
-        "color": "#f6ce73",
-        "motion": "pulse",
-        "speed": 4,
-        "amount": 0.35
-      },
-      {
-        "type": "ellipse",
-        "x": 1682,
-        "y": 690,
-        "w": 10,
-        "h": 10,
-        "color": "#f6ce73",
-        "motion": "pulse",
-        "speed": 4,
-        "amount": 0.35
-      },
-      {
-        "type": "rect",
-        "x": 230.4,
-        "y": 927,
-        "w": 19.200000000000003,
-        "h": 35.2,
-        "color": "#8a6232"
-      },
-      {
-        "type": "polygon",
-        "points": [
-          240,
-          803,
-          202.4,
-          887,
-          277.6,
-          887
-        ],
-        "color": "#0b5834"
-      },
-      {
-        "type": "polygon",
-        "points": [
-          240,
-          843,
-          182.4,
-          927,
-          297.6,
-          927
-        ],
-        "color": "#127443"
-      },
-      {
-        "type": "polygon",
-        "points": [
-          240,
-          883,
-          162.39999999999998,
-          967,
-          317.6,
-          967
-        ],
-        "color": "#0b5834"
-      },
-      {
-        "type": "star",
-        "x": 240,
-        "y": 803,
-        "size": 16,
-        "color": "#f8d67f",
-        "motion": "pulse",
-        "speed": 3,
-        "amount": 0.25
-      },
-      {
-        "type": "ellipse",
-        "x": 221.6,
-        "y": 855.8,
-        "w": 8,
-        "h": 8,
-        "color": "#f6ce73",
-        "motion": "pulse",
-        "speed": 4,
-        "amount": 0.35
-      },
-      {
-        "type": "ellipse",
-        "x": 250.4,
-        "y": 886.2,
-        "w": 8,
-        "h": 8,
-        "color": "#f6ce73",
-        "motion": "pulse",
-        "speed": 4,
-        "amount": 0.35
-      },
-      {
-        "type": "ellipse",
-        "x": 210.4,
-        "y": 906.2,
-        "w": 8,
-        "h": 8,
-        "color": "#f6ce73",
-        "motion": "pulse",
-        "speed": 4,
-        "amount": 0.35
-      },
-      {
-        "type": "ellipse",
-        "x": 268,
-        "y": 925.4,
-        "w": 8,
-        "h": 8,
-        "color": "#f6ce73",
-        "motion": "pulse",
-        "speed": 4,
-        "amount": 0.35
-      },
-      {
-        "type": "ellipse",
-        "x": 196,
-        "y": 949.4,
-        "w": 8,
-        "h": 8,
-        "color": "#f6ce73",
-        "motion": "pulse",
-        "speed": 4,
-        "amount": 0.35
-      },
-      {
-        "type": "ellipse",
-        "x": 241.6,
-        "y": 951,
-        "w": 8,
-        "h": 8,
-        "color": "#f6ce73",
-        "motion": "pulse",
-        "speed": 4,
-        "amount": 0.35
-      },
-      {
-        "type": "rect",
-        "x": 1670.4,
-        "y": 927,
-        "w": 19.200000000000003,
-        "h": 35.2,
-        "color": "#8a6232"
-      },
-      {
-        "type": "polygon",
-        "points": [
-          1680,
-          803,
-          1642.4,
-          887,
-          1717.6,
-          887
-        ],
-        "color": "#0b5834"
-      },
-      {
-        "type": "polygon",
-        "points": [
-          1680,
-          843,
-          1622.4,
-          927,
-          1737.6,
-          927
-        ],
-        "color": "#127443"
-      },
-      {
-        "type": "polygon",
-        "points": [
-          1680,
-          883,
-          1602.4,
-          967,
-          1757.6,
-          967
-        ],
-        "color": "#0b5834"
-      },
-      {
-        "type": "star",
-        "x": 1680,
-        "y": 803,
-        "size": 16,
-        "color": "#f8d67f",
-        "motion": "pulse",
-        "speed": 3,
-        "amount": 0.25
-      },
-      {
-        "type": "ellipse",
-        "x": 1661.6,
-        "y": 855.8,
-        "w": 8,
-        "h": 8,
-        "color": "#f6ce73",
-        "motion": "pulse",
-        "speed": 4,
-        "amount": 0.35
-      },
-      {
-        "type": "ellipse",
-        "x": 1690.4,
-        "y": 886.2,
-        "w": 8,
-        "h": 8,
-        "color": "#f6ce73",
-        "motion": "pulse",
-        "speed": 4,
-        "amount": 0.35
-      },
-      {
-        "type": "ellipse",
-        "x": 1650.4,
-        "y": 906.2,
-        "w": 8,
-        "h": 8,
-        "color": "#f6ce73",
-        "motion": "pulse",
-        "speed": 4,
-        "amount": 0.35
-      },
-      {
-        "type": "ellipse",
-        "x": 1708,
-        "y": 925.4,
-        "w": 8,
-        "h": 8,
-        "color": "#f6ce73",
-        "motion": "pulse",
-        "speed": 4,
-        "amount": 0.35
-      },
-      {
-        "type": "ellipse",
-        "x": 1636,
-        "y": 949.4,
-        "w": 8,
-        "h": 8,
-        "color": "#f6ce73",
-        "motion": "pulse",
-        "speed": 4,
-        "amount": 0.35
-      },
-      {
-        "type": "ellipse",
-        "x": 1681.6,
-        "y": 951,
-        "w": 8,
-        "h": 8,
-        "color": "#f6ce73",
-        "motion": "pulse",
-        "speed": 4,
-        "amount": 0.35
-      },
-      {
-        "type": "rect",
-        "x": 115,
-        "y": 1170,
-        "w": 89.69999999999999,
-        "h": 69,
-        "color": "#b92b36"
-      },
-      {
-        "type": "rect",
-        "x": 109.25,
-        "y": 1161.95,
-        "w": 101.19999999999999,
-        "h": 14.95,
-        "color": "#b92b36"
-      },
-      {
-        "type": "rect",
-        "x": 151.8,
-        "y": 1161.95,
-        "w": 14.95,
-        "h": 77.05,
-        "color": "#e8c56e"
-      },
-      {
-        "type": "rect",
-        "x": 115,
-        "y": 1193,
-        "w": 89.69999999999999,
-        "h": 10.35,
-        "color": "#e8c56e"
-      },
-      {
-        "type": "polygon",
-        "points": [
-          159.85,
-          1160.8,
-          125.35,
-          1138.95,
-          124.2,
-          1158.5
-        ],
-        "color": "#e8c56e"
-      },
-      {
-        "type": "polygon",
-        "points": [
-          159.85,
-          1160.8,
-          194.35,
-          1138.95,
-          195.5,
-          1158.5
-        ],
-        "color": "#e8c56e"
-      },
-      {
-        "type": "rect",
-        "x": 235,
-        "y": 1156,
-        "w": 109.19999999999999,
-        "h": 84,
-        "color": "#126b44"
-      },
-      {
-        "type": "rect",
-        "x": 228,
-        "y": 1146.2,
-        "w": 123.19999999999999,
-        "h": 18.2,
-        "color": "#126b44"
-      },
-      {
-        "type": "rect",
-        "x": 279.8,
-        "y": 1146.2,
-        "w": 18.2,
-        "h": 93.8,
-        "color": "#e8c56e"
-      },
-      {
-        "type": "rect",
-        "x": 235,
-        "y": 1184,
-        "w": 109.19999999999999,
-        "h": 12.6,
-        "color": "#e8c56e"
-      },
-      {
-        "type": "polygon",
-        "points": [
-          289.6,
-          1144.8,
-          247.6,
-          1118.2,
-          246.2,
-          1142
-        ],
-        "color": "#e8c56e"
-      },
-      {
-        "type": "polygon",
-        "points": [
-          289.6,
-          1144.8,
-          331.6,
-          1118.2,
-          333,
-          1142
-        ],
-        "color": "#e8c56e"
-      },
-      {
-        "type": "rect",
-        "x": 1550,
-        "y": 1160,
-        "w": 93.6,
-        "h": 72,
-        "color": "#b92b36"
-      },
-      {
-        "type": "rect",
-        "x": 1544,
-        "y": 1151.6,
-        "w": 105.6,
-        "h": 15.6,
-        "color": "#b92b36"
-      },
-      {
-        "type": "rect",
-        "x": 1588.4,
-        "y": 1151.6,
-        "w": 15.6,
-        "h": 80.39999999999999,
-        "color": "#e8c56e"
-      },
-      {
-        "type": "rect",
-        "x": 1550,
-        "y": 1184,
-        "w": 93.6,
-        "h": 10.799999999999999,
-        "color": "#e8c56e"
-      },
-      {
-        "type": "polygon",
-        "points": [
-          1596.8,
-          1150.4,
-          1560.8,
-          1127.6,
-          1559.6,
-          1148
-        ],
-        "color": "#e8c56e"
-      },
-      {
-        "type": "polygon",
-        "points": [
-          1596.8,
-          1150.4,
-          1632.8,
-          1127.6,
-          1634,
-          1148
-        ],
-        "color": "#e8c56e"
-      },
-      {
-        "type": "rect",
-        "x": 1695,
-        "y": 1175,
-        "w": 70.2,
-        "h": 54,
-        "color": "#b08b38"
-      },
-      {
-        "type": "rect",
-        "x": 1690.5,
-        "y": 1168.7,
-        "w": 79.2,
-        "h": 11.700000000000001,
-        "color": "#b08b38"
-      },
-      {
-        "type": "rect",
-        "x": 1723.8,
-        "y": 1168.7,
-        "w": 11.700000000000001,
-        "h": 60.300000000000004,
-        "color": "#e8c56e"
-      },
-      {
-        "type": "rect",
-        "x": 1695,
-        "y": 1193,
-        "w": 70.2,
-        "h": 8.1,
-        "color": "#e8c56e"
-      },
-      {
-        "type": "polygon",
-        "points": [
-          1730.1,
-          1167.8,
-          1703.1,
-          1150.7,
-          1702.2,
-          1166
-        ],
-        "color": "#e8c56e"
-      },
-      {
-        "type": "polygon",
-        "points": [
-          1730.1,
-          1167.8,
-          1757.1,
-          1150.7,
-          1758,
-          1166
-        ],
-        "color": "#e8c56e"
+        "color": "#c7a25f",
+        "opacity": 0.8
       },
       {
         "type": "rect",
         "x": 634,
-        "y": 16,
+        "y": 29,
         "w": 2,
-        "h": 70,
-        "color": "#cfa858"
+        "h": 32,
+        "color": "#ac8842"
+      },
+      {
+        "type": "glow",
+        "x": 635,
+        "y": 85,
+        "w": 72,
+        "h": 72,
+        "color": "#e5b351",
+        "opacity": 0.24
       },
       {
         "type": "ellipse",
-        "x": 615,
-        "y": 82,
-        "w": 40,
-        "h": 40,
-        "color": "#b18b3c",
-        "motion": "pulse",
-        "speed": 4,
-        "amount": 0.13
+        "x": 611,
+        "y": 61,
+        "w": 48,
+        "h": 48,
+        "color": "#9d6d20"
+      },
+      {
+        "type": "ellipse",
+        "x": 617.72,
+        "y": 65.8,
+        "w": 22.799999999999997,
+        "h": 15.600000000000001,
+        "color": "#f3cd76",
+        "opacity": 0.85
       },
       {
         "type": "star",
-        "x": 635,
-        "y": 102,
-        "size": 10,
-        "color": "#f8d67f",
+        "x": 648.2,
+        "y": 70.6,
+        "size": 8.399999999999999,
+        "color": "#ffe2a1",
         "motion": "pulse",
         "speed": 3,
-        "amount": 0.25
+        "amount": 0.3
       },
       {
         "type": "rect",
         "x": 1284,
-        "y": 16,
+        "y": 29,
         "w": 2,
-        "h": 70,
-        "color": "#cfa858"
+        "h": 32,
+        "color": "#ac8842"
+      },
+      {
+        "type": "glow",
+        "x": 1285,
+        "y": 85,
+        "w": 72,
+        "h": 72,
+        "color": "#e5b351",
+        "opacity": 0.24
       },
       {
         "type": "ellipse",
-        "x": 1265,
-        "y": 82,
-        "w": 40,
-        "h": 40,
-        "color": "#b18b3c",
-        "motion": "pulse",
-        "speed": 4,
-        "amount": 0.13
+        "x": 1261,
+        "y": 61,
+        "w": 48,
+        "h": 48,
+        "color": "#9d6d20"
+      },
+      {
+        "type": "ellipse",
+        "x": 1267.72,
+        "y": 65.8,
+        "w": 22.799999999999997,
+        "h": 15.600000000000001,
+        "color": "#f3cd76",
+        "opacity": 0.85
       },
       {
         "type": "star",
-        "x": 1285,
-        "y": 102,
-        "size": 10,
-        "color": "#f8d67f",
+        "x": 1298.2,
+        "y": 70.6,
+        "size": 8.399999999999999,
+        "color": "#ffe2a1",
         "motion": "pulse",
         "speed": 3,
-        "amount": 0.25
+        "amount": 0.3
+      },
+      {
+        "type": "rect",
+        "x": 679,
+        "y": 8,
+        "w": 2,
+        "h": 32,
+        "color": "#ac8842"
+      },
+      {
+        "type": "glow",
+        "x": 680,
+        "y": 52,
+        "w": 36,
+        "h": 36,
+        "color": "#e5b351",
+        "opacity": 0.24
+      },
+      {
+        "type": "ellipse",
+        "x": 668,
+        "y": 40,
+        "w": 24,
+        "h": 24,
+        "color": "#9d6d20"
+      },
+      {
+        "type": "ellipse",
+        "x": 671.36,
+        "y": 42.4,
+        "w": 11.399999999999999,
+        "h": 7.800000000000001,
+        "color": "#f3cd76",
+        "opacity": 0.85
+      },
+      {
+        "type": "star",
+        "x": 686.6,
+        "y": 44.8,
+        "size": 4.199999999999999,
+        "color": "#ffe2a1",
+        "motion": "pulse",
+        "speed": 3,
+        "amount": 0.3
+      },
+      {
+        "type": "rect",
+        "x": 1239,
+        "y": 8,
+        "w": 2,
+        "h": 32,
+        "color": "#ac8842"
+      },
+      {
+        "type": "glow",
+        "x": 1240,
+        "y": 52,
+        "w": 36,
+        "h": 36,
+        "color": "#e5b351",
+        "opacity": 0.24
+      },
+      {
+        "type": "ellipse",
+        "x": 1228,
+        "y": 40,
+        "w": 24,
+        "h": 24,
+        "color": "#9d6d20"
+      },
+      {
+        "type": "ellipse",
+        "x": 1231.36,
+        "y": 42.4,
+        "w": 11.399999999999999,
+        "h": 7.800000000000001,
+        "color": "#f3cd76",
+        "opacity": 0.85
+      },
+      {
+        "type": "star",
+        "x": 1246.6,
+        "y": 44.8,
+        "size": 4.199999999999999,
+        "color": "#ffe2a1",
+        "motion": "pulse",
+        "speed": 3,
+        "amount": 0.3
+      },
+      {
+        "type": "rect",
+        "x": 149,
+        "y": 462,
+        "w": 2,
+        "h": 32,
+        "color": "#ac8842"
+      },
+      {
+        "type": "glow",
+        "x": 150,
+        "y": 530,
+        "w": 108,
+        "h": 108,
+        "color": "#e5b351",
+        "opacity": 0.24
+      },
+      {
+        "type": "ellipse",
+        "x": 114,
+        "y": 494,
+        "w": 72,
+        "h": 72,
+        "color": "#9d6d20"
+      },
+      {
+        "type": "ellipse",
+        "x": 124.08,
+        "y": 501.2,
+        "w": 34.199999999999996,
+        "h": 23.400000000000002,
+        "color": "#f3cd76",
+        "opacity": 0.85
+      },
+      {
+        "type": "star",
+        "x": 169.8,
+        "y": 508.4,
+        "size": 12.6,
+        "color": "#ffe2a1",
+        "motion": "pulse",
+        "speed": 3,
+        "amount": 0.3
+      },
+      {
+        "type": "rect",
+        "x": 1769,
+        "y": 462,
+        "w": 2,
+        "h": 32,
+        "color": "#ac8842"
+      },
+      {
+        "type": "glow",
+        "x": 1770,
+        "y": 530,
+        "w": 108,
+        "h": 108,
+        "color": "#e5b351",
+        "opacity": 0.24
+      },
+      {
+        "type": "ellipse",
+        "x": 1734,
+        "y": 494,
+        "w": 72,
+        "h": 72,
+        "color": "#9d6d20"
+      },
+      {
+        "type": "ellipse",
+        "x": 1744.08,
+        "y": 501.2,
+        "w": 34.199999999999996,
+        "h": 23.400000000000002,
+        "color": "#f3cd76",
+        "opacity": 0.85
+      },
+      {
+        "type": "star",
+        "x": 1789.8,
+        "y": 508.4,
+        "size": 12.6,
+        "color": "#ffe2a1",
+        "motion": "pulse",
+        "speed": 3,
+        "amount": 0.3
+      },
+      {
+        "type": "glow",
+        "x": 70,
+        "y": 565,
+        "w": 84,
+        "h": 84,
+        "color": "#dbaa52",
+        "opacity": 0.22,
+        "motion": "pulse",
+        "speed": 4,
+        "amount": 0.3
+      },
+      {
+        "type": "star",
+        "x": 70,
+        "y": 565,
+        "size": 14,
+        "color": "#ffe2a1",
+        "motion": "pulse",
+        "speed": 3,
+        "amount": 0.3
+      },
+      {
+        "type": "glow",
+        "x": 400,
+        "y": 705,
+        "w": 84,
+        "h": 84,
+        "color": "#dbaa52",
+        "opacity": 0.22,
+        "motion": "pulse",
+        "speed": 4,
+        "amount": 0.3
+      },
+      {
+        "type": "star",
+        "x": 400,
+        "y": 705,
+        "size": 14,
+        "color": "#ffe2a1",
+        "motion": "pulse",
+        "speed": 3,
+        "amount": 0.3
+      },
+      {
+        "type": "glow",
+        "x": 1520,
+        "y": 705,
+        "w": 84,
+        "h": 84,
+        "color": "#dbaa52",
+        "opacity": 0.22,
+        "motion": "pulse",
+        "speed": 4,
+        "amount": 0.3
+      },
+      {
+        "type": "star",
+        "x": 1520,
+        "y": 705,
+        "size": 14,
+        "color": "#ffe2a1",
+        "motion": "pulse",
+        "speed": 3,
+        "amount": 0.3
+      },
+      {
+        "type": "glow",
+        "x": 1850,
+        "y": 565,
+        "w": 84,
+        "h": 84,
+        "color": "#dbaa52",
+        "opacity": 0.22,
+        "motion": "pulse",
+        "speed": 4,
+        "amount": 0.3
+      },
+      {
+        "type": "star",
+        "x": 1850,
+        "y": 565,
+        "size": 14,
+        "color": "#ffe2a1",
+        "motion": "pulse",
+        "speed": 3,
+        "amount": 0.3
+      },
+      {
+        "type": "glow",
+        "x": 75,
+        "y": 975,
+        "w": 84,
+        "h": 84,
+        "color": "#dbaa52",
+        "opacity": 0.22,
+        "motion": "pulse",
+        "speed": 4,
+        "amount": 0.3
+      },
+      {
+        "type": "star",
+        "x": 75,
+        "y": 975,
+        "size": 14,
+        "color": "#ffe2a1",
+        "motion": "pulse",
+        "speed": 3,
+        "amount": 0.3
+      },
+      {
+        "type": "glow",
+        "x": 1845,
+        "y": 975,
+        "w": 84,
+        "h": 84,
+        "color": "#dbaa52",
+        "opacity": 0.22,
+        "motion": "pulse",
+        "speed": 4,
+        "amount": 0.3
+      },
+      {
+        "type": "star",
+        "x": 1845,
+        "y": 975,
+        "size": 14,
+        "color": "#ffe2a1",
+        "motion": "pulse",
+        "speed": 3,
+        "amount": 0.3
+      },
+      {
+        "type": "glow",
+        "x": 520,
+        "y": 1210,
+        "w": 84,
+        "h": 84,
+        "color": "#dbaa52",
+        "opacity": 0.22,
+        "motion": "pulse",
+        "speed": 4,
+        "amount": 0.3
+      },
+      {
+        "type": "star",
+        "x": 520,
+        "y": 1210,
+        "size": 14,
+        "color": "#ffe2a1",
+        "motion": "pulse",
+        "speed": 3,
+        "amount": 0.3
+      },
+      {
+        "type": "glow",
+        "x": 1400,
+        "y": 1210,
+        "w": 84,
+        "h": 84,
+        "color": "#dbaa52",
+        "opacity": 0.22,
+        "motion": "pulse",
+        "speed": 4,
+        "amount": 0.3
+      },
+      {
+        "type": "star",
+        "x": 1400,
+        "y": 1210,
+        "size": 14,
+        "color": "#ffe2a1",
+        "motion": "pulse",
+        "speed": 3,
+        "amount": 0.3
+      },
+      {
+        "type": "glow",
+        "x": 545,
+        "y": 493,
+        "w": 84,
+        "h": 84,
+        "color": "#dbaa52",
+        "opacity": 0.22,
+        "motion": "pulse",
+        "speed": 4,
+        "amount": 0.3
+      },
+      {
+        "type": "star",
+        "x": 545,
+        "y": 493,
+        "size": 14,
+        "color": "#ffe2a1",
+        "motion": "pulse",
+        "speed": 3,
+        "amount": 0.3
+      },
+      {
+        "type": "glow",
+        "x": 1375,
+        "y": 493,
+        "w": 84,
+        "h": 84,
+        "color": "#dbaa52",
+        "opacity": 0.22,
+        "motion": "pulse",
+        "speed": 4,
+        "amount": 0.3
+      },
+      {
+        "type": "star",
+        "x": 1375,
+        "y": 493,
+        "size": 14,
+        "color": "#ffe2a1",
+        "motion": "pulse",
+        "speed": 3,
+        "amount": 0.3
+      },
+      {
+        "type": "snow",
+        "count": 96,
+        "color": "#fff3d7",
+        "speed": 45,
+        "size": 3.7
+      },
+      {
+        "type": "snow",
+        "count": 44,
+        "color": "#e7c477",
+        "speed": 18,
+        "size": 5.4,
+        "opacity": 0.5
+      },
+      {
+        "type": "rect",
+        "x": 224,
+        "y": 821.2,
+        "w": 32,
+        "h": 67.2,
+        "color": "#79562e"
+      },
+      {
+        "type": "polygon",
+        "points": [
+          240,
+          731.6,
+          75.19999999999999,
+          902.8000000000001,
+          129.584,
+          890,
+          240,
+          925.2,
+          350.416,
+          890,
+          404.8,
+          902.8000000000001
+        ],
+        "color": "#166845"
+      },
+      {
+        "type": "ribbon",
+        "points": [
+          121.344,
+          891.6,
+          190.56,
+          926.8000000000001,
+          289.44,
+          838.8000000000001,
+          358.656,
+          891.6
+        ],
+        "size": 2.4000000000000004,
+        "color": "#e8c67d",
+        "opacity": 0.75
+      },
+      {
+        "type": "polygon",
+        "points": [
+          240,
+          664.4,
+          112,
+          835.6,
+          154.24,
+          822.8,
+          240,
+          858,
+          325.76,
+          822.8,
+          368,
+          835.6
+        ],
+        "color": "#0b4c33"
+      },
+      {
+        "type": "ribbon",
+        "points": [
+          147.84,
+          824.4,
+          201.6,
+          859.6,
+          278.4,
+          771.6,
+          332.15999999999997,
+          824.4
+        ],
+        "size": 2.4000000000000004,
+        "color": "#e8c67d",
+        "opacity": 0.75
+      },
+      {
+        "type": "polygon",
+        "points": [
+          240,
+          597.2,
+          148.8,
+          768.4000000000001,
+          178.896,
+          755.6,
+          240,
+          790.8000000000001,
+          301.104,
+          755.6,
+          331.2,
+          768.4000000000001
+        ],
+        "color": "#166845"
+      },
+      {
+        "type": "ribbon",
+        "points": [
+          174.336,
+          757.2,
+          212.64,
+          792.4000000000001,
+          267.36,
+          704.4000000000001,
+          305.664,
+          757.2
+        ],
+        "size": 2.4000000000000004,
+        "color": "#e8c67d",
+        "opacity": 0.75
+      },
+      {
+        "type": "polygon",
+        "points": [
+          240,
+          530,
+          185.6,
+          701.2,
+          203.552,
+          688.4,
+          240,
+          723.6,
+          276.448,
+          688.4,
+          294.4,
+          701.2
+        ],
+        "color": "#0b4c33"
+      },
+      {
+        "type": "ribbon",
+        "points": [
+          200.832,
+          690,
+          223.68,
+          725.2,
+          256.32,
+          637.2,
+          279.168,
+          690
+        ],
+        "size": 2.4000000000000004,
+        "color": "#e8c67d",
+        "opacity": 0.75
+      },
+      {
+        "type": "star",
+        "x": 240,
+        "y": 530,
+        "size": 35.2,
+        "color": "#ffe2a1",
+        "motion": "pulse",
+        "speed": 3,
+        "amount": 0.3
+      },
+      {
+        "type": "ellipse",
+        "x": 208,
+        "y": 642,
+        "w": 16,
+        "h": 16,
+        "color": "#edcd77",
+        "motion": "pulse",
+        "speed": 4,
+        "amount": 0.35
+      },
+      {
+        "type": "ellipse",
+        "x": 260.8,
+        "y": 707.6,
+        "w": 16,
+        "h": 16,
+        "color": "#edcd77",
+        "motion": "pulse",
+        "speed": 4,
+        "amount": 0.35
+      },
+      {
+        "type": "ellipse",
+        "x": 180.8,
+        "y": 762,
+        "w": 16,
+        "h": 16,
+        "color": "#edcd77",
+        "motion": "pulse",
+        "speed": 4,
+        "amount": 0.35
+      },
+      {
+        "type": "ellipse",
+        "x": 296,
+        "y": 802,
+        "w": 16,
+        "h": 16,
+        "color": "#edcd77",
+        "motion": "pulse",
+        "speed": 4,
+        "amount": 0.35
+      },
+      {
+        "type": "ellipse",
+        "x": 150.39999999999998,
+        "y": 837.2,
+        "w": 16,
+        "h": 16,
+        "color": "#edcd77",
+        "motion": "pulse",
+        "speed": 4,
+        "amount": 0.35
+      },
+      {
+        "type": "ellipse",
+        "x": 244.8,
+        "y": 845.2,
+        "w": 16,
+        "h": 16,
+        "color": "#edcd77",
+        "motion": "pulse",
+        "speed": 4,
+        "amount": 0.35
+      },
+      {
+        "type": "rect",
+        "x": 1664,
+        "y": 821.2,
+        "w": 32,
+        "h": 67.2,
+        "color": "#79562e"
+      },
+      {
+        "type": "polygon",
+        "points": [
+          1680,
+          731.6,
+          1515.2,
+          902.8000000000001,
+          1569.584,
+          890,
+          1680,
+          925.2,
+          1790.416,
+          890,
+          1844.8,
+          902.8000000000001
+        ],
+        "color": "#166845"
+      },
+      {
+        "type": "ribbon",
+        "points": [
+          1561.344,
+          891.6,
+          1630.56,
+          926.8000000000001,
+          1729.44,
+          838.8000000000001,
+          1798.656,
+          891.6
+        ],
+        "size": 2.4000000000000004,
+        "color": "#e8c67d",
+        "opacity": 0.75
+      },
+      {
+        "type": "polygon",
+        "points": [
+          1680,
+          664.4,
+          1552,
+          835.6,
+          1594.24,
+          822.8,
+          1680,
+          858,
+          1765.76,
+          822.8,
+          1808,
+          835.6
+        ],
+        "color": "#0b4c33"
+      },
+      {
+        "type": "ribbon",
+        "points": [
+          1587.84,
+          824.4,
+          1641.6,
+          859.6,
+          1718.4,
+          771.6,
+          1772.16,
+          824.4
+        ],
+        "size": 2.4000000000000004,
+        "color": "#e8c67d",
+        "opacity": 0.75
+      },
+      {
+        "type": "polygon",
+        "points": [
+          1680,
+          597.2,
+          1588.8,
+          768.4000000000001,
+          1618.896,
+          755.6,
+          1680,
+          790.8000000000001,
+          1741.104,
+          755.6,
+          1771.2,
+          768.4000000000001
+        ],
+        "color": "#166845"
+      },
+      {
+        "type": "ribbon",
+        "points": [
+          1614.336,
+          757.2,
+          1652.64,
+          792.4000000000001,
+          1707.36,
+          704.4000000000001,
+          1745.664,
+          757.2
+        ],
+        "size": 2.4000000000000004,
+        "color": "#e8c67d",
+        "opacity": 0.75
+      },
+      {
+        "type": "polygon",
+        "points": [
+          1680,
+          530,
+          1625.6,
+          701.2,
+          1643.552,
+          688.4,
+          1680,
+          723.6,
+          1716.448,
+          688.4,
+          1734.4,
+          701.2
+        ],
+        "color": "#0b4c33"
+      },
+      {
+        "type": "ribbon",
+        "points": [
+          1640.832,
+          690,
+          1663.68,
+          725.2,
+          1696.32,
+          637.2,
+          1719.168,
+          690
+        ],
+        "size": 2.4000000000000004,
+        "color": "#e8c67d",
+        "opacity": 0.75
+      },
+      {
+        "type": "star",
+        "x": 1680,
+        "y": 530,
+        "size": 35.2,
+        "color": "#ffe2a1",
+        "motion": "pulse",
+        "speed": 3,
+        "amount": 0.3
+      },
+      {
+        "type": "ellipse",
+        "x": 1648,
+        "y": 642,
+        "w": 16,
+        "h": 16,
+        "color": "#edcd77",
+        "motion": "pulse",
+        "speed": 4,
+        "amount": 0.35
+      },
+      {
+        "type": "ellipse",
+        "x": 1700.8,
+        "y": 707.6,
+        "w": 16,
+        "h": 16,
+        "color": "#edcd77",
+        "motion": "pulse",
+        "speed": 4,
+        "amount": 0.35
+      },
+      {
+        "type": "ellipse",
+        "x": 1620.8,
+        "y": 762,
+        "w": 16,
+        "h": 16,
+        "color": "#edcd77",
+        "motion": "pulse",
+        "speed": 4,
+        "amount": 0.35
+      },
+      {
+        "type": "ellipse",
+        "x": 1736,
+        "y": 802,
+        "w": 16,
+        "h": 16,
+        "color": "#edcd77",
+        "motion": "pulse",
+        "speed": 4,
+        "amount": 0.35
+      },
+      {
+        "type": "ellipse",
+        "x": 1590.4,
+        "y": 837.2,
+        "w": 16,
+        "h": 16,
+        "color": "#edcd77",
+        "motion": "pulse",
+        "speed": 4,
+        "amount": 0.35
+      },
+      {
+        "type": "ellipse",
+        "x": 1684.8,
+        "y": 845.2,
+        "w": 16,
+        "h": 16,
+        "color": "#edcd77",
+        "motion": "pulse",
+        "speed": 4,
+        "amount": 0.35
+      },
+      {
+        "type": "rect",
+        "x": 80,
+        "y": 1175,
+        "w": 93.6,
+        "h": 68.39999999999999,
+        "color": "#9d2433"
+      },
+      {
+        "type": "rect",
+        "x": 75.2,
+        "y": 1169,
+        "w": 103.2,
+        "h": 14.399999999999999,
+        "color": "#9d2433"
+      },
+      {
+        "type": "rect",
+        "x": 118.4,
+        "y": 1169,
+        "w": 15.6,
+        "h": 74.39999999999999,
+        "color": "#e6c77e"
+      },
+      {
+        "type": "rect",
+        "x": 80,
+        "y": 1199,
+        "w": 93.6,
+        "h": 9.6,
+        "color": "#e6c77e"
+      },
+      {
+        "type": "polygon",
+        "points": [
+          125.6,
+          1169,
+          94.4,
+          1143.8,
+          86,
+          1164.2
+        ],
+        "color": "#e6c77e"
+      },
+      {
+        "type": "polygon",
+        "points": [
+          125.6,
+          1169,
+          158,
+          1143.8,
+          167.6,
+          1164.2
+        ],
+        "color": "#e6c77e"
+      },
+      {
+        "type": "rect",
+        "x": 210,
+        "y": 1160,
+        "w": 117,
+        "h": 85.5,
+        "color": "#157044"
+      },
+      {
+        "type": "rect",
+        "x": 204,
+        "y": 1152.5,
+        "w": 129,
+        "h": 18,
+        "color": "#157044"
+      },
+      {
+        "type": "rect",
+        "x": 258,
+        "y": 1152.5,
+        "w": 19.5,
+        "h": 93,
+        "color": "#e6c77e"
+      },
+      {
+        "type": "rect",
+        "x": 210,
+        "y": 1190,
+        "w": 117,
+        "h": 12,
+        "color": "#e6c77e"
+      },
+      {
+        "type": "polygon",
+        "points": [
+          267,
+          1152.5,
+          228,
+          1121,
+          217.5,
+          1146.5
+        ],
+        "color": "#e6c77e"
+      },
+      {
+        "type": "polygon",
+        "points": [
+          267,
+          1152.5,
+          307.5,
+          1121,
+          319.5,
+          1146.5
+        ],
+        "color": "#e6c77e"
+      },
+      {
+        "type": "rect",
+        "x": 1560,
+        "y": 1162,
+        "w": 109.19999999999999,
+        "h": 79.8,
+        "color": "#9d2433"
+      },
+      {
+        "type": "rect",
+        "x": 1554.4,
+        "y": 1155,
+        "w": 120.39999999999999,
+        "h": 16.799999999999997,
+        "color": "#9d2433"
+      },
+      {
+        "type": "rect",
+        "x": 1604.8,
+        "y": 1155,
+        "w": 18.2,
+        "h": 86.8,
+        "color": "#e6c77e"
+      },
+      {
+        "type": "rect",
+        "x": 1560,
+        "y": 1190,
+        "w": 109.19999999999999,
+        "h": 11.2,
+        "color": "#e6c77e"
+      },
+      {
+        "type": "polygon",
+        "points": [
+          1613.2,
+          1155,
+          1576.8,
+          1125.6,
+          1567,
+          1149.4
+        ],
+        "color": "#e6c77e"
+      },
+      {
+        "type": "polygon",
+        "points": [
+          1613.2,
+          1155,
+          1651,
+          1125.6,
+          1662.2,
+          1149.4
+        ],
+        "color": "#e6c77e"
+      },
+      {
+        "type": "rect",
+        "x": 1700,
+        "y": 1180,
+        "w": 78,
+        "h": 57,
+        "color": "#a07a34"
+      },
+      {
+        "type": "rect",
+        "x": 1696,
+        "y": 1175,
+        "w": 86,
+        "h": 12,
+        "color": "#a07a34"
+      },
+      {
+        "type": "rect",
+        "x": 1732,
+        "y": 1175,
+        "w": 13,
+        "h": 62,
+        "color": "#e6c77e"
+      },
+      {
+        "type": "rect",
+        "x": 1700,
+        "y": 1200,
+        "w": 78,
+        "h": 8,
+        "color": "#e6c77e"
+      },
+      {
+        "type": "polygon",
+        "points": [
+          1738,
+          1175,
+          1712,
+          1154,
+          1705,
+          1171
+        ],
+        "color": "#e6c77e"
+      },
+      {
+        "type": "polygon",
+        "points": [
+          1738,
+          1175,
+          1765,
+          1154,
+          1773,
+          1171
+        ],
+        "color": "#e6c77e"
       },
       {
         "type": "logo",
         "x": 960,
-        "y": 190,
-        "w": 500,
-        "h": 300,
+        "y": 194,
+        "w": 545,
+        "h": 330,
+        "variant": "brand",
         "motion": "pulse",
-        "speed": 6,
+        "speed": 8,
         "amount": 0.025
       },
       {
         "type": "text",
         "x": 960,
-        "y": 380,
-        "text": "MEGA IP CONNECT  •  BOAS FESTAS",
-        "size": 29,
-        "w": 700,
-        "color": "#efcf83"
+        "y": 390,
+        "text": "C O N E C T A N D O   P E S S O A S",
+        "size": 20,
+        "w": 720,
+        "color": "#ffdf9a"
       },
       {
         "type": "text",
         "x": 720,
-        "y": 566,
-        "text": "FELIZ",
-        "size": 112,
-        "w": 444,
-        "color": "#f7d477",
-        "motion": "pulse",
-        "speed": 5,
-        "amount": 0.035
+        "y": 580,
+        "text": "Um Natal",
+        "size": 86,
+        "w": 440,
+        "color": "#ffdf9a",
+        "from": 0,
+        "until": 6,
+        "fade": 1,
+        "font": "serif"
       },
       {
         "type": "text",
         "x": 1200,
-        "y": 566,
+        "y": 580,
+        "text": "de conexões",
+        "size": 76,
+        "w": 440,
+        "color": "#ffdf9a",
+        "from": 0,
+        "until": 6,
+        "fade": 1,
+        "font": "serif"
+      },
+      {
+        "type": "text",
+        "x": 720,
+        "y": 846,
+        "text": "A magia está",
+        "size": 56,
+        "w": 435,
+        "color": "#fff2d5",
+        "from": 0,
+        "until": 6,
+        "fade": 1,
+        "font": "serif"
+      },
+      {
+        "type": "text",
+        "x": 1200,
+        "y": 846,
+        "text": "em estar juntos",
+        "size": 55,
+        "w": 435,
+        "color": "#fff2d5",
+        "from": 0,
+        "until": 6,
+        "fade": 1,
+        "font": "serif"
+      },
+      {
+        "type": "text",
+        "x": 720,
+        "y": 580,
+        "text": "FELIZ",
+        "size": 135,
+        "w": 440,
+        "color": "#ffdf9a",
+        "from": 6,
+        "until": 19,
+        "fade": 1,
+        "font": "serif"
+      },
+      {
+        "type": "text",
+        "x": 1200,
+        "y": 580,
         "text": "NATAL",
-        "size": 112,
-        "w": 444,
-        "color": "#f7d477",
-        "motion": "pulse",
-        "speed": 5,
-        "amount": 0.035
+        "size": 130,
+        "w": 440,
+        "color": "#ffdf9a",
+        "from": 6,
+        "until": 19,
+        "fade": 1,
+        "font": "serif"
+      },
+      {
+        "type": "text",
+        "x": 720,
+        "y": 846,
+        "text": "Que a união",
+        "size": 66,
+        "w": 435,
+        "color": "#fff2d5",
+        "from": 6,
+        "until": 19,
+        "fade": 1,
+        "font": "serif"
+      },
+      {
+        "type": "text",
+        "x": 1200,
+        "y": 846,
+        "text": "nos conecte",
+        "size": 66,
+        "w": 435,
+        "color": "#fff2d5",
+        "from": 6,
+        "until": 19,
+        "fade": 1,
+        "font": "serif"
+      },
+      {
+        "type": "text",
+        "x": 720,
+        "y": 906,
+        "text": "a novas conquistas",
+        "size": 33,
+        "w": 440,
+        "color": "#ffdf9a",
+        "from": 6,
+        "until": 19,
+        "fade": 1,
+        "font": "serif"
+      },
+      {
+        "type": "text",
+        "x": 1200,
+        "y": 906,
+        "text": "e grandes momentos",
+        "size": 33,
+        "w": 440,
+        "color": "#ffdf9a",
+        "from": 6,
+        "until": 19,
+        "fade": 1,
+        "font": "serif"
+      },
+      {
+        "type": "text",
+        "x": 720,
+        "y": 1100,
+        "text": "Paz, alegria",
+        "size": 54,
+        "w": 440,
+        "color": "#ffdf9a",
+        "from": 6,
+        "until": 19,
+        "fade": 1,
+        "font": "serif"
+      },
+      {
+        "type": "text",
+        "x": 1200,
+        "y": 1100,
+        "text": "e boas festas!",
+        "size": 54,
+        "w": 440,
+        "color": "#ffdf9a",
+        "from": 6,
+        "until": 19,
+        "fade": 1,
+        "font": "serif"
+      },
+      {
+        "type": "text",
+        "x": 720,
+        "y": 580,
+        "text": "Muito",
+        "size": 100,
+        "w": 440,
+        "color": "#ffdf9a",
+        "from": 19,
+        "until": 28,
+        "fade": 1,
+        "font": "serif"
+      },
+      {
+        "type": "text",
+        "x": 1200,
+        "y": 580,
+        "text": "obrigado!",
+        "size": 95,
+        "w": 440,
+        "color": "#ffdf9a",
+        "from": 19,
+        "until": 28,
+        "fade": 1,
+        "font": "serif"
+      },
+      {
+        "type": "text",
+        "x": 720,
+        "y": 846,
+        "text": "Por fazer parte",
+        "size": 54,
+        "w": 435,
+        "color": "#fff2d5",
+        "from": 19,
+        "until": 28,
+        "fade": 1,
+        "font": "serif"
+      },
+      {
+        "type": "text",
+        "x": 1200,
+        "y": 846,
+        "text": "da nossa história",
+        "size": 54,
+        "w": 435,
+        "color": "#fff2d5",
+        "from": 19,
+        "until": 28,
+        "fade": 1,
+        "font": "serif"
+      },
+      {
+        "type": "text",
+        "x": 720,
+        "y": 1100,
+        "text": "Boas festas",
+        "size": 62,
+        "w": 440,
+        "color": "#ffdf9a",
+        "from": 19,
+        "until": 28,
+        "fade": 1,
+        "font": "serif"
+      },
+      {
+        "type": "text",
+        "x": 1200,
+        "y": 1100,
+        "text": "Mega IP",
+        "size": 62,
+        "w": 440,
+        "color": "#ffdf9a",
+        "from": 19,
+        "until": 28,
+        "fade": 1,
+        "font": "serif"
       },
       {
         "type": "rect",
-        "x": 516,
+        "x": 555,
         "y": 665,
-        "w": 888,
-        "h": 3,
-        "color": "#c6a05a"
+        "w": 330,
+        "h": 2,
+        "color": "#dfb96a"
+      },
+      {
+        "type": "rect",
+        "x": 1035,
+        "y": 665,
+        "w": 330,
+        "h": 2,
+        "color": "#dfb96a"
       },
       {
         "type": "star",
         "x": 960,
         "y": 665,
-        "size": 18,
-        "color": "#f8d67f",
+        "size": 20,
+        "color": "#ffe2a1",
         "motion": "pulse",
         "speed": 3,
-        "amount": 0.25
-      },
-      {
-        "type": "text",
-        "x": 720,
-        "y": 834,
-        "text": "Que a união",
-        "size": 58,
-        "w": 430,
-        "color": "#fff3d5"
-      },
-      {
-        "type": "text",
-        "x": 1200,
-        "y": 834,
-        "text": "nos conecte",
-        "size": 58,
-        "w": 430,
-        "color": "#fff3d5"
-      },
-      {
-        "type": "text",
-        "x": 720,
-        "y": 911,
-        "text": "a novas conquistas",
-        "size": 34,
-        "w": 440,
-        "color": "#efce86"
-      },
-      {
-        "type": "text",
-        "x": 1200,
-        "y": 911,
-        "text": "e grandes momentos",
-        "size": 34,
-        "w": 440,
-        "color": "#efce86"
-      },
-      {
-        "type": "text",
-        "x": 720,
-        "y": 1100,
-        "text": "Obrigado!",
-        "size": 68,
-        "w": 430,
-        "color": "#f7d477"
-      },
-      {
-        "type": "text",
-        "x": 1200,
-        "y": 1100,
-        "text": "Boas festas!",
-        "size": 68,
-        "w": 430,
-        "color": "#f7d477"
-      },
-      {
-        "type": "star",
-        "x": 65,
-        "y": 505,
-        "size": 18,
-        "color": "#f8d67f",
-        "motion": "pulse",
-        "speed": 3,
-        "amount": 0.25
-      },
-      {
-        "type": "star",
-        "x": 415,
-        "y": 690,
-        "size": 18,
-        "color": "#f8d67f",
-        "motion": "pulse",
-        "speed": 3,
-        "amount": 0.25
-      },
-      {
-        "type": "star",
-        "x": 1505,
-        "y": 690,
-        "size": 18,
-        "color": "#f8d67f",
-        "motion": "pulse",
-        "speed": 3,
-        "amount": 0.25
-      },
-      {
-        "type": "star",
-        "x": 1855,
-        "y": 505,
-        "size": 18,
-        "color": "#f8d67f",
-        "motion": "pulse",
-        "speed": 3,
-        "amount": 0.25
-      },
-      {
-        "type": "star",
-        "x": 510,
-        "y": 770,
-        "size": 18,
-        "color": "#f8d67f",
-        "motion": "pulse",
-        "speed": 3,
-        "amount": 0.25
-      },
-      {
-        "type": "star",
-        "x": 1410,
-        "y": 770,
-        "size": 18,
-        "color": "#f8d67f",
-        "motion": "pulse",
-        "speed": 3,
-        "amount": 0.25
-      },
-      {
-        "type": "star",
-        "x": 540,
-        "y": 1215,
-        "size": 18,
-        "color": "#f8d67f",
-        "motion": "pulse",
-        "speed": 3,
-        "amount": 0.25
-      },
-      {
-        "type": "star",
-        "x": 1380,
-        "y": 1215,
-        "size": 18,
-        "color": "#f8d67f",
-        "motion": "pulse",
-        "speed": 3,
-        "amount": 0.25
+        "amount": 0.3
       }
     ]
   }

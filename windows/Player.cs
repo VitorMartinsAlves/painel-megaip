@@ -43,6 +43,12 @@ namespace MegaIP {
         public float amount {get;set;}
         public int count {get;set;}
         public float[] points {get;set;}
+        public float? @from {get;set;}
+        public float? until {get;set;}
+        public float? fade {get;set;}
+        public float? opacity {get;set;}
+        public string font {get;set;}
+        public string variant {get;set;}
     }
     public sealed class Scene {
         public int version {get;set;}
@@ -54,11 +60,15 @@ namespace MegaIP {
             if(version!=1||loop_seconds<4||loop_seconds>120||layers==null||layers.Length<1||layers.Length>160)return false;
             int particles=0;
             foreach(var l in layers){
-                if(l==null||!Range(l.x,-200,2200)||!Range(l.y,-200,2200)||!Range(l.amount,0,.5f)||!Range(l.speed,0,120)||l.motion!=null&&l.motion!="pulse")return false;
+                if(l==null||!Range(l.x,-200,2200)||!Range(l.y,-200,2200)||!Range(l.amount,0,.5f)||!Range(l.speed,0,120)||l.motion!=null&&l.motion!="pulse"&&l.motion!="sway")return false;
                 if(l.type!="logo"&&!ColorOk(l.color))return false;
+                if(!Range(l.opacity??1,0,1)||!Range(l.@from??0,0,loop_seconds)||!Range(l.until??loop_seconds,0,loop_seconds)||!Range(l.fade??0,0,6)||(l.until??loop_seconds)<=(l.@from??0)||2*(l.fade??0)>(l.until??loop_seconds)-(l.@from??0))return false;
+                if(l.font!=null&&(l.type!="text"||(l.font!="serif"&&l.font!="sans")))return false;
+                if(l.variant!=null&&(l.type!="logo"||(l.variant!="brand"&&l.variant!="white")))return false;
                 switch(l.type){
                     case "gradient": if(!ColorOk(l.color2))return false;break;
-                    case "rect":case "ellipse":case "logo": if(!Range(l.w,1,2000)||!Range(l.h,1,2000))return false;break;
+                    case "rect":case "ellipse":case "logo":case "glow": if(!Range(l.w,1,2000)||!Range(l.h,1,2000))return false;break;
+                    case "ribbon":if(l.points==null||l.points.Length!=8||l.points.Any(v=>!Range(v,-200,2200))||!Range(l.size,1,2000))return false;break;
                     case "polygon":if(l.points==null||l.points.Length<6||l.points.Length>80||l.points.Length%2!=0||l.points.Any(v=>!Range(v,-200,2200)))return false;break;
                     case "text":if(String.IsNullOrEmpty(l.text)||l.text.Length>100||!Range(l.size,1,2000)||!Range(l.w,1,2000))return false;break;
                     case "snow":particles+=l.count;if(l.count<1||particles>256||!Range(l.size,1,30))return false;break;
@@ -191,16 +201,16 @@ namespace MegaIP {
         static Color Hex(string s){return ColorTranslator.FromHtml(s);}
         static string Fmt(long? n){return n.HasValue?n.Value.ToString("N0",Pt):"—";}
         static void Rect(Graphics g,float x,float y,float w,float h,Color color){using(var b=new SolidBrush(color))g.FillRectangle(b,x,y,w,h);}
-        static void Text(Graphics g,string value,float x,float y,float size,Color color,bool bold=true,float max=1800,StringAlignment align=StringAlignment.Center){
+        static void Text(Graphics g,string value,float x,float y,float size,Color color,bool bold=true,float max=1800,StringAlignment align=StringAlignment.Center,string family="Arial"){
             if(String.IsNullOrEmpty(value))return;
             using(var format=new StringFormat(StringFormat.GenericTypographic)){
                 format.Alignment=align;format.LineAlignment=StringAlignment.Center;format.FormatFlags|=StringFormatFlags.NoWrap;
                 var style=bold?FontStyle.Bold:FontStyle.Regular;
-                using(var measure=new Font("Arial",size,style,GraphicsUnit.Pixel)){
+                using(var measure=new Font(family,size,style,GraphicsUnit.Pixel)){
                     float width=g.MeasureString(value,measure,Int32.MaxValue,format).Width;
                     if(width>max)size*=max/width;
                 }
-                using(var font=new Font("Arial",Math.Max(1,size),style,GraphicsUnit.Pixel))
+                using(var font=new Font(family,Math.Max(1,size),style,GraphicsUnit.Pixel))
                 using(var brush=new SolidBrush(color))g.DrawString(value,font,brush,new PointF(x,y),format);
             }
         }
@@ -381,6 +391,12 @@ namespace MegaIP {
                 using(var brush=new SolidBrush(Hex("#f5d583")))g.FillPolygon(brush,points);
             }
         }
+        static float LayerAlpha(SceneLayer l,double t,int loop){
+            double start=l.@from??0,end=l.until??loop,fade=l.fade??0;
+            if(t<start||t>=end)return 0;
+            double a=fade>0?Math.Min(1,Math.Min(t-start,end-t)/fade):1;
+            return (float)(a*a*(3-2*a)*(l.opacity??1));
+        }
         public static void DrawScene(Graphics g,Scene scene,double seconds){
             if(scene==null){DrawCampaign(g,seconds);return;}
             double t=((seconds%scene.loop_seconds)+scene.loop_seconds)%scene.loop_seconds;
@@ -390,7 +406,10 @@ namespace MegaIP {
             foreach(var l in scene.layers){
                 double cycles=Math.Max(1,Math.Round(scene.loop_seconds/Math.Max(.5,l.speed)));
                 float pulse=l.motion=="pulse"?(float)(1+l.amount*Math.Sin(2*Math.PI*t/scene.loop_seconds*cycles)):1f;
-                Color color=l.type=="logo"?White:Hex(l.color);
+                float alpha=LayerAlpha(l,t,scene.loop_seconds);
+                if(alpha<=0)continue;
+                Color color=Color.FromArgb((int)Math.Round(255*alpha),l.type=="logo"?White:Hex(l.color));
+                float sway=l.motion=="sway"?(float)(l.amount*100*Math.Sin(2*Math.PI*t/scene.loop_seconds*cycles)):0;
                 switch(l.type){
                     case "gradient":
                         using(var brush=new LinearGradientBrush(new Rectangle(0,0,1920,1266),color,Hex(l.color2),LinearGradientMode.Vertical))g.FillRectangle(brush,0,0,1920,1266);
@@ -402,15 +421,30 @@ namespace MegaIP {
                     case "polygon":
                         var points=new PointF[l.points.Length/2];for(int i=0;i<points.Length;i++)points[i]=new PointF(l.points[i*2],l.points[i*2+1]);
                         using(var brush=new SolidBrush(color))g.FillPolygon(brush,points);break;
-                    case "text":Text(g,l.text,l.x,l.y,l.size*pulse,color,true,l.w);break;
-                    case "logo":g.DrawImage(MonthlyLogoWhite,new RectangleF(l.x-l.w*pulse/2,l.y-l.h*pulse/2,l.w*pulse,l.h*pulse));break;
+                    case "text":Text(g,l.text,l.x,l.y+sway,l.size*pulse,color,true,l.w,StringAlignment.Center,l.font=="serif"?"Georgia":"Arial");break;
+                    case "logo":
+                        using(var attrs=new System.Drawing.Imaging.ImageAttributes()){
+                            var cm=new System.Drawing.Imaging.ColorMatrix();cm.Matrix33=alpha;attrs.SetColorMatrix(cm);
+                            var logo=l.variant=="brand"?MonthlyLogo:MonthlyLogoWhite;
+                            g.DrawImage(logo,Rectangle.Round(new RectangleF(l.x-l.w*pulse/2,l.y-l.h*pulse/2+sway,l.w*pulse,l.h*pulse)),0,0,logo.Width,logo.Height,GraphicsUnit.Pixel,attrs);
+                        }break;
+                    case "glow":
+                        using(var path=new GraphicsPath()){
+                            path.AddEllipse(l.x-l.w*pulse/2,l.y-l.h*pulse/2+sway,l.w*pulse,l.h*pulse);
+                            using(var brush=new PathGradientBrush(path)){brush.CenterColor=color;brush.SurroundColors=new[]{Color.FromArgb(0,color)};g.FillPath(brush,path);}
+                        }break;
+                    case "ribbon":
+                        using(var pen=new Pen(color,l.size)){
+                            pen.StartCap=LineCap.Round;pen.EndCap=LineCap.Round;
+                            g.DrawBezier(pen,l.points[0],l.points[1]+sway,l.points[2],l.points[3]+sway,l.points[4],l.points[5]-sway,l.points[6],l.points[7]+sway);
+                        }break;
                     case "snow":
                         for(int i=0;i<l.count;i++){
                             double turns=Math.Max(1,Math.Round(Math.Max(1,l.speed)*scene.loop_seconds/1266.0))+(i%2);
                             float x=(float)((i*137.507+22*Math.Sin(t*2*Math.PI/scene.loop_seconds+i)+1920)%1920);
                             float y=(float)((i*83.7+t/scene.loop_seconds*1266*turns)%1266);
                             float r=l.size*(.35f+(i%4)*.22f);
-                            using(var brush=new SolidBrush(Color.FromArgb(95+i%4*40,color)))g.FillEllipse(brush,x-r,y-r,2*r,2*r);
+                            using(var brush=new SolidBrush(Color.FromArgb((int)((95+i%4*40)*alpha),color)))g.FillEllipse(brush,x-r,y-r,2*r,2*r);
                         }break;
                     case "star":
                         var star=new PointF[8];for(int j=0;j<8;j++){double angle=j*Math.PI/4-Math.PI/2;float r=l.size*pulse*(j%2==0?1f:.25f);star[j]=new PointF(l.x+r*(float)Math.Cos(angle),l.y+r*(float)Math.Sin(angle));}

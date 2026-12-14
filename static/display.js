@@ -216,15 +216,23 @@ function dynamicFrame(id,scene,seconds){
  scene.layers.forEach((l,i)=>{
   const cycles=Math.max(1,Math.round(scene.loop_seconds/Math.max(.5,l.speed||0)));
   const pulse=l.motion==="pulse"?1+(l.amount||0)*Math.sin(2*Math.PI*t/scene.loop_seconds*cycles):1;
+  const start=l.from??0,end=l.until??scene.loop_seconds,fade=l.fade??0;
+  if(t<start||t>=end)return;
+  let alpha=fade?Math.min(1,Math.min(t-start,end-t)/fade):1;alpha=alpha*alpha*(3-2*alpha)*(l.opacity??1);
+  if(alpha<=0)return;
+  const sway=l.motion==="sway"?(l.amount||0)*100*Math.sin(2*Math.PI*t/scene.loop_seconds*cycles):0;
+  const target=node("g",{opacity:alpha});g.append(target);
   switch(l.type){
-   case "gradient":{const id="scene-gradient-"+i,gradient=node("linearGradient",{id,x1:"0",y1:"0",x2:"0",y2:"1"});gradient.append(node("stop",{offset:"0%","stop-color":l.color}),node("stop",{offset:"100%","stop-color":l.color2}));defs.append(gradient);rect(g,0,0,1920,1266,"url(#"+id+")");break}
-   case "rect":rect(g,l.x,l.y,l.w,l.h,l.color);break;
-   case "ellipse":g.append(node("ellipse",{cx:l.x+l.w/2,cy:l.y+l.h/2,rx:l.w*pulse/2,ry:l.h*pulse/2,fill:l.color}));break;
-   case "polygon":g.append(node("polygon",{points:l.points.reduce((a,v,i)=>a+(i%2?",":i?" ":"")+v,""),fill:l.color}));break;
-   case "text":text(g,l.x,l.y,l.text,l.size*pulse,l.color,700,"middle",l.w);break;
-   case "logo":logoImage(g,l.x-l.w*pulse/2,l.y-l.h*pulse/2,l.w*pulse,l.h*pulse,true);break;
-   case "snow":for(let i=0;i<l.count;i++){const turns=Math.max(1,Math.round(Math.max(1,l.speed||0)*scene.loop_seconds/1266))+(i%2),x=(i*137.507+22*Math.sin(t*2*Math.PI/scene.loop_seconds+i)+1920)%1920,y=(i*83.7+t/scene.loop_seconds*1266*turns)%1266,r=l.size*(.35+(i%4)*.22);g.append(node("circle",{cx:x,cy:y,r,fill:l.color,opacity:(95+i%4*40)/255}))}break;
-   case "star":g.append(node("polygon",{points:Array.from({length:8},(_,j)=>{const a=j*Math.PI/4-Math.PI/2,r=l.size*pulse*(j%2===0?1:.25);return (l.x+r*Math.cos(a))+","+(l.y+r*Math.sin(a))}).join(" "),fill:l.color}));break;
+   case "gradient":{const id="scene-gradient-"+i,gradient=node("linearGradient",{id,x1:"0",y1:"0",x2:"0",y2:"1"});gradient.append(node("stop",{offset:"0%","stop-color":l.color}),node("stop",{offset:"100%","stop-color":l.color2}));defs.append(gradient);rect(target,0,0,1920,1266,"url(#"+id+")");break}
+   case "rect":rect(target,l.x,l.y,l.w,l.h,l.color);break;
+   case "ellipse":target.append(node("ellipse",{cx:l.x+l.w/2,cy:l.y+l.h/2,rx:l.w*pulse/2,ry:l.h*pulse/2,fill:l.color}));break;
+   case "polygon":target.append(node("polygon",{points:l.points.reduce((a,v,i)=>a+(i%2?",":i?" ":"")+v,""),fill:l.color}));break;
+   case "text":{text(target,l.x,l.y+sway,l.text,l.size*pulse,l.color,700,"middle",l.w);if(l.font==="serif")target.children[target.children.length-1].setAttribute("font-family","Georgia,serif");break}
+   case "logo":logoImage(target,l.x-l.w*pulse/2,l.y-l.h*pulse/2+sway,l.w*pulse,l.h*pulse,l.variant!=="brand");break;
+   case "glow":{const id="scene-glow-"+i,gradient=node("radialGradient",{id});gradient.append(node("stop",{offset:"0%","stop-color":l.color}),node("stop",{offset:"100%","stop-color":l.color,"stop-opacity":0}));defs.append(gradient);target.append(node("ellipse",{cx:l.x,cy:l.y+sway,rx:l.w*pulse/2,ry:l.h*pulse/2,fill:"url(#"+id+")"}));break}
+   case "ribbon":{const p=l.points;target.append(node("path",{d:"M "+p[0]+" "+(p[1]+sway)+" C "+p[2]+" "+(p[3]+sway)+" "+p[4]+" "+(p[5]-sway)+" "+p[6]+" "+(p[7]+sway),fill:"none",stroke:l.color,"stroke-width":l.size,"stroke-linecap":"round"}));break}
+   case "snow":for(let i=0;i<l.count;i++){const turns=Math.max(1,Math.round(Math.max(1,l.speed||0)*scene.loop_seconds/1266))+(i%2),x=(i*137.507+22*Math.sin(t*2*Math.PI/scene.loop_seconds+i)+1920)%1920,y=(i*83.7+t/scene.loop_seconds*1266*turns)%1266,r=l.size*(.35+(i%4)*.22);target.append(node("circle",{cx:x,cy:y,r,fill:l.color,opacity:(95+i%4*40)/255}))}break;
+   case "star":target.append(node("polygon",{points:Array.from({length:8},(_,j)=>{const a=j*Math.PI/4-Math.PI/2,r=l.size*pulse*(j%2===0?1:.25);return (l.x+r*Math.cos(a))+","+(l.y+r*Math.sin(a))}).join(" "),fill:l.color}));break;
   }
  });
  return s;
