@@ -16,5 +16,6 @@
     "\\\\.\\DISPLAY12": 12,
     "\\\\.\\DISPLAY13": 13
   },
-  "keep_display_awake": true
+  "keep_display_awake": true,
+  "auto_update": true
 }
