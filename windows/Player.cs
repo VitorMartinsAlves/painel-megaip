@@ -148,7 +148,7 @@ namespace MegaIP {
             }
         }
         static void Donut(Graphics g,float x,float y,float r,long?[] values,Color[] colors){
-            float width=112; var bounds=new RectangleF(x-r,y-r,r*2,r*2);
+            float width=116; var bounds=new RectangleF(x-r,y-r,r*2,r*2);
             using(var pen=new Pen(Hex("#303530"),width))g.DrawEllipse(pen,bounds);
             long total=values.Sum(v=>v??0);
             if(total<=0)return;
@@ -232,11 +232,11 @@ namespace MegaIP {
             try{
                 g.TranslateTransform(x,y);g.ScaleTransform(scale,scale);
             Shape(g,"M 283 16 C 274 4 256 9 235 13 C 187 20 157 44 122 85 C 77 80 47 108 23 137 C 15 149 28 157 41 150 C 54 143 64 140 74 140 L 74 154 C 49 164 28 183 17 202 L 34 198 C 16 220 7 243 6 265 C 19 272 44 263 61 253 L 58 266 C 83 255 106 237 120 206 L 135 209 C 132 224 121 241 118 247 C 115 257 125 263 134 257 C 170 233 193 203 195 167 C 247 132 278 82 287 34 C 289 26 287 20 283 16 Z",Hex("#101010"));
-            Shape(g,"M 115 93 C 79 88 48 118 28 145 C 50 136 64 132 81 133 Z M 186 173 C 184 210 153 239 126 253 C 140 229 142 215 142 203 Z M 100 124 L 154 183 L 131 200 L 127 200 L 81 148 Z M 206 29 C 235 19 272 10 279 24 C 281 40 271 70 259 91 Z",Hex(consolidated?"#00dfed":"#ff1929"));
+            Shape(g,"M 115 93 C 79 88 48 118 28 145 C 50 136 64 132 81 133 Z M 186 173 C 184 210 153 239 126 253 C 140 229 142 215 142 203 Z M 100 124 L 154 183 L 131 200 L 127 200 L 81 148 Z M 206 29 C 235 19 272 10 279 24 C 281 40 271 70 259 91 Z",Hex(consolidated?"#21dc7b":"#ff1929"));
             Shape(g,"M 86 158 C 67 162 48 174 32 188 L 57 188 C 31 207 15 234 13 261 C 36 264 60 245 77 230 L 71 251 C 94 234 110 217 117 193 Z",Hex("#ffdb3e"));
             Shape(g,"M 90 164 L 62 177 L 79 182 C 52 201 32 227 26 250 C 50 244 73 219 92 206 L 88 225 C 101 214 111 202 113 190 Z M 203 31 C 168 45 143 74 101 120 L 157 183 C 204 153 239 126 258 94 Z M 268 25 C 254 22 238 28 227 32 C 223 37 231 38 238 35 L 267 29 Z",Hex("#ffffff"));
             Shape(g,"M 187 71 C 203 71 217 84 217 100 C 217 116 204 129 188 129 C 172 129 159 116 159 100 C 159 84 172 71 187 71 Z M 153 119 C 160 119 165 124 165 131 C 165 138 160 142 153 142 C 146 142 142 138 142 131 C 142 124 147 119 153 119 Z M 90 155 L 104 141 L 106 144 L 92 158 Z M 102 169 L 118 153 L 120 156 L 104 172 Z M 113 181 L 129 167 L 131 170 L 115 184 Z M 119 190 L 136 181 L 138 184 L 121 193 Z",Hex("#101010"));
-            Shape(g,"M 188 74 C 202 74 214 86 214 100 C 214 115 202 126 188 126 C 173 126 162 115 162 100 C 162 86 173 74 188 74 Z M 153 122 C 158 122 162 126 162 131 C 162 136 158 139 153 139 C 148 139 145 136 145 131 C 145 126 148 122 153 122 Z",Hex(consolidated?"#ff007f":"#21dc7b"));
+            Shape(g,"M 188 74 C 202 74 214 86 214 100 C 214 115 202 126 188 126 C 173 126 162 115 162 100 C 162 86 173 74 188 74 Z M 153 122 C 158 122 162 126 162 131 C 162 136 158 139 153 139 C 148 139 145 136 145 131 C 145 126 148 122 153 122 Z",Hex(consolidated?"#ff182f":"#21dc7b"));
             Shape(g,"M 174 89 C 180 77 194 76 204 86 C 208 92 205 94 201 91 C 192 84 182 85 176 91 Z",Hex("#ffffff"));
             }finally{g.Restore(state);}
         }
@@ -254,8 +254,9 @@ namespace MegaIP {
             Rocket(g);
             g.DrawImage(MonthlyLogoWhite,new Rectangle(78,925,198,120));
         }
-        static readonly Color ChartGreen=Hex("#00e642"), ChartPink=Hex("#ff007f"), ChartLightPink=Hex("#ff83c7"), ChartWhite=Hex("#f3f6ff"), ChartCyan=Hex("#00dfed");
-        static void ColoredLine(Graphics g,string value,string pattern,Color highlight,float x,float y,float size,float max){
+        // Colors sampled from the original screenshot, shared with the SVG renderer.
+        static readonly Color ChartGreen=Hex("#1aa63b"), ChartRed=Hex("#ff182f"), ChartLightRed=Hex("#fe5759"), ChartGray=Hex("#dbd9dc"), ChartWhite=Color.White, SloganGreen=Hex("#15963e"), FooterGreen=Hex("#19c779");
+        static void ColoredLine(Graphics g,string value,string pattern,Color highlight,float x,float y,float size,float max,RectangleF clip,bool boldHighlight=false){
             if(String.IsNullOrEmpty(value))return;
             var parts=new List<KeyValuePair<string,Color>>();
             int start=0;
@@ -266,36 +267,42 @@ namespace MegaIP {
                 start=group.Index+group.Length;
             }
             if(start<value.Length)parts.Add(new KeyValuePair<string,Color>(value.Substring(start),White));
-            using(var format=new StringFormat(StringFormat.GenericTypographic)){
-                format.Alignment=StringAlignment.Near;format.LineAlignment=StringAlignment.Center;
-                format.FormatFlags|=StringFormatFlags.NoWrap|StringFormatFlags.MeasureTrailingSpaces;
-                float total;
-                using(var font=new Font("Arial",size,FontStyle.Bold,GraphicsUnit.Pixel))
-                    total=parts.Sum(p=>g.MeasureString(p.Key,font,Int32.MaxValue,format).Width);
-                if(total>max)size*=max/total;
-                using(var font=new Font("Arial",Math.Max(1,size),FontStyle.Bold,GraphicsUnit.Pixel)){
-                    var widths=parts.Select(p=>g.MeasureString(p.Key,font,Int32.MaxValue,format).Width).ToArray();
-                    float left=x-widths.Sum()/2;
+            var saved=g.Save();
+            try{
+                g.SetClip(clip,CombineMode.Intersect);
+                using(var format=new StringFormat(StringFormat.GenericTypographic)){
+                    format.Alignment=StringAlignment.Near;format.LineAlignment=StringAlignment.Center;
+                    format.FormatFlags|=StringFormatFlags.NoWrap|StringFormatFlags.MeasureTrailingSpaces;
+                    Func<KeyValuePair<string,Color>,FontStyle> style=p=>boldHighlight&&p.Value!=White?FontStyle.Bold:FontStyle.Regular;
+                    Func<float,float[]> widths=fontSize=>parts.Select(p=>{
+                        using(var font=new Font("Arial",Math.Max(1,fontSize),style(p),GraphicsUnit.Pixel))
+                            return g.MeasureString(p.Key,font,Int32.MaxValue,format).Width;
+                    }).ToArray();
+                    float total=widths(size).Sum();
+                    if(total>max)size*=max/total;
+                    var measured=widths(size);
+                    float left=x-measured.Sum()/2;
                     for(int i=0;i<parts.Count;i++){
+                        using(var font=new Font("Arial",Math.Max(1,size),style(parts[i]),GraphicsUnit.Pixel))
                         using(var brush=new SolidBrush(parts[i].Value))g.DrawString(parts[i].Key,font,brush,new PointF(left,y),format);
-                        left+=widths[i];
+                        left+=measured[i];
                     }
                 }
-            }
+            }finally{g.Restore(saved);}
         }
-        static void ChartLabel(Graphics g,float x,float y,string label,long? value,float width){
-            Text(g,label,x,y,25,ChartWhite,true,width);
-            Text(g,Fmt(value),x,y+30,29,ChartWhite,true,width);
+        static void ChartLabel(Graphics g,float x,float y,string label,long? value,float width,float size){
+            Text(g,label,x,y,size,ChartWhite,true,width);
+            Text(g,Fmt(value),x,y+29,size+3,ChartWhite,true,width);
         }
         static void Indicator(Graphics g,float y,string label,long? value,Color color){
-            Text(g,label,960,y,39,ChartWhite,true,420);
+            Text(g,label,895,y,42,ChartWhite,false,470);
             using(var path=new GraphicsPath()){
-                path.AddArc(780,y+30,62,62,90,180);
-                path.AddArc(1078,y+30,62,62,270,180);
+                path.AddArc(717,y+27,69,69,90,180);
+                path.AddArc(1004,y+27,69,69,270,180);
                 path.CloseFigure();
                 using(var brush=new SolidBrush(color))g.FillPath(brush,path);
             }
-            Text(g,Fmt(value),960,y+61,57,ChartWhite,true,330);
+            Text(g,Fmt(value),895,y+61.5f,62,ChartWhite,true,326);
         }
         internal static long?[] AnnualMetrics(Data d){
             long? installed=Total(d.months.Select(m=>m.installed)),cancelled=Total(d.months.Select(m=>m.Cancel));
@@ -304,23 +311,23 @@ namespace MegaIP {
         }
         static void Consolidated(Graphics g,Data d) {
             Rect(g,0,0,1920,1080,Color.Black);
-            ColoredLine(g,d.slogan,@"(?i)\b(MEGA(?:\s+IP)?)\b",ChartGreen,960,66,51,1800);
+            ColoredLine(g,d.slogan,@"(?i)\b(MEGA(?:\s+IP)?)\b",SloganGreen,960,65,58,1800,new RectangleF(55,15,1810,105),true);
             var a=d.months[d.compare[0]-1];var b=d.months[d.compare[1]-1];
             string na=Names[d.compare[0]-1].ToUpper(Pt),nb=Names[d.compare[1]-1].ToUpper(Pt);
             string code=d.compare[0].ToString("D2",CultureInfo.InvariantCulture);
             long?[] monthly={a.installed,a.Cancel};
-            Donut(g,420,520,175,monthly.All(v=>v.HasValue)?monthly:new long?[2],new[]{ChartGreen,ChartLightPink});
-            ChartLabel(g,420,239,"CANCEL. "+code,a.Cancel,260);
-            ChartLabel(g,420,794,"INST. "+code,a.installed,260);
-            Indicator(g,405,"CANC. "+na,a.Cancel,ChartPink);
-            Indicator(g,547,"INSTALADAS "+nb,b.installed,ChartGreen);
+            Donut(g,384,526,175,monthly.All(v=>v.HasValue)?monthly:new long?[2],new[]{ChartGreen,ChartLightRed});
+            ChartLabel(g,310,246,"CANCEL. "+code,a.Cancel,245,27);
+            ChartLabel(g,460,785,"INST. "+code,a.installed,240,27);
+            Indicator(g,390,"CANC. "+na,a.Cancel,ChartRed);
+            Indicator(g,527,"INSTALADAS "+nb,b.installed,ChartGreen);
             var annual=AnnualMetrics(d);
-            Donut(g,1490,520,175,annual.All(v=>v.HasValue)?annual:new long?[3],new[]{ChartGreen,ChartPink,ChartWhite});
-            ChartLabel(g,1767,515,"INSTALADAS",annual[0],230);
-            ChartLabel(g,1490,794,"CANC.",annual[1],220);
-            ChartLabel(g,1215,462,"FALTA",annual[2],130);
-            ColoredLine(g,d.footer,@"-\s*(\d+)",ChartCyan,880,974,96,1350);
-            Rocket(g,1465,865,.66f,true);
+            Donut(g,1487,517,176,annual.All(v=>v.HasValue)?annual:new long?[3],new[]{ChartGreen,ChartRed,ChartGray});
+            ChartLabel(g,1817,498,"INSTALADAS",annual[0],172,23);
+            ChartLabel(g,1405,774,"CANC.",annual[1],210,24);
+            ChartLabel(g,1220,415,"FALTA",annual[2],76,23);
+            ColoredLine(g,d.footer,@"-\s*(\d+)",FooterGreen,850,920,110,1120,new RectangleF(270,855,1160,145));
+            Rocket(g,1450,838,.61f,true);
         }
     }
     sealed class PanelForm : Form {
@@ -481,11 +488,13 @@ namespace MegaIP {
                 var reference=new Snapshot{data=example};
                 Art.Draw(g,bitmap.Size,reference,1,false,null);
                 if(bitmap.GetPixel(10,10).ToArgb()!=Color.Black.ToArgb())throw new Exception("Reference background");
-                if(bitmap.GetPixel(595,520).ToArgb()!=ColorTranslator.FromHtml("#00e642").ToArgb())throw new Exception("Monthly installation sector");
-                if(bitmap.GetPixel(420,520).ToArgb()!=Color.Black.ToArgb())throw new Exception("Reference center must be empty");
-                if(bitmap.GetPixel(800,466).ToArgb()!=ColorTranslator.FromHtml("#ff007f").ToArgb())throw new Exception("Cancellation indicator");
-                if(bitmap.GetPixel(1490,695).ToArgb()!=ColorTranslator.FromHtml("#ff007f").ToArgb())throw new Exception("Annual cancellation sector");
-                if(bitmap.GetPixel(1315,520).ToArgb()!=ColorTranslator.FromHtml("#f3f6ff").ToArgb())throw new Exception("Annual remaining sector");
+                if(bitmap.GetPixel(559,526).ToArgb()!=ColorTranslator.FromHtml("#1aa63b").ToArgb())throw new Exception("Monthly installation sector");
+                if(bitmap.GetPixel(384,526).ToArgb()!=Color.Black.ToArgb())throw new Exception("Reference center must be empty");
+                if(bitmap.GetPixel(750,451).ToArgb()!=ColorTranslator.FromHtml("#ff182f").ToArgb())throw new Exception("Cancellation indicator");
+                if(bitmap.GetPixel(1487,693).ToArgb()!=ColorTranslator.FromHtml("#ff182f").ToArgb())throw new Exception("Annual cancellation sector");
+                if(bitmap.GetPixel(1311,517).ToArgb()!=ColorTranslator.FromHtml("#dbd9dc").ToArgb())throw new Exception("Annual remaining sector");
+                example.footer=new string('9',100);Art.Draw(g,bitmap.Size,reference,1,false,null);
+                for(int yy=860;yy<1000;yy+=3)for(int xx=1430;xx<1450;xx++)if(bitmap.GetPixel(xx,yy).ToArgb()!=Color.Black.ToArgb())throw new Exception("Footer leaked into rocket spacing");
             }
             try {Protocol.Decode("{}");throw new Exception("Accepted invalid snapshot");}catch(InvalidDataException){}
         }

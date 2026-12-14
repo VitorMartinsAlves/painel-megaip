@@ -58,14 +58,15 @@ function monthly(d,i){
  return s;
 }
 // Reference layout: two monthly segments, three annual segments and two central counters.
-const chartGreen="#00e642", chartPink="#ff007f", chartLightPink="#ff83c7", chartWhite="#f3f6ff", chartCyan="#00dfed";
+// Palette sampled from the original reference screenshot (not the photographed TV).
+const chartGreen="#1aa63b", chartRed="#ff182f", chartLightRed="#fe5759", chartGray="#dbd9dc", chartWhite="#ffffff", sloganGreen="#15963e", footerGreen="#19c779";
 function donut(s,x,y,r,items){
  const total=items.reduce((a,v)=>a+(v.value??0),0),circ=2*Math.PI*r;
- s.append(node("circle",{cx:x,cy:y,r,fill:"none",stroke:"#303530","stroke-width":112}));
+ s.append(node("circle",{cx:x,cy:y,r,fill:"none",stroke:"#303530","stroke-width":116}));
  let offset=0;
  if(total>0)for(const item of items){
   const len=(item.value??0)/total*circ;
-  if(len>0)s.append(node("circle",{cx:x,cy:y,r,fill:"none",stroke:item.color,"stroke-width":112,"stroke-dasharray":len+" "+(circ-len),"stroke-dashoffset":-offset,transform:"rotate(-90 "+x+" "+y+")"}));
+  if(len>0)s.append(node("circle",{cx:x,cy:y,r,fill:"none",stroke:item.color,"stroke-width":116,"stroke-dasharray":len+" "+(circ-len),"stroke-dashoffset":-offset,transform:"rotate(-90 "+x+" "+y+")"}));
   offset+=len;
  }
 }
@@ -74,14 +75,30 @@ function annualMetrics(d){
  const installed=totalKnown(d.months.map(m=>m.installed)),cancelled=totalKnown(d.months.map(cancel));
  return {installed,cancelled,remaining:d.goal===null||installed===null?null:Math.max(0,d.goal-installed)};
 }
-function coloredLine(s,parts,x,y,size,weight,max){
- const value=parts.map(p=>p[0]).join("");
- const attrs={x,y,fill:"#fff","font-size":size,"font-weight":weight,"text-anchor":"middle","dominant-baseline":"middle","xml:space":"preserve"};
- const el=node("text",attrs);
- for(const [v,c] of parts)el.append(node("tspan",{fill:c},v));
+// Use the real font metrics; never stretch the glyphs to fill an estimated width.
+const chartMeasure=typeof document.createElement==="function"?document.createElement("canvas").getContext("2d"):null;
+function measureChart(value,size,weight){
+ if(!chartMeasure)return value.length*size*.65;
+ chartMeasure.font=weight+" "+size+"px Arial, Helvetica, sans-serif";
+ return chartMeasure.measureText(value).width;
+}
+function chartClip(s,id,x,y,w,h){
+ const clip=node("clipPath",{id,clipPathUnits:"userSpaceOnUse"});
+ clip.append(node("rect",{x,y,width:w,height:h}));s.append(clip);
+}
+function boundedText(s,x,y,value,size,weight,max,fill=chartWhite){
+ value=String(value);
+ const measured=measureChart(value,size,weight);
+ if(measured>max)size*=max/measured;
+ s.append(node("text",{x,y,fill,"font-size":size,"font-weight":weight,"text-anchor":"middle","dominant-baseline":"middle"},value));
+}
+function coloredLine(s,parts,x,y,size,max,clipId,boldHighlight=false){
+ const weight=part=>boldHighlight&&part[1]!=="#fff"?700:400;
+ const measured=parts.reduce((sum,part)=>sum+measureChart(part[0],size,weight(part)),0);
+ if(measured>max)size*=max/measured;
+ const el=node("text",{x,y,fill:"#fff","font-size":size,"font-weight":400,"text-anchor":"middle","dominant-baseline":"middle","xml:space":"preserve","clip-path":"url(#"+clipId+")"});
+ for(const part of parts)el.append(node("tspan",{fill:part[1],"font-weight":weight(part)},part[0]));
  s.append(el);
- // Conservative width estimate prevents unusually long custom text from spilling out.
- if(value.length*size*.65>max){el.setAttribute("textLength",max);el.setAttribute("lengthAdjust","spacingAndGlyphs");}
 }
 function highlight(value,pattern,color){
  const pieces=[];let start=0;
@@ -93,37 +110,39 @@ function highlight(value,pattern,color){
  if(start<value.length)pieces.push([value.slice(start),"#fff"]);
  return pieces;
 }
-function chartLabel(s,x,y,label,value,width=210){
- text(s,x,y,label,25,chartWhite,700,"middle",width);
- text(s,x,y+30,fmt(value),29,chartWhite,700,"middle",width);
+function chartLabel(s,x,y,label,value,width=210,size=25){
+ boundedText(s,x,y,label,size,700,width);
+ boundedText(s,x,y+29,fmt(value),size+3,700,width);
 }
 function indicator(s,y,label,value,color){
- text(s,960,y,label,39,chartWhite,700,"middle",420);
- rect(s,780,y+30,360,62,color,31);
- text(s,960,y+61,fmt(value),57,chartWhite,800,"middle",330);
+ boundedText(s,895,y,label,42,400,470);
+ rect(s,717,y+27,356,69,color,34.5);
+ boundedText(s,895,y+61.5,fmt(value),62,700,326);
 }
 function consolidated(d){
  const s=svg();rect(s,0,0,1920,1080,"#000");
- coloredLine(s,highlight(d.slogan,/\b(MEGA(?:\s+IP)?)\b/gi,chartGreen),960,66,51,700,1800);
+ chartClip(s,"consolidated-slogan",55,15,1810,105);
+ chartClip(s,"consolidated-footer",270,855,1160,145);
+ coloredLine(s,highlight(d.slogan,/\b(MEGA(?:\s+IP)?)\b/gi,sloganGreen),960,65,58,1800,"consolidated-slogan",true);
  const [a,b]=d.compare.map(n=>d.months[n-1]);
  const [na,nb]=d.compare.map(n=>names[n-1].toUpperCase());
  const code=String(d.compare[0]).padStart(2,"0");
  const cancelledMonth=cancel(a);
- const monthly=[{value:a.installed,color:chartGreen},{value:cancelledMonth,color:chartLightPink}];
- donut(s,420,520,175,monthly.every(m=>m.value!==null)?monthly:[]);
- chartLabel(s,420,239,"CANCEL. "+code,cancelledMonth,260);
- chartLabel(s,420,794,"INST. "+code,a.installed,260);
- indicator(s,405,"CANC. "+na,cancelledMonth,chartPink);
- indicator(s,547,"INSTALADAS "+nb,b.installed,chartGreen);
+ const monthly=[{value:a.installed,color:chartGreen},{value:cancelledMonth,color:chartLightRed}];
+ donut(s,384,526,175,monthly.every(m=>m.value!==null)?monthly:[]);
+ chartLabel(s,310,246,"CANCEL. "+code,cancelledMonth,245,27);
+ chartLabel(s,460,785,"INST. "+code,a.installed,240,27);
+ indicator(s,390,"CANC. "+na,cancelledMonth,chartRed);
+ indicator(s,527,"INSTALADAS "+nb,b.installed,chartGreen);
  const {installed,cancelled,remaining}=annualMetrics(d);
- const annual=[{value:installed,color:chartGreen},{value:cancelled,color:chartPink},{value:remaining,color:chartWhite}];
- donut(s,1490,520,175,annual.every(m=>m.value!==null)?annual:[]);
- chartLabel(s,1767,515,"INSTALADAS",installed,230);
- chartLabel(s,1490,794,"CANC.",cancelled,220);
- chartLabel(s,1215,462,"FALTA",remaining,130);
- coloredLine(s,highlight(d.footer,/-\s*(\d+)/g,chartCyan),880,974,96,700,1350);
- const group=node("g",{transform:"translate(1465 865) scale(.66)"});
- rocketPaths.forEach(([fill,d])=>group.append(node("path",{fill:fill==="#ff1929"?chartCyan:fill==="#21dc7b"?chartPink:fill,d})));
+ const annual=[{value:installed,color:chartGreen},{value:cancelled,color:chartRed},{value:remaining,color:chartGray}];
+ donut(s,1487,517,176,annual.every(m=>m.value!==null)?annual:[]);
+ chartLabel(s,1817,498,"INSTALADAS",installed,172,23);
+ chartLabel(s,1405,774,"CANC.",cancelled,210,24);
+ chartLabel(s,1220,415,"FALTA",remaining,76,23);
+ coloredLine(s,highlight(d.footer,/-\s*(\d+)/g,footerGreen),850,920,110,1120,"consolidated-footer");
+ const group=node("g",{transform:"translate(1450 838) scale(.61)"});
+ rocketPaths.forEach(([fill,d])=>group.append(node("path",{fill:fill==="#ff1929"?"#21dc7b":fill==="#21dc7b"?chartRed:fill,d})));
  s.append(group);
  return s;
 }
