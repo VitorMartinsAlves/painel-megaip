@@ -266,5 +266,6 @@ def register_ixc(app, db, authorized, csrf, snapshot, start_worker=False):
             wake.wait(minutes * 60)
 
     app.extensions["ixc_sync_once"] = sync_once
+    app.extensions["ixc_wake"] = wake.set
     if start_worker:
         threading.Thread(target=run, name="ixc-sync", daemon=True).start()

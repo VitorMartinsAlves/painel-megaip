@@ -216,6 +216,8 @@ def register_backups(app, db, authorized, csrf, snapshot, clean_state, number):
                 con.execute("UPDATE state SET version=version+1,payload=?,updated=? WHERE id=1",
                             (json.dumps(data, ensure_ascii=False), timestamp()))
                 result = current(con)
+            if mode == "ixc":
+                app.extensions["ixc_wake"]()
             return jsonify(**result, mode=mode)
         except (ValueError, csv.Error, UnicodeError, RecursionError, IndexError) as exc:
             return jsonify(error=str(exc) if isinstance(exc, ValueError) and not isinstance(exc, (json.JSONDecodeError, UnicodeError)) else "Arquivo inválido."), 400

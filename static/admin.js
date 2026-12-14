@@ -4,7 +4,7 @@ const names=["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agos
 const panels=[4,8,9,6,5,10,7,12,3,2,11,13];
 const keys=["installed","cancelled","additional"];
 let token="",version=0,revision=null,dirty=false,busy=false,reauth=false,ixc=null,checkingIXC=false;
-let campaign=null;
+let campaign=null,backupPending=null;
 const drafts=new Set();
 const fmt=n=>n===null?"—":n.toLocaleString("pt-BR");
 async function api(path,method="GET",data){
@@ -17,8 +17,8 @@ async function api(path,method="GET",data){
 }
 function setBusy(value){
  busy=value;
- for(const el of document.querySelectorAll("#state-form input,#state-form select,#login-form input,#login-form button,#state-form button,#reload,#logout,#ixc-mode,#ixc-save,#ixc-test,#ixc-sync,#campaign-duration,#campaign-start,#campaign-stop"))el.disabled=value;
- applyIXCControls();
+ for(const el of document.querySelectorAll("#state-form input,#state-form select,#login-form input,#login-form button,#state-form button,#reload,#logout,#ixc-mode,#ixc-save,#ixc-test,#ixc-sync,#campaign-duration,#campaign-start,#campaign-stop,#backup-file,#backup-mode,#backup-validate,#backup-import"))el.disabled=value;
+ applyIXCControls();applyBackupControls();
 }
 function error(e){$("error").textContent=e.message||String(e)}
 function number(el){return el.value===""?null:el.valueAsNumber}
@@ -61,7 +61,7 @@ function loadFields(s,preserve=false){
  dirty=drafts.size>0;
 }
 async function editor(){
- await refreshIXC(true);await refreshCampaign();loadFields(await api("/api/state"));$("login").hidden=true;$("editor").hidden=false;$("logout").hidden=false;
+ await refreshIXC(true);await refreshCampaign();await refreshBackupStatus();loadFields(await api("/api/state"));$("login").hidden=true;$("editor").hidden=false;$("logout").hidden=false;
 }
 async function recoverAuth(){
  reauth=true;$("login").hidden=false;$("editor").hidden=true;$("logout").hidden=true;
@@ -147,6 +147,67 @@ $("ixc-sync").onclick=async()=>{
  catch(e){if(e.status===401||e.status===403)await recoverAuth();else error(e)}
  finally{setBusy(false)}
 };
+function applyBackupControls(){
+ const file=$("backup-file").files[0];
+ $("backup-mode").disabled=busy||!file||!file.name.toLowerCase().endsWith(".json");
+ $("backup-validate").disabled=busy||!file;
+ $("backup-import").disabled=busy||!backupPending;
+}
+function clearBackupPreview(){
+ backupPending=null;$("backup-preview").hidden=true;$("backup-message").textContent="";applyBackupControls();
+}
+$("backup-file").onchange=clearBackupPreview;
+$("backup-mode").onchange=clearBackupPreview;
+async function refreshBackupStatus(){
+ const s=await api("/api/backup/status");
+ $("backup-recovery").hidden=!s.recovery_available;
+ $("backup-recovery-info").textContent=s.recovery_available?"Última cópia de segurança: "+new Date(s.recovery_at).toLocaleString("pt-BR"):"Uma cópia dos dados atuais é guardada automaticamente antes de importar.";
+}
+function showBackupPreview(s){
+ const d=s.data;
+ const count=Object.values(d.published??{}).filter(v=>v===false).length;
+ $("backup-summary").textContent="Ano "+d.year+" · Meta "+fmt(d.goal)+" · Fonte após importar: "+(s.mode==="ixc"?"Automático — IXC":"Manual")+" · "+count+" painel(is) oculto(s) · Painel 01 "+(d.published?.["1"]===false?"oculto":"visível")+". Slogan: "+d.slogan+" · Rodapé: "+d.footer+" · Comparação: "+d.compare.map(i=>names[i-1]).join(" / ");
+ const tbody=$("backup-months");tbody.replaceChildren();
+ d.months.forEach((m,i)=>{
+  const tr=document.createElement("tr");
+  for(const value of [names[i],fmt(m.installed),fmt(m.cancelled),fmt(m.additional),d.published?.[String(panels[i])]===false?"Oculto":"Visível"]){
+   const td=document.createElement("td");td.textContent=value;tr.append(td);
+  }
+  tbody.append(tr);
+ });
+ $("backup-preview").hidden=false;
+}
+$("backup-validate").onclick=async()=>{
+ if(busy)return;
+ const file=$("backup-file").files[0];if(!file)return;
+ clearBackupPreview();setBusy(true);
+ try{
+  if(file.size>16384)throw Error("Arquivo acima de 16 KB.");
+  const ext=file.name.split(".").pop().toLowerCase();
+  if(!["json","csv"].includes(ext))throw Error("Selecione um arquivo JSON ou CSV.");
+  const mode=$("backup-mode").value;
+  const body={format:ext,content:await file.text(),restore_ixc:mode==="ixc",use_manual_snapshot:mode==="manual"};
+  const s=await api("/api/backup/preview","POST",body);
+  backupPending={body:{...body,revision:s.revision,fingerprint:s.fingerprint},mode:s.mode};
+  showBackupPreview(s);$("backup-message").textContent="Arquivo válido. Nenhum dado foi alterado.";
+ }catch(e){if(e.status===401||e.status===403)await recoverAuth();else $("backup-message").textContent=e.message}
+ finally{setBusy(false)}
+};
+$("backup-import").onclick=async()=>{
+ if(busy||!backupPending)return;
+ if(!confirm("Substituir os indicadores publicados e aplicar as configurações do arquivo? Uma cópia dos dados anteriores será guardada. "+(dirty?"Os rascunhos desta aba serão descartados. ":"")+(backupPending.mode==="ixc"?"O IXC poderá atualizar os números após a importação.":"O modo manual será utilizado.")))return;
+ const pending=backupPending;setBusy(true);
+ try{
+  const s=await api("/api/backup/import","POST",pending.body);
+  loadFields(s);clearBackupPreview();$("backup-file").value="";
+  $("backup-message").textContent="Importação concluída. Os telões receberão os novos dados.";
+  $("backup-recovery").hidden=false;
+  try{await refreshIXC(true);await refreshBackupStatus()}catch(e){$("backup-message").textContent+=" Recarregue a página para atualizar o status.";}
+ }catch(e){
+  if(e.status===401||e.status===403)await recoverAuth();
+  else{if(e.status===409)clearBackupPreview();$("backup-message").textContent=e.message;}
+ }finally{setBusy(false)}
+};
 function showCampaign(){
  const active=campaign?.kind==="christmas"&&campaign.ends_at>Date.now()/1000;
  $("campaign-status").textContent=active?"Natal solicitado até "+new Date(campaign.ends_at*1000).toLocaleTimeString("pt-BR")+" · os players atualizados recebem o comando na próxima consulta.":"Modo indicadores · campanha inativa.";
@@ -175,5 +236,5 @@ setInterval(async()=>{
  }catch(e){if(e.status===401||e.status===403)await recoverAuth();}
  finally{checkingIXC=false;}
 },5000);
-build();
+build();applyBackupControls();
 (async()=>{try{const s=await api("/api/session");token=s.csrf;if(s.admin)await editor();else $("login").hidden=false}catch(e){$("login").hidden=false;error(e)}})();
