@@ -57,33 +57,74 @@ function monthly(d,i){
  logoImage(s,78,925,198,120,true);
  return s;
 }
+// Reference layout: two monthly segments, three annual segments and two central counters.
+const chartGreen="#00e642", chartPink="#ff007f", chartLightPink="#ff83c7", chartWhite="#f3f6ff", chartCyan="#00dfed";
 function donut(s,x,y,r,items){
  const total=items.reduce((a,v)=>a+(v.value??0),0),circ=2*Math.PI*r;
- s.append(node("circle",{cx:x,cy:y,r,fill:"none",stroke:"#303530","stroke-width":95}));
+ s.append(node("circle",{cx:x,cy:y,r,fill:"none",stroke:"#303530","stroke-width":112}));
  let offset=0;
- if(total>0)for(const item of items){const len=(item.value??0)/total*circ;if(len>0)s.append(node("circle",{cx:x,cy:y,r,fill:"none",stroke:item.color,"stroke-width":95,"stroke-dasharray":len+" "+(circ-len),"stroke-dashoffset":-offset,transform:"rotate(-90 "+x+" "+y+")"}));offset+=len}
+ if(total>0)for(const item of items){
+  const len=(item.value??0)/total*circ;
+  if(len>0)s.append(node("circle",{cx:x,cy:y,r,fill:"none",stroke:item.color,"stroke-width":112,"stroke-dasharray":len+" "+(circ-len),"stroke-dashoffset":-offset,transform:"rotate(-90 "+x+" "+y+")"}));
+  offset+=len;
+ }
 }
 function totalKnown(values){const known=values.filter(v=>v!==null);return known.length?known.reduce((a,b)=>a+b,0):null}
-function consolidated(d){
- const s=svg();rect(s,0,0,1920,1080,"#050706");
- text(s,960,90,d.slogan,54,"#fff",700,"middle",1800);
- text(s,960,160,"INDICADORES COMERCIAIS  •  "+d.year,29,"#39dc7c",700);
- const [a,b]=d.compare.map(n=>d.months[n-1]), [na,nb]=d.compare.map(n=>names[n-1].toUpperCase());
- const rows=[{label:"INST. "+na,value:a.installed,color:"#20da75"},{label:"CANC. "+na,value:cancel(a),color:"#ff304f"},{label:"INST. "+nb,value:b.installed,color:"#169f41"},{label:"CANC. "+nb,value:cancel(b),color:"#ff6470"}];
- text(s,355,244,"COMPARATIVO MENSAL",36,"#fff",700);
- donut(s,355,485,180,rows);
- text(s,355,485,"2 MESES",40,"#fff",700);
- rows.forEach((item,i)=>{const y=285+i*132;text(s,960,y,item.label,37,"#fff",600,"middle",500);rect(s,740,y+35,440,74,item.color,37);text(s,960,y+72,fmt(item.value),60,"#fff",800)});
- rows.forEach((item,i)=>{const y=750+46*i;rect(s,120,y-12,25,25,item.color,5);text(s,165,y,item.label,26,"#fff",600,"start",280);text(s,595,y,fmt(item.value),32,"#fff",700,"end")});
+function annualMetrics(d){
  const installed=totalKnown(d.months.map(m=>m.installed)),cancelled=totalKnown(d.months.map(cancel));
- const remaining=d.goal===null||installed===null?null:Math.max(0,d.goal-installed);
- const annual=[{label:"INSTALAÇÕES",value:installed,color:"#169f41"},{label:"CANCELAMENTOS",value:cancelled,color:"#ff304f"},{label:"FALTA PARA META",value:remaining,color:"#d2d6d2"}];
- text(s,1565,244,"ACUMULADO ANUAL",36,"#fff",700);
- donut(s,1565,485,180,d.goal!==null&&installed!==null?[annual[0],annual[2]]:[]);
- text(s,1565,465,d.goal===null?"SEM META":fmt(d.goal),49,"#fff",800,"middle",260);
- text(s,1565,520,"META BRUTA",27,"#b9c8bc",600);
- annual.forEach((item,i)=>{const y=750+i*53;rect(s,1300,y-12,25,25,item.color,5);text(s,1345,y,item.label,27,"#fff",600,"start",305);text(s,1810,y,fmt(item.value),36,"#fff",700,"end")});
- text(s,960,1000,d.footer,64,"#39dc7c",700,"middle",1400);brand(s,48,1035,"#39dc7c");
+ return {installed,cancelled,remaining:d.goal===null||installed===null?null:Math.max(0,d.goal-installed)};
+}
+function coloredLine(s,parts,x,y,size,weight,max){
+ const value=parts.map(p=>p[0]).join("");
+ const attrs={x,y,fill:"#fff","font-size":size,"font-weight":weight,"text-anchor":"middle","dominant-baseline":"middle","xml:space":"preserve"};
+ const el=node("text",attrs);
+ for(const [v,c] of parts)el.append(node("tspan",{fill:c},v));
+ s.append(el);
+ // Conservative width estimate prevents unusually long custom text from spilling out.
+ if(value.length*size*.65>max){el.setAttribute("textLength",max);el.setAttribute("lengthAdjust","spacingAndGlyphs");}
+}
+function highlight(value,pattern,color){
+ const pieces=[];let start=0;
+ for(const match of value.matchAll(pattern)){
+  const idx=match.index+match[0].length-match[1].length;
+  if(idx>start)pieces.push([value.slice(start,idx),"#fff"]);
+  pieces.push([match[1],color]);start=idx+match[1].length;
+ }
+ if(start<value.length)pieces.push([value.slice(start),"#fff"]);
+ return pieces;
+}
+function chartLabel(s,x,y,label,value,width=210){
+ text(s,x,y,label,25,chartWhite,700,"middle",width);
+ text(s,x,y+30,fmt(value),29,chartWhite,700,"middle",width);
+}
+function indicator(s,y,label,value,color){
+ text(s,960,y,label,39,chartWhite,700,"middle",420);
+ rect(s,780,y+30,360,62,color,31);
+ text(s,960,y+61,fmt(value),57,chartWhite,800,"middle",330);
+}
+function consolidated(d){
+ const s=svg();rect(s,0,0,1920,1080,"#000");
+ coloredLine(s,highlight(d.slogan,/\b(MEGA(?:\s+IP)?)\b/gi,chartGreen),960,66,51,700,1800);
+ const [a,b]=d.compare.map(n=>d.months[n-1]);
+ const [na,nb]=d.compare.map(n=>names[n-1].toUpperCase());
+ const code=String(d.compare[0]).padStart(2,"0");
+ const cancelledMonth=cancel(a);
+ const monthly=[{value:a.installed,color:chartGreen},{value:cancelledMonth,color:chartLightPink}];
+ donut(s,420,520,175,monthly.every(m=>m.value!==null)?monthly:[]);
+ chartLabel(s,420,239,"CANCEL. "+code,cancelledMonth,260);
+ chartLabel(s,420,794,"INST. "+code,a.installed,260);
+ indicator(s,405,"CANC. "+na,cancelledMonth,chartPink);
+ indicator(s,547,"INSTALADAS "+nb,b.installed,chartGreen);
+ const {installed,cancelled,remaining}=annualMetrics(d);
+ const annual=[{value:installed,color:chartGreen},{value:cancelled,color:chartPink},{value:remaining,color:chartWhite}];
+ donut(s,1490,520,175,annual.every(m=>m.value!==null)?annual:[]);
+ chartLabel(s,1767,515,"INSTALADAS",installed,230);
+ chartLabel(s,1490,794,"CANC.",cancelled,220);
+ chartLabel(s,1215,462,"FALTA",remaining,130);
+ coloredLine(s,highlight(d.footer,/-\s*(\d+)/g,chartCyan),880,974,96,700,1350);
+ const group=node("g",{transform:"translate(1465 865) scale(.66)"});
+ rocketPaths.forEach(([fill,d])=>group.append(node("path",{fill:fill==="#ff1929"?chartCyan:fill==="#21dc7b"?chartPink:fill,d})));
+ s.append(group);
  return s;
 }
 let signature=null;

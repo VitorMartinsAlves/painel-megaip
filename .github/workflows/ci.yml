@@ -19,6 +19,7 @@ jobs:
         with:
           node-version: '22'
       - run: node --check static/admin.js && node --check static/display.js
+      - run: node tests/test_display.js
       - run: docker build -t painel-megaip:test .
   windows-player:
     runs-on: windows-latest
