@@ -38,4 +38,18 @@ run("sample.goal=null");
 assert.equal(run("annualMetrics(sample).remaining"),null);
 nodes=walk(run("consolidated(sample)"));
 assert.equal(nodes.filter(n=>n.tag==="circle"&&n.attrs["stroke-dasharray"]).length,2);
-console.log("Consolidated reference renderer checks passed");
+run('sample.months[6]={installed:1055,cancelled:184,additional:323}');
+const july=walk(run("monthly(sample,6)"));
+const monthArt=july.find(n=>n.tag==="g"&&n.attrs["data-artwork"]==="title");
+const numberArt=july.find(n=>n.tag==="g"&&n.attrs["data-artwork"]==="number");
+assert.equal(monthArt.attrs["aria-label"],"JULHO");
+assert.equal(numberArt.attrs["aria-label"],"1.055");
+assert.equal(numberArt.children.length,5);
+assert.ok(!numberArt.children.some(n=>n.tag==="text"));
+for(const value of ["0","639","1.055","100.000.000"]){
+ const layout=run("monthlyArtworkLayout("+JSON.stringify(value)+",'number')");
+ assert.ok(layout.x>=280-1e-6&&layout.x+layout.advance*layout.scale<=1680+1e-6);
+ assert.ok(layout.y+layout.scale<=970);
+}
+for(let i=0;i<12;i++)assert.doesNotThrow(()=>run("monthly({...sample,months:sample.months.map(()=>({installed:123,cancelled:0,additional:null}))},"+i+")"));
+console.log("Consolidated and monthly artwork checks passed");
