@@ -260,6 +260,8 @@ def create_app(data_dir=None, password=None, start_worker=False):
     register_ixc(app, db, authorized, csrf, snapshot, start_worker)
     from backups import register_backups
     register_backups(app, db, authorized, csrf, snapshot, clean_state, number)
+    from player_updates import register_player_updates
+    register_player_updates(app, folder)
     return app
 
 if __name__ == "__main__":

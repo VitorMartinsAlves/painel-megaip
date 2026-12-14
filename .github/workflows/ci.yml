@@ -21,7 +21,19 @@ jobs:
       - run: node --check static/admin.js && node --check static/display.js
       - run: node tests/test_display.js
       - run: docker build -t painel-megaip:test .
+      - name: Extract Docker-built player
+        run: |
+          container=$(docker create painel-megaip:test)
+          mkdir -p player-build
+          docker cp "$container:/opt/megaip/MegaIP.Player.exe" player-build/MegaIP.Player.exe
+          docker rm "$container"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: docker-built-player
+          path: player-build/MegaIP.Player.exe
+          if-no-files-found: error
   windows-player:
+    needs: test
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -31,6 +43,10 @@ jobs:
       - name: Compile native player
         shell: powershell
         run: .\windows\install-player.ps1
+      - uses: actions/download-artifact@v4
+        with:
+          name: docker-built-player
+          path: windows
       - name: Native rendering and protocol smoke tests
         shell: powershell
         run: |
