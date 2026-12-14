@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id);
 const names=["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
 const panels=[4,8,9,6,5,10,7,12,3,2,11,13];
 const keys=["installed","cancelled","additional"];
-let token="",version=0,revision=null,dirty=false,busy=false,reauth=false;
+let token="",version=0,revision=null,dirty=false,busy=false,reauth=false,ixc=null,checkingIXC=false;
 const fmt=n=>n===null?"—":n.toLocaleString("pt-BR");
 async function api(path,method="GET",data){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
@@ -15,7 +15,8 @@ async function api(path,method="GET",data){
 }
 function setBusy(value){
  busy=value;
- for(const el of document.querySelectorAll("#state-form input,#state-form select,#login-form input,#login-form button,#publish,#reload,#logout"))el.disabled=value;
+ for(const el of document.querySelectorAll("#state-form input,#state-form select,#login-form input,#login-form button,#publish,#reload,#logout,#ixc-mode,#ixc-save,#ixc-test,#ixc-sync"))el.disabled=value;
+ applyIXCControls();
 }
 function error(e){$("error").textContent=e.message||String(e)}
 function number(el){return el.value===""?null:el.valueAsNumber}
@@ -42,7 +43,7 @@ function loadFields(s){
  dirty=false;
 }
 async function editor(){
- loadFields(await api("/api/state"));$("login").hidden=true;$("editor").hidden=false;$("logout").hidden=false;
+ await refreshIXC(true);loadFields(await api("/api/state"));$("login").hidden=true;$("editor").hidden=false;$("logout").hidden=false;
 }
 async function recoverAuth(){
  reauth=true;$("login").hidden=false;$("editor").hidden=true;$("logout").hidden=true;
@@ -67,5 +68,60 @@ $("state-form").onsubmit=async e=>{
 $("reload").onclick=async()=>{if(busy||dirty&&!confirm("Descartar alterações não publicadas?"))return;setBusy(true);try{await editor();$("status").textContent="Dados recarregados.";$("error").textContent=""}catch(e){error(e)}finally{setBusy(false)}};
 $("logout").onclick=async()=>{if(busy||dirty&&!confirm("Descartar alterações não publicadas?"))return;setBusy(true);try{await api("/api/logout","POST",{});dirty=false;location.reload()}catch(e){error(e)}finally{setBusy(false)}};
 window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.returnValue=""}});
+function applyIXCControls(){
+ const automatic=ixc?.mode==="ixc";
+ $("year").disabled=busy||automatic;
+ for(const el of document.querySelectorAll("#months input"))el.disabled=busy||automatic;
+ $("ixc-save").disabled=busy||!ixc||$("ixc-mode").value===ixc.mode||($("ixc-mode").value==="ixc"&&!ixc.configured);
+ $("ixc-test").disabled=busy||!ixc?.configured||ixc.running;
+ $("ixc-sync").disabled=busy||!automatic||!ixc?.configured||ixc.running;
+}
+async function refreshIXC(reset=false){
+ const previous=ixc?.mode, selection=$("ixc-mode").value;
+ ixc=await api("/api/ixc/settings");
+ if(reset||previous!==ixc.mode||!previous)$("ixc-mode").value=ixc.mode;
+ else $("ixc-mode").value=selection;
+ const auto=ixc.mode==="ixc";
+ const last=ixc.last_success?" · Última sincronização: "+new Date(ixc.last_success).toLocaleString("pt-BR"):"";
+ $("ixc-status").textContent=(auto?"Automático · intervalo de "+ixc.interval_minutes+" min":"Manual · nenhuma consulta automática")+(ixc.running?" · Consultando…":"")+last+(ixc.last_error?" · "+ixc.last_error:"");
+ $("ixc-help").textContent=!ixc.configured?"Para ativar, configure IXC_URL e IXC_TOKEN no .env do servidor e reinicie o serviço. O modo manual continua disponível.":auto?"Instalações = ativações contratuais; cancelamentos = todos os contratos cancelados. A categoria adicional fica vazia. Meta, slogan e comparação continuam manuais. Ao voltar ao modo manual, os números manuais anteriores serão restaurados.":"O modo manual preserva suas entradas. A integração usa datas contratuais do IXC; confirme os critérios comerciais antes de ativar.";
+ applyIXCControls();
+}
+$("ixc-mode").onchange=applyIXCControls;
+$("ixc-save").onclick=async()=>{
+ if(busy||!ixc)return;
+ const mode=$("ixc-mode").value;
+ if(dirty&&!confirm("Descartar alterações não publicadas?"))return;
+ if(mode==="ixc"&&!confirm("Ativar contagem por datas contratuais? Todos os cancelamentos serão agrupados e os adicionais ficarão vazios após a primeira sincronização. Seus números manuais serão preservados."))return;
+ if(mode==="manual"&&!confirm("Voltar ao modo manual e restaurar os números manuais anteriores?"))return;
+ setBusy(true);$("error").textContent="";
+ try{await api("/api/ixc/settings","PUT",{mode});await editor();$("ixc-message").textContent="Modo atualizado."}
+ catch(e){if(e.status===401||e.status===403)await recoverAuth();else error(e)}
+ finally{setBusy(false)}
+};
+$("ixc-test").onclick=async()=>{
+ if(busy)return;setBusy(true);$("error").textContent="";
+ try{await api("/api/ixc/test","POST",{});$("ixc-message").textContent="Conexão e consulta de ativações confirmadas."}
+ catch(e){if(e.status===401||e.status===403)await recoverAuth();else error(e)}
+ finally{setBusy(false)}
+};
+$("ixc-sync").onclick=async()=>{
+ if(busy)return;setBusy(true);$("error").textContent="";
+ try{await api("/api/ixc/sync","POST",{});$("ixc-message").textContent="Sincronização solicitada."}
+ catch(e){if(e.status===401||e.status===403)await recoverAuth();else error(e)}
+ finally{setBusy(false)}
+};
+setInterval(async()=>{
+ if(busy||checkingIXC||$("editor").hidden)return;
+ checkingIXC=true;
+ try{
+  await refreshIXC();
+  if(!busy&&!dirty){
+   const s=await api("/api/state");
+   if(!busy&&!dirty&&s.revision!==revision)loadFields(s);
+  }
+ }catch(e){if(e.status===401||e.status===403)await recoverAuth();}
+ finally{checkingIXC=false;}
+},5000);
 build();
 (async()=>{try{const s=await api("/api/session");token=s.csrf;if(s.admin)await editor();else $("login").hidden=false}catch(e){$("login").hidden=false;error(e)}})();
