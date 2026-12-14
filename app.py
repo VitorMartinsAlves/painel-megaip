@@ -56,7 +56,7 @@ def clean_state(data):
         out[key] = val.strip()
     return out
 
-def create_app(data_dir=None, password=None):
+def create_app(data_dir=None, password=None, start_worker=False):
     app = Flask(__name__, static_folder=str(ROOT / "static"))
     password = password if password is not None else os.environ.get("ADMIN_PASSWORD", "")
     if len(password) < 12 or password == "troque-por-uma-senha-forte":
@@ -172,6 +172,9 @@ def create_app(data_dir=None, password=None):
         with closing(db()) as con, con:
             con.execute("BEGIN IMMEDIATE")
             current = snapshot(con.execute("SELECT * FROM state WHERE id=1").fetchone())
+            if con.execute("SELECT mode FROM ixc_settings WHERE id=1").fetchone()["mode"] == "ixc" and (
+                    data["months"] != current["data"]["months"] or data["year"] != current["data"]["year"]):
+                return jsonify(error="Ano e resultados mensais são controlados pelo IXC. Use o modo manual para editá-los."), 409
             if base_revision is not None and not hmac.compare_digest(base_revision, current["revision"]):
                 return jsonify(error="Os dados do servidor mudaram. Recarregue antes de salvar."), 409
             result = con.execute("UPDATE state SET version=version+1,payload=?,updated=? WHERE id=1 AND version=?",
@@ -179,9 +182,11 @@ def create_app(data_dir=None, password=None):
             if result.rowcount != 1:
                 return jsonify(error="Outra publicação ocorreu. Recarregue antes de salvar."), 409
         return jsonify(version=version+1, data=data, updated=updated, revision=revision(version+1, updated, data))
+    from ixc import register_ixc
+    register_ixc(app, db, authorized, csrf, snapshot, start_worker)
     return app
 
 if __name__ == "__main__":
     from waitress import serve
     load_dotenv(ROOT / ".env")
-    serve(create_app(), host="0.0.0.0", port=int(os.environ.get("PORT", 8080)), threads=8)
+    serve(create_app(start_worker=True), host="0.0.0.0", port=int(os.environ.get("PORT", 8080)), threads=8)
