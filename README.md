@@ -16,6 +16,14 @@ Alternativa Windows sem Docker: instale Python 3.12, copie `.env.example` para `
 
 ## 2. Windows conectado às 13 telas
 
+### Instalação em um clique (Mega IP)
+
+Baixe o artefato `megaip-windows-player` de uma execução aprovada da main, extraia todos os arquivos para uma pasta permanente (por exemplo `C:\MegaIP`) e execute **Instalar-MegaIP.cmd** na sessão do usuário das TVs. Não execute de dentro do ZIP. O instalador verifica o servidor padrão `http://192.168.99.150:8080`, detecta as 13 saídas independentes, identifica a 4K e associa os 12 meses pela grade 4 × 3 (não pela numeração DISPLAYn), grava `player.json`, instala o atalho de inicialização e abre o player. Não altera resolução, projeção, disposição ou monitor principal. Não precisa de acesso administrativo, Git, Python ou Docker no Windows das TVs.
+
+Se a topologia não corresponder à referência, interrompe sem gravar configuração. Para outro servidor, use `powershell -ExecutionPolicy Bypass -File .\setup.ps1 -Server http://IP:8080`. Em uma reinstalação, feche o player com ESC; o script preserva o mapeamento já salvo se válido (use `-Remap` para recalcular). `-NoStart` e `-NoAutostart` permitem verificar/configurar sem iniciar ou cadastrar o atalho. O atalho depende da pasta extraída permanecer no mesmo local. Valide visualmente as 13 telas na primeira instalação.
+
+### Instalação manual / diagnóstico
+
 **Mantenha a configuração de vídeo atual do Windows.** Não altere o modo de projeção (Win+P), a disposição, o monitor principal ou as resoluções para instalar o player. Ele utiliza somente as saídas independentes que o Windows já disponibiliza via `Screen.AllScreens`, posicionando as janelas pelos limites existentes (`Screen.Bounds`). A disposição original da Mega IP, com os 12 monitores em grade 4 × 3 e a tela 1 à direita, é compatível desde que as 13 saídas estejam ativas e acessíveis individualmente. Se houver espelhamento ou um controlador que exponha várias TVs como uma única saída lógica, o player não consegue separá-las automaticamente. Confira as saídas sem modificar a configuração, no PowerShell da sessão local:
 
 ```powershell

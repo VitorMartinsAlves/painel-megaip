@@ -25,6 +25,9 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Automatic setup mapping tests
+        shell: powershell
+        run: .\tests\test_setup_mapping.ps1
       - name: Compile native player
         shell: powershell
         run: .\windows\install-player.ps1
@@ -52,4 +55,7 @@ jobs:
             windows/player.example.json
             windows/start-player.ps1
             windows/install-autostart.ps1
+            windows/setup.ps1
+            windows/setup-mapping.ps1
+            windows/Instalar-MegaIP.cmd
           if-no-files-found: error
