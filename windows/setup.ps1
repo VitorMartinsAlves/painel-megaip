@@ -40,13 +40,7 @@ $awake = if ($old -and $null -ne $old.keep_display_awake) { [bool]$old.keep_disp
 if (!$NoStart -and @(Get-Process -Name 'MegaIP.Player' -ErrorAction SilentlyContinue).Count) { throw 'Player já está aberto. Pressione ESC nele antes de executar a instalação novamente.' }
 $autoUpdate = if ($old -and $null -ne $old.auto_update) { [bool]$old.auto_update } else { $true }
 $config = [ordered]@{server=$Server;interval_seconds=$interval;monitors=$mapping;keep_display_awake=$awake;auto_update=$autoUpdate}
-$temp = "$configPath.tmp"
-try {
-    $json = $config | ConvertTo-Json -Depth 5
-    [System.IO.File]::WriteAllText($temp,$json,(New-Object System.Text.UTF8Encoding($false)))
-    if (Test-Path $configPath) { [System.IO.File]::Replace($temp,$configPath,$null) }
-    else { [System.IO.File]::Move($temp,$configPath) }
-} finally { if (Test-Path $temp) { Remove-Item $temp -Force } }
+Save-MegaIPConfig -Path $configPath -Config $config
 if (!$NoAutostart) { & (Join-Path $PSScriptRoot 'install-autostart.ps1') }
 if (!$NoStart) { Start-Process -FilePath $exe -WorkingDirectory $PSScriptRoot }
 Write-Host 'Instalação concluída. Nenhum modo de exibição foi alterado.'

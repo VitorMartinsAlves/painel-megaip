@@ -22,3 +22,19 @@ $failed = $false
 try { Get-MegaIPMapping -Screens $bad | Out-Null } catch { $failed = $true }
 if (!$failed) { throw 'Accepted unexpected layout' }
 Write-Host 'Automatic mapping tests passed'
+
+$dir = Join-Path ([System.IO.Path]::GetTempPath()) ("megaip-config-" + [Guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Path $dir | Out-Null
+try {
+    $path = Join-Path $dir 'player.json'
+    Save-MegaIPConfig -Path $path -Config @{server='http://192.168.99.150:8080';monitors=@{BIG=1};auto_update=$true}
+    $original = [System.IO.File]::ReadAllText($path)
+    if (!(($original | ConvertFrom-Json).auto_update)) { throw 'Config creation failed' }
+    Save-MegaIPConfig -Path $path -Config @{server='http://192.168.99.150:8080';monitors=@{BIG=1};auto_update=$false}
+    if ((Get-Content $path -Raw | ConvertFrom-Json).auto_update) { throw 'Config replacement failed' }
+    if ([System.IO.File]::ReadAllText("$path.bak") -ne $original) { throw 'Previous config not preserved' }
+    Save-MegaIPConfig -Path $path -Config @{server='http://192.168.99.150:8080';monitors=@{BIG=1};auto_update=$true}
+    if (!(Get-Content $path -Raw | ConvertFrom-Json).auto_update) { throw 'Repeated config replacement failed' }
+    if (@(Get-ChildItem $dir -Filter '*.tmp').Count) { throw 'Temporary file not removed' }
+    Write-Host 'Config replacement tests passed'
+} finally { Remove-Item $dir -Recurse -Force }

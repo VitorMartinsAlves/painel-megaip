@@ -31,3 +31,20 @@ function Get-MegaIPMapping {
     if ($large[0].Bounds.X -lt $right-10) { throw 'Tela 4K não está à direita da grade.' }
     return $mapping
 }
+
+# Windows PowerShell 5.1 coerces a null string parameter to an empty path.
+# Supply a real backup path for File.Replace and retain the prior config.
+function Save-MegaIPConfig {
+    param([Parameter(Mandatory=$true)][string]$Path,[Parameter(Mandatory=$true)]$Config)
+    $Path = [System.IO.Path]::GetFullPath($Path)
+    $temp = "$Path.$([Guid]::NewGuid().ToString('N')).tmp"
+    $backup = "$Path.bak"
+    try {
+        $json = $Config | ConvertTo-Json -Depth 5
+        [System.IO.File]::WriteAllText($temp,$json,(New-Object System.Text.UTF8Encoding($false)))
+        if ([System.IO.File]::Exists($Path)) { [System.IO.File]::Replace($temp,$Path,$backup) }
+        else { [System.IO.File]::Move($temp,$Path) }
+    } finally {
+        if ([System.IO.File]::Exists($temp)) { [System.IO.File]::Delete($temp) }
+    }
+}
