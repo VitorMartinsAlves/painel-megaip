@@ -162,12 +162,16 @@ function consolidated(d){
  s.append(group);
  return s;
 }
+function panelFrame(d,mapping,id){
+ if(d.published?.[String(id)]===false)return emptyMonthly();
+ return id===1?consolidated(d):monthly(d,mapping[id]-1);
+}
 let signature=null;
 if(panel!==1)screen.replaceChildren(emptyMonthly());
 try{
  const saved=JSON.parse(localStorage.getItem("megaip-display-state")||"null");
  if(saved&&saved.data&&(panel===1||saved.mapping[panel])){
-  screen.replaceChildren(panel===1?consolidated(saved.data):monthly(saved.data,saved.mapping[panel]-1));offline.hidden=false;
+  screen.replaceChildren(panelFrame(saved.data,saved.mapping,panel));offline.hidden=false;
  }
 }catch{}
 async function refresh(){
@@ -180,7 +184,7 @@ async function refresh(){
   if(next!==signature){
    const d=state.data;
    if(panel!==1&&!state.mapping[panel])throw Error("Tela inválida");
-   screen.replaceChildren(panel===1?consolidated(d):monthly(d,state.mapping[panel]-1));signature=next;
+   screen.replaceChildren(panelFrame(d,state.mapping,panel));signature=next;
    try{localStorage.setItem("megaip-display-state",JSON.stringify(state))}catch{}
   }
   offline.hidden=true;

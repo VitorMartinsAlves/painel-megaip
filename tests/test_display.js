@@ -53,3 +53,8 @@ for(const value of ["0","639","1.055","100.000.000"]){
 }
 for(let i=0;i<12;i++)assert.doesNotThrow(()=>run("monthly({...sample,months:sample.months.map(()=>({installed:123,cancelled:0,additional:null}))},"+i+")"));
 console.log("Consolidated and monthly artwork checks passed");
+
+run('sample.published={"1":false,"7":false}');
+for(const id of [1,7]) assert.deepEqual(run("panelFrame(sample,{7:7},"+id+")"),run("emptyMonthly()"));
+run('sample.published["7"]=true');
+assert.ok(walk(run("panelFrame(sample,{7:7},7)")).some(n=>n.attrs["aria-label"]==="1.055"));
