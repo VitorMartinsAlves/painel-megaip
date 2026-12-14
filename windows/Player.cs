@@ -259,7 +259,7 @@ namespace MegaIP {
         };
         static void MonthlyArtwork(Graphics g,string value,bool title){
             int advance=value.Sum(ch=>MonthlyGlyphs[ch].Advance);
-            float scale=Math.Min(title?2.32f:6.08f,(title?1160f:1420f)/advance);
+            float scale=Math.Min(title?2.32f:6.08f,(title?1160f:1400f)/advance);
             var saved=g.Save();
             try{
                 g.TranslateTransform((title?960:980)-advance*scale/2,title?405:740+36.5f*scale);

@@ -47,7 +47,7 @@ function monthlyArtworkLayout(value,kind){
  const letters=Array.from(value);
  const advance=letters.reduce((sum,ch)=>sum+monthlyGlyphs[ch][0],0);
  const title=kind==="title";
- const scale=Math.min(title?2.32:6.08,(title?1160:1420)/advance);
+ const scale=Math.min(title?2.32:6.08,(title?1160:1400)/advance);
  return {advance,scale,x:(title?960:980)-advance*scale/2,y:title?405:740+36.5*scale};
 }
 function monthlyArtwork(s,value,kind){
