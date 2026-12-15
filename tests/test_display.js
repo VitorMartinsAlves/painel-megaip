@@ -101,4 +101,4 @@ for(let phase=0;phase<3;phase++){
   assert.ok(!/NaN|Infinity|<filter|<animate|<script/.test(svg));
  }
 }
-console.log("Christmas photographic renderer inputs passed");
+console.log("Christmas game renderer inputs passed");
