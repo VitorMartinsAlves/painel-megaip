@@ -6,9 +6,11 @@ COPY tools/render_campaigns.js tools/christmas_art.js tools/
 RUN node tools/render_campaigns.js /art/svg
 
 FROM python:3.12-slim AS campaign-render
-RUN apt-get update && apt-get install -y --no-install-recommends libcairo2 fonts-dejavu-core potrace && rm -rf /var/lib/apt/lists/* && pip install --no-cache-dir cairosvg==2.8.2 Pillow==11.3.0
+RUN apt-get update && apt-get install -y --no-install-recommends libcairo2 fonts-dejavu-core fonts-urw-base35 potrace && rm -rf /var/lib/apt/lists/* && pip install --no-cache-dir cairosvg==2.8.2 Pillow==11.3.0
 COPY --from=campaign-svg /art/svg /art/svg
-COPY tools/pack_campaigns.py /art/pack_campaigns.py
+COPY tools/pack_campaigns.py tools/christmas_photo.py /art/
+RUN python -c "from christmas_photo import download_assets; download_assets('/art/photos')"
+ENV CHRISTMAS_ASSETS=/art/photos
 RUN python /art/pack_campaigns.py /art/svg /art/media
 
 FROM debian:bookworm-slim AS player-build

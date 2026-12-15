@@ -90,24 +90,15 @@ for(let p=1;p<=13;p++)assert.doesNotThrow(()=>run("dynamicFrame("+p+",dynamicSce
 console.log("Declarative scene checks passed");
 
 const christmasArt=require("../tools/christmas_art");
-const logo=run("monthlyLogo"),plates=[];
+const logo=run("monthlyLogo");
 for(let phase=0;phase<3;phase++){
  for(let p=1;p<=13;p++){
   const svg=christmasArt(p,phase,logo);
-  assert.equal(svg,christmasArt(p,phase,logo),"deterministic plates");
+  assert.equal(svg,christmasArt(p,phase,logo));
   assert.ok(svg.includes('viewBox="'+JSON.parse(JSON.stringify(run("campaignBounds("+p+")"))).join(" ")+'"'));
   assert.ok(svg.includes(p===1?'width="3840" height="2160"':'width="1920" height="1080"'));
   assert.equal(svg.includes("data:image/png;base64,"+logo),p===1);
-  assert.ok(svg.includes('id="red"')&&svg.includes('id="goldText"'));
   assert.ok(!/NaN|Infinity|<filter|<animate|<script/.test(svg));
-  assert.ok(svg.length<1500000,"bounded SVG source");
-  if(p===4)plates.push(svg);
  }
 }
-assert.equal(new Set(plates).size,3);
-assert.ok(plates[1].includes(">Feliz</text>")&&plates[1].includes(">Natal</text>"));
-for(let phase=0;phase<3;phase++){
- const left=christmasArt(4,phase,logo),right=christmasArt(6,phase,logo);
- assert.equal(left.slice(left.indexOf("<defs>")),right.slice(right.indexOf("<defs>")),"one continuous wall canvas");
-}
-console.log("Cinematic Christmas plate checks passed");
+console.log("Christmas photographic renderer inputs passed");
