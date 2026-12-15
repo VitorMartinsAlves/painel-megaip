@@ -6,7 +6,7 @@ from app import create_app
 REPORT={"protocol":1,"configured":13,"connected":13,"panels":list(range(1,14)),
         "pixels":33177600,"mode":"campaign","renderer":"gdi-bitblt","target_fps":20,
         "batch_fps":19.5,"mean_ms":3.2,"max_ms":12.0,"cpu_percent":18.5,
-        "ram_mb":215,"available_mb":1024,"decode_ms":1200,"phase":1,"low_memory":False}
+        "ram_mb":215,"available_mb":1024,"decode_ms":1200,"phase":1,"low_memory":False,"d3d11":"available"}
 
 class DiagnosticsTests(unittest.TestCase):
     def setUp(self):
@@ -21,15 +21,15 @@ class DiagnosticsTests(unittest.TestCase):
         url="/api/player/diagnostics"
         before=self.client.get("/api/state").json["revision"]
         self.assertEqual(self.client.get(url).status_code,401)
-        with patch("diagnostics.time.time",return_value=1800000000):
+        with patch("diagnostics.clock",return_value=1800000000):
             self.assertEqual(self.client.post(url,json=REPORT).status_code,204)
             self.assertEqual(self.client.post(url,json=REPORT).status_code,429)
         self.login()
-        with patch("diagnostics.time.time",return_value=1800000001):
+        with patch("diagnostics.clock",return_value=1800000001):
             data=self.client.get(url).json["clients"][0]
             self.assertTrue(data["fresh"])
             self.assertEqual(data["report"],REPORT)
-        with patch("diagnostics.time.time",return_value=1800000040):
+        with patch("diagnostics.clock",return_value=1800000040):
             self.assertFalse(self.client.get(url).json["clients"][0]["fresh"])
         self.assertEqual(self.client.get("/api/state").json["revision"],before)
     def test_validation_and_intranet(self):

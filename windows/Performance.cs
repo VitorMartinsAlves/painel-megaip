@@ -59,7 +59,7 @@ namespace MegaIP {
                 if(src==IntPtr.Zero)return false;
                 old=SelectObject(src,dib);
                 if(old==IntPtr.Zero||old==new IntPtr(-1))return false;
-                return BitBlt(dest,r.X,r.Y,r.Width,r.Height,src,r.X,r.Y,0x00CC0020);
+                bool copied=BitBlt(dest,r.X,r.Y,r.Width,r.Height,src,r.X,r.Y,0x00CC0020);GdiFlush();return copied;
             }catch{return false;}
             finally{
                 if(src!=IntPtr.Zero){if(old!=IntPtr.Zero&&old!=new IntPtr(-1))SelectObject(src,old);DeleteDC(src);}
@@ -81,7 +81,7 @@ namespace MegaIP {
     sealed class LoadGovernor {
         // Shared policy for the entire wall. Degrade quickly, recover slowly.
         public int Level {get;private set;}
-        public int Fps {get{return new[]{20,10,5,0}[Level];}}
+        public int Fps {get{return Level==0?20:Level==1?10:Level==2?5:0;}}
         public bool Wipe {get{return Level<=1;}}
         int slow,good;
         public void Observe(double ms){
@@ -129,6 +129,7 @@ namespace MegaIP {
         public double decode_ms {get;set;}
         public int phase {get;set;}
         public bool low_memory {get;set;}
+        public string d3d11 {get;set;}
     }
     sealed class WallMeter {
         [StructLayout(LayoutKind.Sequential)]
@@ -165,7 +166,22 @@ namespace MegaIP {
                 renderer=NativeTile.Blits>0?(NativeTile.Fallbacks>0?"mixed":"gdi-bitblt"):(NativeTile.Fallbacks>0?"gdi-plus":"idle")};
             firstBatch=-1;batches=0;sum=max=0;NativeTile.Blits=NativeTile.Fallbacks=0;return r;
         }
+        [DllImport("d3d11.dll",CallingConvention=CallingConvention.StdCall)]
+        static extern int D3D11CreateDevice(IntPtr adapter,int driver,IntPtr software,uint flags,IntPtr levels,uint levelCount,uint sdk,out IntPtr device,out uint level,out IntPtr context);
+        static string d3d11;
+        static string ProbeD3D(){
+            if(d3d11!=null)return d3d11;
+            IntPtr device=IntPtr.Zero,context=IntPtr.Zero;
+            try{
+                uint feature;
+                int result=D3D11CreateDevice(IntPtr.Zero,1,IntPtr.Zero,0,IntPtr.Zero,0,7,out device,out feature,out context);
+                d3d11=result>=0&&device!=IntPtr.Zero?"available":"unavailable";
+            }catch{d3d11="unknown";}
+            finally{if(context!=IntPtr.Zero)Marshal.Release(context);if(device!=IntPtr.Zero)Marshal.Release(device);}
+            return d3d11;
+        }
         public static void Send(string server,WallReport report){
+            report.d3d11=ProbeD3D();
             var req=(HttpWebRequest)WebRequest.Create(server+"/api/player/diagnostics");
             req.Method="POST";req.ContentType="application/json";req.Timeout=3000;req.ReadWriteTimeout=3000;req.Proxy=null;req.AllowAutoRedirect=false;
             var bytes=Encoding.UTF8.GetBytes(Protocol.Json(report));req.ContentLength=bytes.Length;

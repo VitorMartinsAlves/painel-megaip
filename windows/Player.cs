@@ -645,6 +645,7 @@ namespace MegaIP {
         readonly System.Diagnostics.Stopwatch motionClock=new System.Diagnostics.Stopwatch();
         readonly System.Diagnostics.Stopwatch wipeClock=new System.Diagnostics.Stopwatch();
         long campaignStart;double startOffset;float reveal=1;int lastAccent=-1;
+        long lastMotionStamp;
         DateTime retryMedia=DateTime.MinValue;
         bool campaignDisplayed,leaving;
         int[] mediaPanels;
@@ -752,7 +753,11 @@ namespace MegaIP {
             foreach(var f in forms.Values)f.SetMedia(current==null?null:current.Tile(f.Panel),previous==null?null:previous.Tile(f.Panel),progress,tick);
             foreach(var f in forms.Values)if(!f.IsDisposed)f.Update();
             if(tick<0&&(progress==0||progress==1))try{DwmFlush();}catch{}
-            double ms=watch.Elapsed.TotalMilliseconds;meter.Record(ms);governor.Observe(ms);
+            double ms=watch.Elapsed.TotalMilliseconds;meter.Record(ms);
+            // Measure work duration plus missed scheduling deadlines in steady effects.
+            long stamp=System.Diagnostics.Stopwatch.GetTimestamp();double pressure=ms;
+            if(tick>=0&&lastMotionStamp!=0&&governor.Fps>0){double gap=1000.0*(stamp-lastMotionStamp)/System.Diagnostics.Stopwatch.Frequency;pressure=Math.Max(pressure,gap-1000.0/governor.Fps);}
+            lastMotionStamp=tick>=0?stamp:0;governor.Observe(pressure);
         }
         void FinishWipe(){
             reveal=1;wipeClock.Reset();

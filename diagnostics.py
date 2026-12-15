@@ -10,10 +10,11 @@ PRIVATE = tuple(ipaddress.ip_network(x) for x in ("10.0.0.0/8","172.16.0.0/12","
 MAX_CLIENTS = 16
 STALE = 35
 EXPIRE = 3600
+clock = time.time
 FIELDS = {
     "protocol","configured","connected","panels","pixels","mode","renderer",
     "target_fps","batch_fps","mean_ms","max_ms","cpu_percent","ram_mb",
-    "available_mb","decode_ms","phase","low_memory"
+    "available_mb","decode_ms","phase","low_memory","d3d11"
 }
 
 def local_address(value):
@@ -42,6 +43,8 @@ def valid_report(data):
         return False
     if data["mode"] not in ("offline","protected","transition","campaign","indicators") or data["renderer"] not in ("gdi-bitblt","gdi-plus","mixed","idle"):
         return False
+    if data["d3d11"] not in ("available","unavailable","unknown"):
+        return False
     if type(data["target_fps"]) is not int or data["target_fps"] not in (0,5,10,20):
         return False
     return (integer("pixels",0,250000000) and integer("ram_mb",0,10000000)
@@ -65,7 +68,7 @@ def register_diagnostics(app, authorized):
         data=request.get_json(silent=True)
         if not valid_report(data):
             return jsonify(error="Telemetria inválida."),400
-        now=time.time()
+        now=clock()
         with lock:
             old=reports.get(source)
             if old and now-old["received_at"]<2:
@@ -80,7 +83,7 @@ def register_diagnostics(app, authorized):
     @app.get("/api/player/diagnostics")
     def read_diagnostics():
         authorized()
-        now=time.time()
+        now=clock()
         with lock:
             result=[{**entry,"age_seconds":max(0,round(now-entry["received_at"])),"fresh":now-entry["received_at"]<=STALE}
                     for entry in sorted(reports.values(),key=lambda entry:entry["received_at"],reverse=True)
