@@ -6,6 +6,8 @@ const keys=["installed","cancelled","additional"];
 let token="",version=0,revision=null,dirty=false,busy=false,reauth=false,ixc=null,checkingIXC=false;
 let campaign=null,backupPending=null,campaignOptions=null,scheduleDirty=false;
 const drafts=new Set();
+let pageId="indicators",selectedPanel=1,publishedData=null;
+const pageNames={indicators:"Resultados mensais",consolidated:"Consolidado",screens:"Prévia dos telões",campaigns:"Campanhas",integration:"Integração IXC",backup:"Importar e exportar"};
 const fmt=n=>n===null?"—":n.toLocaleString("pt-BR");
 async function api(path,method="GET",data){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
@@ -20,11 +22,61 @@ function setBusy(value){
  for(const el of document.querySelectorAll("#state-form input,#state-form select,#login-form input,#login-form button,#state-form button,#reload,#logout,#ixc-mode,#ixc-save,#ixc-test,#ixc-sync,#campaign-duration,#campaign-start,#campaign-stop,#campaign-scene,#campaign-from,#campaign-to,#campaign-interval,#campaign-seconds,#campaign-enabled,#campaign-save,#backup-file,#backup-mode,#backup-validate,#backup-import"))el.disabled=value;
  applyIXCControls();applyBackupControls();
 }
+// A preview is disposable. Recreate its browsing context rather than
+// navigating an existing iframe, which adds entries to joint session history.
+function setPreview(id,url=null){
+ const old=$(id);
+ if(old.getAttribute("src")===url)return;
+ const frame=old.cloneNode(false);
+ if(url===null)frame.removeAttribute("src");else frame.setAttribute("src",url);
+ old.replaceWith(frame);
+}
+function renderRoute(focus=false){
+ const key=location.hash.slice(1);
+ const next=Object.prototype.hasOwnProperty.call(pageNames,key)?key:"indicators";
+ const changed=next!==pageId;pageId=next;
+ for(const el of document.querySelectorAll("[data-page]"))el.hidden=el.dataset.page!==pageId;
+ for(const el of document.querySelectorAll("[data-nav]")){if(el.dataset.nav===pageId)el.setAttribute("aria-current","page");else el.removeAttribute("aria-current");}
+ $("breadcrumb-current").textContent=pageNames[pageId];
+ $("status").textContent=changed?"":$("status").textContent;
+ document.title="Mega IP | "+pageNames[pageId];
+ setPreview("preview",pageId==="screens"&&!$("editor").hidden?"/display/"+selectedPanel:null);
+ updateCampaignPreview();
+ if(focus&&changed&&!$("editor").hidden){window.scrollTo(0,0);$("page-title-"+pageId).focus({preventScroll:true});}
+}
+window.addEventListener("hashchange",()=>renderRoute(true));
+function refreshDraftUI(){
+ const count=drafts.size,monthly=count-(drafts.has(1)?1:0);
+ $("draft-banner").hidden=count===0&&!scheduleDirty;
+ $("draft-count").textContent=(count?(count===1?"1 painel com rascunho":count+" painéis com rascunhos"):"")+(scheduleDirty?(count?" · ":"")+"Programação não salva":"");
+ $("nav-schedule-draft").hidden=!scheduleDirty;
+ for(const [id,n] of [["indicators",monthly],["consolidated",drafts.has(1)?1:0]]){const el=$("nav-draft-"+id);el.hidden=!n;el.textContent=n;}
+ for(const p of [1,...panels]){
+  const el=$("publication"+p);const visible=publishedData?.published?.[String(p)]!==false;
+  el.textContent=(visible?"Publicado":"Oculto")+(drafts.has(p)?" · Rascunho":"");el.classList.toggle("is-hidden",!visible);el.classList.toggle("has-draft",drafts.has(p));
+ }
+ applyMonthFilter();
+}
+function applyMonthFilter(){
+ const filter=$("month-filter").value;let shown=0;
+ [...$("months").rows].forEach((row,i)=>{const p=panels[i],visible=publishedData?.published?.[String(p)]!==false;const match=filter==="all"||filter==="draft"&&drafts.has(p)||filter==="visible"&&visible||filter==="hidden"&&!visible;row.hidden=!match;if(match)shown++;});
+ $("month-empty").hidden=shown!==0;
+}
+$("month-filter").onchange=applyMonthFilter;
+function updateMetrics(d){
+ const sum=k=>{const v=d.months.map(m=>m[k]).filter(n=>n!==null&&n!==undefined);return v.length?v.reduce((a,b)=>a+b,0):null};
+ const installed=sum("installed"),cancelled=sum("cancelled"),additional=sum("additional");
+ $("metric-installed").textContent=fmt(installed);$("metric-cancelled").textContent=fmt(cancelled===null&&additional===null?null:(cancelled??0)+(additional??0));
+ const known=d.months.filter(m=>m.installed!==null);const balance=known.length?known.reduce((n,m)=>n+m.installed-(m.cancelled??0)-(m.additional??0),0):null;
+ $("metric-balance").textContent=fmt(balance);$("metric-year").textContent="Ano "+d.year;
+ $("metric-visible").textContent=[1,...panels].filter(p=>d.published?.[String(p)]!==false).length+" / 13";
+ for(const b of document.querySelectorAll("#wall button")){const p=Number(b.dataset.panel),visible=d.published?.[String(p)]!==false;b.classList.toggle("screen-hidden",!visible);b.querySelector("small").textContent=(p===1?"4K":"Tela "+p+" · 1080p")+" · "+(visible?"Publicado":"Oculto");}
+}
 function error(e){$("error").textContent=e.message||String(e)}
 function number(el){return el.value===""?null:el.valueAsNumber}
 function saldo(i){
  const vals=keys.map(k=>number($(k+i)));
- $("balance"+i).textContent=fmt(vals[0]===null?null:vals[0]-(vals[1]??0)-(vals[2]??0));
+ const value=vals[0]===null?null:vals[0]-(vals[1]??0)-(vals[2]??0);const el=$("balance"+i);el.textContent=fmt(value);el.classList.toggle("negative",value!==null&&value<0);
 }
 function panelControls(p){
  const wrap=document.createElement("div");wrap.className="panel-controls";
@@ -43,11 +95,11 @@ function build(){
   keys.forEach(k=>{const td=document.createElement("td"),input=document.createElement("input");input.type="number";input.min=0;input.max=100000000;input.step=1;input.id=k+i;input.placeholder="—";input.setAttribute("aria-label",n+" "+({installed:"instalações",cancelled:"cancelamentos",additional:"cancelamentos adicionais"}[k]));input.addEventListener("input",()=>saldo(i));td.append(input);tr.append(td)});
   const td=document.createElement("td");td.id="balance"+i;td.className="saldo";tr.append(td);const actions=document.createElement("td");actions.append(panelControls(panels[i]));tr.append(actions);$("months").append(tr);
  });
- [1,...panels].forEach((p,i)=>{const b=document.createElement("button");b.type="button";b.textContent=i===0?"Painel 01 — Consolidado":names[i-1];const s=document.createElement("small");s.textContent=i===0?"3840 × 2160":"Tela "+p+" · 1080p";b.append(s);b.onclick=()=>{document.querySelectorAll("#wall button").forEach(x=>x.classList.toggle("active",x===b));$("preview").src="/display/"+p;$("open-preview").href="/display/"+p;$("preview-title").textContent="Painel "+String(p).padStart(2,"0")+" — "+(i===0?"Consolidado":names[i-1]);};$("wall").append(b);if(i===0)b.classList.add("active")});
+ [1,...panels].forEach((p,i)=>{const b=document.createElement("button");b.type="button";b.dataset.panel=p;b.textContent=i===0?"Painel 01 — Consolidado":names[i-1];const s=document.createElement("small");s.textContent=i===0?"3840 × 2160":"Tela "+p+" · 1080p";b.append(s);b.onclick=()=>{selectedPanel=p;document.querySelectorAll("#wall button").forEach(x=>{x.classList.toggle("active",x===b);x.setAttribute("aria-pressed",String(x===b));});if(pageId==="screens")setPreview("preview","/display/"+p);$("open-preview").href="/display/"+p;$("preview-title").textContent="Painel "+String(p).padStart(2,"0")+" — "+(i===0?"Consolidado":names[i-1]);};$("wall").append(b);b.setAttribute("aria-pressed",String(i===0));if(i===0)b.classList.add("active")});
 }
 function loadFields(s,preserve=false){
  if(!preserve)drafts.clear();
- version=s.version;revision=s.revision??null;const d=s.data;
+ version=s.version;revision=s.revision??null;const d=s.data;publishedData=d;
  if(!drafts.has(1)){
   for(const k of ["year","goal","slogan","footer"])$(k).value=d[k]??"";
   $("compare1").value=d.compare[0];$("compare2").value=d.compare[1];
@@ -58,13 +110,13 @@ function loadFields(s,preserve=false){
   const el=$("publication"+p);el.textContent=visible?"Publicado":"Oculto";el.classList.toggle("is-hidden",!visible);
  }
  $("updated").textContent=s.updated?"Última publicação: "+new Date(s.updated).toLocaleString("pt-BR")+" · versão "+version:"Nenhuma publicação";
- dirty=drafts.size>0;
+ dirty=drafts.size>0;updateMetrics(d);refreshDraftUI();
 }
 async function editor(){
- await refreshIXC(true);await refreshCampaign(true);await refreshBackupStatus();loadFields(await api("/api/state"));$("login").hidden=true;$("editor").hidden=false;$("logout").hidden=false;
+ await refreshIXC(true);await refreshCampaign(true);await refreshBackupStatus();loadFields(await api("/api/state"));$("login").hidden=true;$("editor").hidden=false;$("logout").hidden=false;renderRoute();
 }
 async function recoverAuth(){
- reauth=true;$("login").hidden=false;$("editor").hidden=true;$("logout").hidden=true;
+ reauth=true;setPreview("preview");setPreview("campaign-preview");$("login").hidden=false;$("editor").hidden=true;$("logout").hidden=true;
  $("error").textContent="Sessão expirada. Entre novamente; seu rascunho foi preservado nesta aba.";
 }
 $("login-form").onsubmit=async e=>{
@@ -72,13 +124,14 @@ $("login-form").onsubmit=async e=>{
  try{
   const current=await api("/api/session");token=current.csrf;
   const s=await api("/api/login","POST",{password});token=s.csrf;$("password").value="";
-  if(reauth){reauth=false;$("login").hidden=true;$("editor").hidden=false;$("logout").hidden=false;$("status").textContent="Sessão recuperada. Revise e publique novamente.";}
+  if(reauth){reauth=false;$("login").hidden=true;$("editor").hidden=false;$("logout").hidden=false;$("status").textContent="Sessão recuperada. Revise e publique novamente.";renderRoute();}
   else await editor();
  }catch(e){error(e)}finally{setBusy(false)}
 };
 $("state-form").oninput=e=>{
+ if(e.target.id==="month-filter")return;
  const match=e.target.id.match(/^(installed|cancelled|additional)(\d+)$/);
- drafts.add(match?panels[Number(match[2])]:1);dirty=true;
+ drafts.add(match?panels[Number(match[2])]:1);dirty=true;refreshDraftUI();
  $("status").textContent="Alterações não publicadas.";
 };
 $("state-form").onsubmit=e=>e.preventDefault();
@@ -101,9 +154,9 @@ async function publishPanel(p,visible){
   $("status").textContent="Painel "+String(p).padStart(2,"0")+(visible?" publicado.":" oculto. Valores preservados.")+(dirty?" Há outros rascunhos não publicados.":"");
  }catch(e){if(e.status===401||e.status===403)await recoverAuth();else error(e)}finally{setBusy(false)}
 }
-$("reload").onclick=async()=>{if(busy||dirty&&!confirm("Descartar alterações não publicadas?"))return;setBusy(true);try{await editor();$("status").textContent="Dados recarregados.";$("error").textContent=""}catch(e){error(e)}finally{setBusy(false)}};
-$("logout").onclick=async()=>{if(busy||dirty&&!confirm("Descartar alterações não publicadas?"))return;setBusy(true);try{await api("/api/logout","POST",{});dirty=false;location.reload()}catch(e){error(e)}finally{setBusy(false)}};
-window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.returnValue=""}});
+$("reload").onclick=async()=>{if(busy||(dirty||scheduleDirty)&&!confirm("Descartar alterações não publicadas?"))return;setBusy(true);try{await editor();$("status").textContent="Dados recarregados.";$("error").textContent=""}catch(e){error(e)}finally{setBusy(false)}};
+$("logout").onclick=async()=>{if(busy||(dirty||scheduleDirty)&&!confirm("Descartar alterações não publicadas?"))return;setBusy(true);try{await api("/api/logout","POST",{});dirty=false;scheduleDirty=false;location.reload()}catch(e){error(e)}finally{setBusy(false)}};
+window.addEventListener("beforeunload",e=>{if(dirty||scheduleDirty){e.preventDefault();e.returnValue=""}});
 function applyIXCControls(){
  const automatic=ixc?.mode==="ixc";
  $("year").disabled=busy||automatic;
@@ -117,7 +170,7 @@ async function refreshIXC(reset=false){
  ixc=await api("/api/ixc/settings");
  if(reset||previous!==ixc.mode||!previous)$("ixc-mode").value=ixc.mode;
  else $("ixc-mode").value=selection;
- const auto=ixc.mode==="ixc";
+ const auto=ixc.mode==="ixc";$("source-pill").textContent=auto?"Fonte: IXC automático":"Fonte: manual";
  const last=ixc.last_success?" · Última sincronização: "+new Date(ixc.last_success).toLocaleString("pt-BR"):"";
  $("ixc-status").textContent=(auto?"Automático · intervalo de "+ixc.interval_minutes+" min":"Manual · nenhuma consulta automática")+(ixc.running?" · Consultando…":"")+last+(ixc.last_error?" · "+ixc.last_error:"");
  $("ixc-help").textContent=!ixc.configured?"Para ativar, configure IXC_URL e IXC_TOKEN no .env do servidor e reinicie o serviço. O modo manual continua disponível.":auto?"Instalações = ativações contratuais; cancelamentos = todos os contratos cancelados. A categoria adicional fica vazia. Meta, slogan e comparação continuam manuais. Ao voltar ao modo manual, os números manuais anteriores serão restaurados.":"O modo manual preserva suas entradas. A integração usa datas contratuais do IXC; confirme os critérios comerciais antes de ativar.";
@@ -127,7 +180,7 @@ $("ixc-mode").onchange=applyIXCControls;
 $("ixc-save").onclick=async()=>{
  if(busy||!ixc)return;
  const mode=$("ixc-mode").value;
- if(dirty&&!confirm("Descartar alterações não publicadas?"))return;
+ if((dirty||scheduleDirty)&&!confirm("Descartar alterações não publicadas?"))return;
  if(mode==="ixc"&&!confirm("Ativar contagem por datas contratuais? Todos os cancelamentos serão agrupados e os adicionais ficarão vazios após a primeira sincronização. Seus números manuais serão preservados."))return;
  if(mode==="manual"&&!confirm("Voltar ao modo manual e restaurar os números manuais anteriores?"))return;
  setBusy(true);$("error").textContent="";
@@ -213,7 +266,7 @@ function localDate(seconds){
 }
 function updateCampaignPreview(){
  const url="/campaign-preview?scene="+encodeURIComponent($("campaign-scene").value);
- if($("campaign-preview").getAttribute("src")!==url)$("campaign-preview").src=url;
+ setPreview("campaign-preview",pageId==="campaigns"&&!$("editor").hidden&&$("campaign-scene").value?url:null);
  $("campaign-preview-link").href=url;
 }
 function showCampaign(){
@@ -225,15 +278,16 @@ function showCampaign(){
 }
 async function refreshCampaign(reset=false){
  campaign=await api("/api/campaign");campaignOptions=await api("/api/campaign/schedule");
- if(reset||!scheduleDirty){
+ if(reset||!scheduleDirty&&!document.activeElement?.closest(".campaign-config")&&document.activeElement!==$("campaign-scene")){
   const s=campaignOptions.schedule,sel=$("campaign-scene");sel.replaceChildren(...campaignOptions.catalog.map(c=>new Option(c.title,c.id)));
   sel.value=s.scene_id;$("campaign-from").value=localDate(s.start_at);$("campaign-to").value=localDate(s.end_at);
-  $("campaign-interval").value=s.interval_seconds/60;$("campaign-seconds").value=s.duration_seconds;$("campaign-enabled").checked=s.enabled;updateCampaignPreview();scheduleDirty=false;
+  $("campaign-interval").value=s.interval_seconds/60;$("campaign-seconds").value=s.duration_seconds;$("campaign-enabled").checked=s.enabled;updateCampaignPreview();scheduleDirty=false;refreshDraftUI();
  }
  showCampaign();
 }
 for(const id of ["campaign-scene","campaign-from","campaign-to","campaign-interval","campaign-seconds","campaign-enabled"]){
- $(id).onchange=()=>{scheduleDirty=true;if(id==="campaign-scene")updateCampaignPreview();};
+ $(id).onchange=()=>{scheduleDirty=true;refreshDraftUI();if(id==="campaign-scene")updateCampaignPreview();};
+ $(id).oninput=()=>{scheduleDirty=true;refreshDraftUI();};
 }
 $("campaign-save").onclick=async()=>{
  if(busy||checkingIXC)return;
@@ -267,5 +321,5 @@ setInterval(async()=>{
  }catch(e){if(e.status===401||e.status===403)await recoverAuth();}
  finally{checkingIXC=false;}
 },5000);
-build();applyBackupControls();
+build();applyBackupControls();renderRoute();
 (async()=>{try{const s=await api("/api/session");token=s.csrf;if(s.admin)await editor();else $("login").hidden=false}catch(e){$("login").hidden=false;error(e)}})();
