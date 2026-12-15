@@ -54,7 +54,15 @@ const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),asse
   assert.equal(await page.locator("#campaign-interval").inputValue(),"20");
   await page.locator('[data-nav="consolidated"]').click();
   assert.equal(await page.locator("#slogan").inputValue(),"Teste rascunho");
-  await page.goBack();
+  // Hash routes are same-document navigation: there is no new document load.
+  await page.evaluate(()=>history.back());
+  await page.waitForURL(url+"/admin#campaigns");
+  await wait("#page-title-campaigns");
+  await page.evaluate(()=>history.forward());
+  await page.waitForURL(url+"/admin#consolidated");
+  await wait("#page-title-consolidated");
+  await page.evaluate(()=>history.back());
+  await page.waitForURL(url+"/admin#campaigns");
   await wait("#page-title-campaigns");
   await page.setViewportSize({width:390,height:844});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),"Mobile overflow");
