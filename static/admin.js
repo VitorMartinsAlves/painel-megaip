@@ -7,7 +7,7 @@ let token="",version=0,revision=null,dirty=false,busy=false,reauth=false,ixc=nul
 let campaign=null,backupPending=null,campaignOptions=null,scheduleDirty=false;
 const drafts=new Set();
 let pageId="indicators",selectedPanel=1,publishedData=null;
-const pageNames={indicators:"Resultados mensais",consolidated:"Consolidado",screens:"Prévia dos telões",campaigns:"Campanhas",integration:"Integração IXC",backup:"Importar e exportar"};
+const pageNames={indicators:"Resultados mensais",consolidated:"Consolidado",screens:"Prévia dos telões",campaigns:"Campanhas",integration:"Integração IXC",backup:"Importar e exportar",diagnostics:"Diagnóstico dos telões"};
 const fmt=n=>n===null?"—":n.toLocaleString("pt-BR");
 async function api(path,method="GET",data){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
@@ -42,9 +42,35 @@ function renderRoute(focus=false){
  document.title="Mega IP | "+pageNames[pageId];
  setPreview("preview",pageId==="screens"&&!$("editor").hidden?"/display/"+selectedPanel:null);
  updateCampaignPreview();
+ if(pageId==="diagnostics"&&!$("editor").hidden)refreshDiagnostics();
  if(focus&&changed&&!$("editor").hidden){window.scrollTo(0,0);$("page-title-"+pageId).focus({preventScroll:true});}
 }
 window.addEventListener("hashchange",()=>renderRoute(true));
+let diagnosticsBusy=false;
+async function refreshDiagnostics(){
+ if(diagnosticsBusy||$("editor").hidden||pageId!=="diagnostics")return;
+ diagnosticsBusy=true;
+ try{
+  const data=await api("/api/player/diagnostics");
+  if(pageId!=="diagnostics"||$("editor").hidden)return;
+  const root=$("diagnostics-clients");root.replaceChildren();
+  $("diagnostics-status").textContent=data.clients.length?data.clients.length+" player(s) com relatório recebido.":"Nenhuma telemetria recebida. Verifique se o player atualizado está rodando.";
+  for(const [i,entry] of data.clients.entries()){
+   const r=entry.report,card=document.createElement("article");card.className="diagnostics-card";
+   const heading=document.createElement("h3");heading.textContent="Player "+(i+1)+" · "+(entry.fresh?"Relatório recente":"Sem atualização recente");card.append(heading);
+   const status=document.createElement("p");status.textContent="Recebido há "+entry.age_seconds+" s · "+({offline:"Sem acesso ao servidor",protected:"Proteção de memória",transition:"Transição",campaign:"Campanha",indicators:"Indicadores"}[r.mode]||r.mode);card.append(status);
+   const grid=document.createElement("div");grid.className="metrics diagnostics-metrics";
+   const metrics=[["Telas detectadas",r.connected+" / "+r.configured],["CPU do processo",fmt(r.cpu_percent)+"%"],["RAM do processo",fmt(r.ram_mb)+" MB"],["RAM disponível",r.available_mb<0?"—":fmt(r.available_mb)+" MB"],["Alvo dos efeitos",r.target_fps+" FPS"],["Lotes/s medidos",fmt(r.batch_fps)],["Tempo médio por lote",fmt(r.mean_ms)+" ms"],["Maior tempo por lote",fmt(r.max_ms)+" ms"],["Preparação da cena",fmt(r.decode_ms)+" ms"],["Pixels ativos",fmt(r.pixels)],["Renderizador",({"gdi-bitblt":"GDI nativo","gdi-plus":"GDI+","mixed":"GDI / GDI+","idle":"Sem atividade"}[r.renderer]||r.renderer)],["Cena exibida",r.phase<0?"—":String(r.phase+1)]];
+   for(const [label,value] of metrics){const box=document.createElement("div");box.className="metric";const title=document.createElement("span"),number=document.createElement("strong");title.textContent=label;number.textContent=value;box.append(title,number);grid.append(box);}
+   card.append(grid);
+   const missing=Array.from({length:13},(_,j)=>j+1).filter(p=>!r.panels.includes(p));
+   const note=document.createElement("p");note.className="hint";note.textContent=(missing.length?"Painéis não detectados: "+missing.join(", ")+". ":"Todos os 13 painéis mapeados detectados. ")+(r.low_memory?"Campanhas suspensas por memória insuficiente.":"")+" Alvo e lotes/s não são medição de FPS físico.";card.append(note);root.append(card);
+  }
+ }catch(e){if(pageId==="diagnostics")$("diagnostics-status").textContent="Não foi possível consultar a telemetria: "+e.message;}
+ finally{diagnosticsBusy=false;}
+}
+$("diagnostics-refresh").onclick=refreshDiagnostics;
+setInterval(refreshDiagnostics,10000);
 function refreshDraftUI(){
  const count=drafts.size,monthly=count-(drafts.has(1)?1:0);
  $("draft-banner").hidden=count===0&&!scheduleDirty;

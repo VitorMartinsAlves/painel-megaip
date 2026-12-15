@@ -239,6 +239,8 @@ def create_app(data_dir=None, password=None, start_worker=False):
     register_backups(app, db, authorized, csrf, snapshot, clean_state, number)
     from player_updates import register_player_updates
     register_player_updates(app)
+    from diagnostics import register_diagnostics
+    register_diagnostics(app, authorized)
     return app
 
 if __name__ == "__main__":

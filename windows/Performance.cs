@@ -88,7 +88,7 @@ namespace MegaIP {
             if(Level==3)return;
             double budget=1000.0/Fps;
             if(ms>budget*.8){good=0;if(++slow>=3){Level++;slow=0;}}
-            else {slow=0;if(ms<budget*.35&&++good>=120){if(Level>0)Level--;good=0;}}
+            else {slow=0;if(ms<budget*.35){if(++good>=120){if(Level>0)Level--;good=0;}}else good=0;}
         }
         public void Pressure(double cpu,long availableMb){
             if(availableMb>=0&&availableMb<256){Level=3;slow=good=0;}

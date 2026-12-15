@@ -1,0 +1,40 @@
+import tempfile
+import unittest
+from unittest.mock import patch
+from app import create_app
+
+REPORT={"protocol":1,"configured":13,"connected":13,"panels":list(range(1,14)),
+        "pixels":33177600,"mode":"campaign","renderer":"gdi-bitblt","target_fps":20,
+        "batch_fps":19.5,"mean_ms":3.2,"max_ms":12.0,"cpu_percent":18.5,
+        "ram_mb":215,"available_mb":1024,"decode_ms":1200,"phase":1,"low_memory":False}
+
+class DiagnosticsTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.app=create_app(self.tmp.name,"diagnostics-test-password")
+        self.client=self.app.test_client()
+    def login(self):
+        token=self.client.get("/api/session").json["csrf"]
+        self.client.post("/api/login",json={"password":"diagnostics-test-password"},headers={"X-CSRF-Token":token})
+    def test_report_read_and_staleness(self):
+        url="/api/player/diagnostics"
+        before=self.client.get("/api/state").json["revision"]
+        self.assertEqual(self.client.get(url).status_code,401)
+        with patch("diagnostics.time.time",return_value=1800000000):
+            self.assertEqual(self.client.post(url,json=REPORT).status_code,204)
+            self.assertEqual(self.client.post(url,json=REPORT).status_code,429)
+        self.login()
+        with patch("diagnostics.time.time",return_value=1800000001):
+            data=self.client.get(url).json["clients"][0]
+            self.assertTrue(data["fresh"])
+            self.assertEqual(data["report"],REPORT)
+        with patch("diagnostics.time.time",return_value=1800000040):
+            self.assertFalse(self.client.get(url).json["clients"][0]["fresh"])
+        self.assertEqual(self.client.get("/api/state").json["revision"],before)
+    def test_validation_and_intranet(self):
+        url="/api/player/diagnostics"
+        for body in ({},{**REPORT,"panels":[1]*13},{**REPORT,"target_fps":999},{**REPORT,"cpu_percent":True},{**REPORT,"extra":"x"},{**REPORT,"mean_ms":100,"max_ms":1}):
+            self.assertEqual(self.client.post(url,json=body).status_code,400)
+        self.assertEqual(self.client.post(url,json=REPORT,environ_overrides={"REMOTE_ADDR":"8.8.8.8"}).status_code,403)
+        self.assertEqual(self.client.post(url,json=REPORT,environ_overrides={"REMOTE_ADDR":"192.168.99.150"}).status_code,204)

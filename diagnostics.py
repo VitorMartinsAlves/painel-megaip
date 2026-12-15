@@ -1,0 +1,88 @@
+"""Bounded, observational wall telemetry. It cannot change indicators or campaigns."""
+import ipaddress
+import math
+import threading
+import time
+
+from flask import abort, jsonify, request
+
+PRIVATE = tuple(ipaddress.ip_network(x) for x in ("10.0.0.0/8","172.16.0.0/12","192.168.0.0/16","fc00::/7"))
+MAX_CLIENTS = 16
+STALE = 35
+EXPIRE = 3600
+FIELDS = {
+    "protocol","configured","connected","panels","pixels","mode","renderer",
+    "target_fps","batch_fps","mean_ms","max_ms","cpu_percent","ram_mb",
+    "available_mb","decode_ms","phase","low_memory"
+}
+
+def local_address(value):
+    try:
+        address = ipaddress.ip_address(value)
+        if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
+            address = address.ipv4_mapped
+        if address.is_loopback or any(address.version == n.version and address in n for n in PRIVATE):
+            return str(address)
+    except ValueError:
+        pass
+    return None
+
+def valid_report(data):
+    if not isinstance(data,dict) or set(data) != FIELDS:
+        return False
+    def integer(key,lo,hi):
+        return type(data[key]) is int and lo <= data[key] <= hi
+    def real(key,lo,hi):
+        v=data[key]
+        return type(v) in (int,float) and lo<=v<=hi and math.isfinite(v)
+    if not integer("protocol",1,1) or not integer("configured",1,13) or not integer("connected",0,data["configured"]):
+        return False
+    panels=data["panels"]
+    if not isinstance(panels,list) or len(panels)!=data["connected"] or any(type(p) is not int or not 1<=p<=13 for p in panels) or len(set(panels))!=len(panels):
+        return False
+    if data["mode"] not in ("offline","protected","transition","campaign","indicators") or data["renderer"] not in ("gdi-bitblt","gdi-plus","mixed","idle"):
+        return False
+    if type(data["target_fps"]) is not int or data["target_fps"] not in (0,5,10,20):
+        return False
+    return (integer("pixels",0,250000000) and integer("ram_mb",0,10000000)
+            and integer("available_mb",-1,10000000) and integer("phase",-1,7)
+            and real("batch_fps",0,1000) and real("mean_ms",0,3600000)
+            and real("max_ms",data["mean_ms"],3600000) and real("cpu_percent",0,100)
+            and real("decode_ms",0,3600000) and type(data["low_memory"]) is bool)
+
+def register_diagnostics(app, authorized):
+    # No persistence, no credentials, no raw host names, no writes to business data.
+    # A private-network sender can spoof metrics; they are never used as commands.
+    reports={}
+    lock=threading.Lock()
+    @app.post("/api/player/diagnostics")
+    def report_diagnostics():
+        source=local_address(request.remote_addr)
+        if not source:
+            abort(403)
+        if request.content_length is None or not 0 < request.content_length <= 4096:
+            abort(413)
+        data=request.get_json(silent=True)
+        if not valid_report(data):
+            return jsonify(error="Telemetria inválida."),400
+        now=time.time()
+        with lock:
+            old=reports.get(source)
+            if old and now-old["received_at"]<2:
+                return "",429
+            for key in list(reports):
+                if now-reports[key]["received_at"]>EXPIRE:
+                    del reports[key]
+            if source not in reports and len(reports)>=MAX_CLIENTS:
+                del reports[min(reports,key=lambda key:reports[key]["received_at"])]
+            reports[source]={"received_at":now,"report":data}
+        return "",204
+    @app.get("/api/player/diagnostics")
+    def read_diagnostics():
+        authorized()
+        now=time.time()
+        with lock:
+            result=[{**entry,"age_seconds":max(0,round(now-entry["received_at"])),"fresh":now-entry["received_at"]<=STALE}
+                    for entry in sorted(reports.values(),key=lambda entry:entry["received_at"],reverse=True)
+                    if now-entry["received_at"]<=EXPIRE]
+        return jsonify(clients=result,stale_after_seconds=STALE)

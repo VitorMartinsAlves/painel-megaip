@@ -659,6 +659,7 @@ namespace MegaIP {
             this.config=config;this.identify=identify;this.cachePath=cachePath;this.fetch=fetch??Protocol.Fetch;this.onPoll=onPoll;
             this.allowUpdates=allowUpdates;this.ready=ready;
             mediaPanels=identify?new int[0]:config.monitors.Values.Distinct().ToArray();
+            lowMemory=meter.Available>=0&&meter.Available<256;
             diagnosticsWorker.DoWork+=(s,e)=>{try{WallMeter.Send(config.server,(WallReport)e.Argument);}catch{}};
             mediaWorker.DoWork+=(s,e)=>{
                 var watch=System.Diagnostics.Stopwatch.StartNew();
@@ -786,7 +787,7 @@ namespace MegaIP {
                     StartWipe(null,true);
                 }
                 if(leaving){
-                    reveal=(float)Math.Min(1,wipeClock.Elapsed.TotalSeconds/.85);
+                    reveal=!governor.Wipe?1:(float)Math.Min(1,wipeClock.Elapsed.TotalSeconds/.85);
                     Present(null,retiring,reveal,-1);
                     if(reveal>=1)FinishWipe();
                 }
@@ -803,12 +804,12 @@ namespace MegaIP {
             double elapsed=startOffset+motionClock.Elapsed.TotalSeconds;
             int phase=info.Phase(elapsed);
             if(leaving){
-                reveal=(float)Math.Min(1,wipeClock.Elapsed.TotalSeconds/.85);
+                reveal=!governor.Wipe?1:(float)Math.Min(1,wipeClock.Elapsed.TotalSeconds/.85);
                 Present(null,retiring,reveal,-1);if(reveal>=1){FinishWipe();campaignStart=c.started_at;startOffset=Math.Max(0,now-c.started_at);motionClock.Restart();}
                 if(!animation.Enabled)animation.Start();return;
             }
             if(reveal<1){
-                reveal=(float)Math.Min(1,wipeClock.Elapsed.TotalSeconds/.85);
+                reveal=!governor.Wipe?1:(float)Math.Min(1,wipeClock.Elapsed.TotalSeconds/.85);
                 Present(shown,retiring,reveal,-1);
                 if(reveal>=1)FinishWipe();
             }else if(shown==null||!shown.Matches(info.sha256,phase)){
@@ -875,6 +876,15 @@ namespace MegaIP {
         static void Dpi(){try{if(SetProcessDpiAwareness(2)==0)return;}catch{}try{SetProcessDPIAware();}catch{}}
         static void SelfTest(){
             Updater.SelfTest();LoadGovernor.SelfTest();
+            using(var source=new Bitmap(64,64))using(var sg=Graphics.FromImage(source))using(var dest=new Bitmap(64,64))using(var dg=Graphics.FromImage(dest)){
+                sg.Clear(Color.Red);using(var blue=new SolidBrush(Color.Blue))sg.FillRectangle(blue,0,0,64,32);sg.Flush();
+                using(var tile=new NativeTile(source,64,64)){
+                    dg.Clear(Color.Green);tile.Paint(dg,dest.Size,new Rectangle(0,0,64,32));dg.Flush();
+                    if(dest.GetPixel(20,20).ToArgb()!=Color.Blue.ToArgb()||dest.GetPixel(20,50).ToArgb()!=Color.Green.ToArgb())throw new Exception("Native tile clip or orientation");
+                    tile.Paint(dg,dest.Size,new Rectangle(0,32,64,32));dg.Flush();
+                    if(dest.GetPixel(20,50).ToArgb()!=Color.Red.ToArgb())throw new Exception("Native tile bottom");
+                }
+            }
             var mediaTest=new MediaInfo{sha256=new string('a',64),size=100,loop_seconds=28,starts=new[]{0,6,19}};
             if(!mediaTest.Valid()||mediaTest.Phase(0)!=0||mediaTest.Phase(6)!=1||mediaTest.Phase(19)!=2||mediaTest.Phase(28)!=0||WallMotion.Tick(1)!=20)throw new Exception("Media clock");
             var strip=WallMotion.Dirty(new Size(1920,1080),4,25);if(strip.Height>34||strip.Width>1920)throw new Exception("Invalid dirty strip");
@@ -1029,6 +1039,9 @@ namespace MegaIP {
                         timeout.Tick+=(s,e)=>wall.Quit();check.Start();timeout.Start();Application.Run(wall);
                     }return exit;
                 }finally{Directory.Delete(dir,true);}
+            }
+            if(args.Contains("--probe-diagnostics")){
+                try{int i=Array.IndexOf(args,"--probe-diagnostics");var meter=new WallMeter();var report=meter.Report();report.configured=13;report.connected=0;report.panels=new int[0];report.mode="indicators";report.phase=-1;WallMeter.Send(args[i+1],report);return 0;}catch{return 1;}
             }
             if(args.Contains("--stress-wall")){
                 try{

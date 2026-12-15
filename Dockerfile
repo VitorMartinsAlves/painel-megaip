@@ -22,7 +22,7 @@ WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 DATA_DIR=/data
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt && groupadd -r painel && useradd -r -g painel painel && mkdir /data && chown painel:painel /data
-COPY app.py ixc.py backups.py player_updates.py campaigns.py campaign_media.py ./
+COPY app.py ixc.py backups.py player_updates.py campaigns.py campaign_media.py diagnostics.py ./
 COPY --from=campaign-render /art/media /opt/megaip/campaign-media
 ENV CAMPAIGN_MEDIA_DIR=/opt/megaip/campaign-media
 COPY campaigns/ campaigns/
