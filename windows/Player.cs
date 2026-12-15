@@ -792,7 +792,10 @@ namespace MegaIP {
             }else if(shown==null||!shown.Matches(info.sha256,phase)){
                 if(prepared!=null&&prepared.Matches(info.sha256,phase)){
                     var next=prepared;prepared=null;StartWipe(next,false);
-                }else Prepare(info,phase);
+                }else{
+                    Prepare(info,phase);
+                    if(shown!=null){int tick=WallMotion.Tick(elapsed);if(tick!=lastAccent){lastAccent=tick;Present(shown,null,1,tick);}}
+                }
             }else{
                 int tick=WallMotion.Tick(elapsed);
                 if(tick!=lastAccent){lastAccent=tick;Present(shown,null,1,tick);}

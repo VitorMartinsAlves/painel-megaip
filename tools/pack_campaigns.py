@@ -1,5 +1,10 @@
 """Build bounded, native-resolution JPEG packs on the Docker build host."""
 import io
+import base64
+import functools
+import re
+import subprocess
+import xml.etree.ElementTree as ET
 import json
 import struct
 import sys
@@ -7,6 +12,39 @@ from pathlib import Path
 
 import cairosvg
 from PIL import Image
+
+
+@functools.lru_cache(maxsize=8)
+def trace_brand(encoded):
+    """Trace the original two-color mark, retaining the original image ratio.
+    The source PNG stays unchanged. Only its rasterized display is improved.
+    """
+    with Image.open(io.BytesIO(base64.b64decode(encoded, validate=True))) as im:
+        if im.size != (195,118):
+            return None
+        rgba=im.convert("RGBA")
+        pixels=list(rgba.getdata())
+        colors=sorted({p[:3] for p in pixels if p[3]>=128})
+        if not 1<=len(colors)<=8:
+            return None
+        groups=[]
+        for color in colors:
+            mask=Image.new("1",rgba.size,1)
+            mask.putdata([0 if p[3]>=128 and p[:3]==color else 255 for p in pixels])
+            buf=io.BytesIO()
+            mask.save(buf,format="PPM")
+            result=subprocess.run(["potrace","--svg","--output","-","--color","#%02x%02x%02x"%color,"--turdsize","0","--opttolerance","0.12","-"],input=buf.getvalue(),capture_output=True,check=True)
+            doc=ET.fromstring(result.stdout)
+            groups.extend(ET.tostring(g,encoding="unicode") for g in doc if g.tag.endswith("}g"))
+        return "".join(groups) if groups else None
+
+def sharpen_brand(svg):
+    def replace(match):
+        body=trace_brand(match.group(2))
+        if body is None:
+            return match.group(0)
+        return '<svg '+match.group(1)+' viewBox="0 0 195 118"'+match.group(3)+'>'+body+'</svg>'
+    return re.sub(r'<image\s+([^<>]*?)xlink:href="data:image/png;base64,([A-Za-z0-9+/=]+)"([^<>]*?)/>',replace,svg)
 
 def main(src, dst):
     src, dst = Path(src), Path(dst)
@@ -22,7 +60,10 @@ def main(src, dst):
                 for panel in range(1, 14):
                     width, height = (3840, 2160) if panel == 1 else (1920, 1080)
                     svg = src / f"{scene['id']}-{i}-{panel}.svg"
-                    raw = cairosvg.svg2png(bytestring=svg.read_bytes(), output_width=width, output_height=height)
+                    source=svg.read_text(encoding='utf-8')
+                    if scene['id']=='christmas':
+                        source=sharpen_brand(source)
+                    raw = cairosvg.svg2png(bytestring=source.encode('utf-8'), output_width=width, output_height=height)
                     with Image.open(io.BytesIO(raw)) as im:
                         if im.size != (width, height):
                             raise ValueError("Incorrect raster dimensions")
