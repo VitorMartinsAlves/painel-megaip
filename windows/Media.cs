@@ -26,9 +26,9 @@ namespace MegaIP {
     sealed class TileBatch : IDisposable {
         public readonly string Hash;
         public readonly int Phase;
-        readonly Dictionary<int,Bitmap> tiles;
-        public TileBatch(string hash,int phase,Dictionary<int,Bitmap> tiles){Hash=hash;Phase=phase;this.tiles=tiles;}
-        public Bitmap Tile(int panel){Bitmap b;return tiles.TryGetValue(panel,out b)?b:null;}
+        readonly Dictionary<int,NativeTile> tiles;
+        public TileBatch(string hash,int phase,Dictionary<int,NativeTile> tiles){Hash=hash;Phase=phase;this.tiles=tiles;}
+        public NativeTile Tile(int panel){NativeTile b;return tiles.TryGetValue(panel,out b)?b:null;}
         public bool Matches(string hash,int phase){return Hash==hash&&Phase==phase;}
         public void Dispose(){foreach(var b in tiles.Values)b.Dispose();tiles.Clear();}
     }
@@ -72,15 +72,14 @@ namespace MegaIP {
             }
         }
         public TileBatch Decode(int phase,int[] panels){
-            var tiles=new Dictionary<int,Bitmap>();
+            var tiles=new Dictionary<int,NativeTile>();
             try{
                 foreach(int p in panels.Distinct()){
                     int w=p==1?3840:1920,h=p==1?2160:1080;
                     using(var stream=new MemoryStream(shots[phase][p-1],false))
                     using(var image=Image.FromStream(stream,false,true)){
                         if(image.Width!=w||image.Height!=h)throw new InvalidDataException("Wrong native tile size");
-                        var bitmap=new Bitmap(w,h,PixelFormat.Format24bppRgb);tiles.Add(p,bitmap);
-                        using(var g=Graphics.FromImage(bitmap))g.DrawImage(image,new Rectangle(0,0,w,h),0,0,w,h,GraphicsUnit.Pixel);
+                        tiles.Add(p,new NativeTile(image,w,h));
                     }
                 }
                 return new TileBatch(Hash,phase,tiles);
