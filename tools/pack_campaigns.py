@@ -13,7 +13,7 @@ from pathlib import Path
 
 import cairosvg
 from PIL import Image
-from christmas_photo import PhotoCampaign, download_assets
+from christmas_game import GameCampaign
 
 
 @functools.lru_cache(maxsize=8)
@@ -61,9 +61,7 @@ def logo_svg(source):
     if not match:
         raise ValueError("Missing original brand source")
     body=trace_brand(match.group(1))
-    # The normal indicator art contains a white wordmark for black displays.
-    # On the ivory Christmas hero use charcoal, keeping its exact traced shapes.
-    body=re.sub(r'#(?:ffffff|fff)(?![0-9a-fA-F])', '#303030', body, flags=re.IGNORECASE)
+    # Original white and green mark on dark wood.
     return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 195 118" width="195" height="118">'+body+'</svg>'
 
 
@@ -86,8 +84,8 @@ def main(src, dst):
         if scene["id"]=="christmas":
             logo=logo_svg((src/"christmas-0-1.svg").read_text(encoding="utf-8"))
             (dst/"christmas-hero-vector.svg").write_text(logo,encoding="utf-8")
-            assets=download_assets(os.environ.get("CHRISTMAS_ASSETS",str(src/"photos")))
-            photo=PhotoCampaign(assets,logo)
+            world=Path(os.environ.get("CHRISTMAS_WORLD",str(src/"winter-world.png")))
+            photo=GameCampaign(world,logo)
         try:
             with target.open("wb") as out:
                 out.write(b"MIP3")
