@@ -11,7 +11,7 @@ const escape=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/
 function serialize(n){
  const attrs={...n.attrs};
  if(n.tag==="svg"){attrs.xmlns="http://www.w3.org/2000/svg";attrs["xmlns:xlink"]="http://www.w3.org/1999/xlink";}
- if(n.tag==="image"&&attrs.href){attrs["xlink:href"]=attrs.href;delete attrs.href}
+ if(n.tag==="image"&&attrs.href){attrs["xlink:href"]=attrs.href==="/static/megaip-campaign.svg"? "data:image/svg+xml;base64,"+fs.readFileSync("static/megaip-campaign.svg").toString("base64"):attrs.href;delete attrs.href}
  // CairoSVG does not implement SVG textLength. Use a conservative font size
  // for the explicitly constrained text and align to its centre.
  if(n.tag==="text"){
@@ -22,8 +22,8 @@ function serialize(n){
 }
 const out=process.argv[2]||"/tmp/campaign-svg";fs.mkdirSync(out,{recursive:true});
 const index=[];
-// Preserve the existing two-color brand bitmap as the tracing source.
-fs.writeFileSync(path.join(out,"brand.png"),Buffer.from(vm.runInContext("monthlyLogo",ctx),"base64"));
+// Use the same source SVG as the browser fallback.
+fs.copyFileSync("static/megaip-campaign.svg",path.join(out,"brand.svg"));
 for(const name of fs.readdirSync("campaigns").filter(s=>s.endsWith(".json")).sort()){
  const obj=JSON.parse(fs.readFileSync(path.join("campaigns",name),"utf8")),scene=obj.scene;
  if(!/^[a-z0-9-]{1,40}$/.test(obj.id)||!Number.isInteger(scene.loop_seconds))throw Error("Invalid campaign");

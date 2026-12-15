@@ -1,12 +1,12 @@
 FROM node:22-bookworm-slim AS campaign-svg
 WORKDIR /art
-COPY static/display.js static/display.js
+COPY static/display.js static/megaip-campaign.svg static/
 COPY campaigns/ campaigns/
 COPY tools/render_campaigns.js tools/christmas_art.js tools/
 RUN node tools/render_campaigns.js /art/svg
 
 FROM python:3.12-slim AS campaign-render
-RUN apt-get update && apt-get install -y --no-install-recommends libcairo2 fonts-dejavu-core potrace && rm -rf /var/lib/apt/lists/* && pip install --no-cache-dir cairosvg==2.8.2 Pillow==11.3.0
+RUN apt-get update && apt-get install -y --no-install-recommends libcairo2 fonts-dejavu-core && rm -rf /var/lib/apt/lists/* && pip install --no-cache-dir cairosvg==2.8.2 Pillow==11.3.0
 COPY --from=campaign-svg /art/svg /art/svg
 COPY tools/pack_campaigns.py /art/pack_campaigns.py
 RUN python /art/pack_campaigns.py /art/svg /art/media

@@ -1,6 +1,5 @@
 """Build bounded, native-resolution JPEG packs on the Docker build host."""
 import io
-import subprocess
 import xml.etree.ElementTree as ET
 import json
 import struct
@@ -11,43 +10,18 @@ import cairosvg
 from PIL import Image
 
 
-def trace_brand(source):
-    """Trace the original two-color mark, retaining the original image ratio.
-    The source PNG stays unchanged. Only its rasterized display is improved.
-    """
-    with Image.open(source) as im:
-        if im.size != (195,118):
-            raise ValueError("Unexpected original brand dimensions or palette")
-        rgba=im.convert("RGBA")
-        pixels=list(rgba.getdata())
-        colors=sorted({p[:3] for p in pixels if p[3]>=128})
-        if not 1<=len(colors)<=8:
-            raise ValueError("Unexpected original brand dimensions or palette")
-        groups=[]
-        for color in colors:
-            mask=Image.new("1",rgba.size,1)
-            mask.putdata([0 if p[3]>=128 and p[:3]==color else 255 for p in pixels])
-            buf=io.BytesIO()
-            mask.save(buf,format="PPM")
-            result=subprocess.run(["potrace","--svg","--output","-","--color","#%02x%02x%02x"%color,"--turdsize","0","--alphamax","0.55","--opttolerance","0.35","-"],input=buf.getvalue(),capture_output=True,check=True)
-            doc=ET.fromstring(result.stdout)
-            groups.extend(ET.tostring(g,encoding="unicode") for g in doc if g.tag.endswith("}g"))
-        if not groups:
-            raise ValueError("Brand vectorization produced no paths")
-        return "".join(groups)
-
 def brand_vector(source):
     ET.register_namespace("", "http://www.w3.org/2000/svg")
-    body=trace_brand(source)
-    if "<path" not in body:
-        raise ValueError("Missing brand outlines")
-    return body
+    root=ET.parse(source).getroot()
+    if root.get("viewBox")!="0 0 195 118" or len(root)!=3 or any(node.tag!="{http://www.w3.org/2000/svg}path" or not node.get("d") for node in root):
+        raise ValueError("Invalid vector brand asset")
+    return "".join(ET.tostring(node,encoding="unicode") for node in root)
 
 
 def main(src, dst):
     src, dst = Path(src), Path(dst)
     dst.mkdir(parents=True, exist_ok=True)
-    brand=brand_vector(src / "brand.png")
+    brand=brand_vector(src / "brand.svg")
     (dst / "brand.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 195 118">'+brand+'</svg>',encoding="utf-8")
     marker='<g id="megaip-vector-brand" transform="translate(699 45) scale(2.6769230769)"/>'
     for scene in json.loads((src / "index.json").read_text()):
