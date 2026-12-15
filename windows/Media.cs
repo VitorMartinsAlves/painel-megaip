@@ -1,0 +1,111 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Security.Cryptography;
+using System.Threading;
+
+namespace MegaIP {
+    public sealed class MediaInfo {
+        public string sha256 {get;set;}
+        public int size {get;set;}
+        public int loop_seconds {get;set;}
+        public int[] starts {get;set;}
+        public bool Valid(){
+            return sha256!=null&&System.Text.RegularExpressions.Regex.IsMatch(sha256,@"\A[0-9a-f]{64}\z")&&size>12&&size<=32*1024*1024&&loop_seconds>=4&&loop_seconds<=120&&starts!=null&&starts.Length>=1&&starts.Length<=8&&starts[0]==0&&starts.All(x=>x>=0&&x<loop_seconds)&&starts.SequenceEqual(starts.Distinct().OrderBy(x=>x));
+        }
+        public int Phase(double elapsed){
+            double t=((elapsed%loop_seconds)+loop_seconds)%loop_seconds;
+            for(int i=starts.Length-1;i>=0;i--)if(t>=starts[i])return i;
+            return 0;
+        }
+    }
+    sealed class TileBatch : IDisposable {
+        public readonly string Hash;
+        public readonly int Phase;
+        readonly Dictionary<int,Bitmap> tiles;
+        public TileBatch(string hash,int phase,Dictionary<int,Bitmap> tiles){Hash=hash;Phase=phase;this.tiles=tiles;}
+        public Bitmap Tile(int panel){Bitmap b;return tiles.TryGetValue(panel,out b)?b:null;}
+        public bool Matches(string hash,int phase){return Hash==hash&&Phase==phase;}
+        public void Dispose(){foreach(var b in tiles.Values)b.Dispose();tiles.Clear();}
+    }
+    sealed class MediaPack {
+        public readonly string Hash;
+        readonly byte[][][] shots;
+        MediaPack(string hash,byte[][][] shots){Hash=hash;this.shots=shots;}
+        public static MediaPack Fetch(string server,MediaInfo info){
+            if(info==null||!info.Valid())throw new InvalidDataException("Invalid media metadata");
+            var req=(HttpWebRequest)WebRequest.Create(server+"/api/campaign/media/"+info.sha256);
+            req.Timeout=8000;req.ReadWriteTimeout=8000;req.AllowAutoRedirect=false;req.Proxy=null;
+            using(var watchdog=new Timer(_=>{try{req.Abort();}catch{}},null,60000,Timeout.Infinite))
+            using(var response=(HttpWebResponse)req.GetResponse())
+            using(var stream=response.GetResponseStream())
+            using(var memory=new MemoryStream(info.size)){
+                if(response.StatusCode!=HttpStatusCode.OK)throw new IOException("Media HTTP error");
+                var buffer=new byte[65536];int n;
+                while((n=stream.Read(buffer,0,buffer.Length))>0){
+                    if(memory.Length+n>info.size)throw new InvalidDataException("Media too large");
+                    memory.Write(buffer,0,n);
+                }
+                if(memory.Length!=info.size)throw new InvalidDataException("Incomplete media");
+                memory.Position=0;
+                using(var sha=SHA256.Create())if(BitConverter.ToString(sha.ComputeHash(memory)).Replace("-","").ToLowerInvariant()!=info.sha256)throw new InvalidDataException("Media hash mismatch");
+                memory.Position=0;
+                using(var reader=new BinaryReader(memory)){
+                    if(new string(reader.ReadChars(4))!="MIP3"||reader.ReadInt32()!=info.loop_seconds||reader.ReadInt32()!=info.starts.Length)throw new InvalidDataException("Invalid media header");
+                    var shots=new byte[info.starts.Length][][];
+                    for(int i=0;i<shots.Length;i++){
+                        if(reader.ReadInt32()!=info.starts[i])throw new InvalidDataException("Invalid media timing");
+                        shots[i]=new byte[13][];
+                        for(int p=0;p<13;p++){
+                            int length=reader.ReadInt32();
+                            if(length<2||length>4*1024*1024||memory.Length-memory.Position<length)throw new InvalidDataException("Invalid tile");
+                            shots[i][p]=reader.ReadBytes(length);
+                        }
+                    }
+                    if(memory.Position!=memory.Length)throw new InvalidDataException("Trailing media bytes");
+                    return new MediaPack(info.sha256,shots);
+                }
+            }
+        }
+        public TileBatch Decode(int phase,int[] panels){
+            var tiles=new Dictionary<int,Bitmap>();
+            try{
+                foreach(int p in panels.Distinct()){
+                    int w=p==1?3840:1920,h=p==1?2160:1080;
+                    using(var stream=new MemoryStream(shots[phase][p-1],false))
+                    using(var image=Image.FromStream(stream,false,true)){
+                        if(image.Width!=w||image.Height!=h)throw new InvalidDataException("Wrong native tile size");
+                        var bitmap=new Bitmap(w,h,PixelFormat.Format24bppRgb);tiles.Add(p,bitmap);
+                        using(var g=Graphics.FromImage(bitmap))g.DrawImageUnscaled(image,0,0);
+                    }
+                }
+                return new TileBatch(Hash,phase,tiles);
+            }catch{foreach(var b in tiles.Values)b.Dispose();throw;}
+        }
+    }
+    static class WallMotion {
+        // Every output receives the same tick and phase; physical x positions
+        // determine where a single light sweep appears across the installation.
+        public static int Tick(double elapsed){return (int)(Math.Max(0,elapsed)*20)%120;}
+        public static Rectangle Strip(Size size){return new Rectangle(0,Math.Max(0,size.Height-Math.Max(18,size.Height/32)),size.Width,Math.Max(18,size.Height/32));}
+        public static void Draw(Graphics g,Size size,int panel,int tick){
+            if(tick<0)return;
+            var band=Strip(size);var tile=Art.CampaignBounds(panel);
+            float world=-400+tick/119f*2720f;
+            float local=(world-tile.X)*size.Width/tile.Width;
+            float radius=260f*size.Width/tile.Width;
+            if(local+radius<0||local-radius>size.Width)return;
+            // Paint only a thin accent strip, never a full-screen transparent layer.
+            using(var brush=new System.Drawing.Drawing2D.LinearGradientBrush(new RectangleF(local-radius,band.Top,2*radius,Math.Max(1,band.Height)),Color.Transparent,Color.Transparent,0f)){
+                var blend=new System.Drawing.Drawing2D.ColorBlend();
+                blend.Colors=new[]{Color.Transparent,Color.FromArgb(210,255,223,150),Color.Transparent};
+                blend.Positions=new[]{0f,.5f,1f};brush.InterpolationColors=blend;
+                g.FillRectangle(brush,local-radius,band.Top+band.Height/3f,2*radius,Math.Max(2,band.Height/4f));
+            }
+        }
+    }
+}
