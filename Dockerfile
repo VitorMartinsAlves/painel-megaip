@@ -2,7 +2,7 @@ FROM node:22-bookworm-slim AS campaign-svg
 WORKDIR /art
 COPY static/display.js static/display.js
 COPY campaigns/ campaigns/
-COPY tools/render_campaigns.js tools/render_campaigns.js
+COPY tools/render_campaigns.js tools/christmas_art.js tools/
 RUN node tools/render_campaigns.js /art/svg
 
 FROM python:3.12-slim AS campaign-render

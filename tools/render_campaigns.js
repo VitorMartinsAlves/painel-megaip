@@ -4,6 +4,7 @@
 const fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 function el(tag){return {tag,attrs:{},children:[],textContent:"",setAttribute(k,v){this.attrs[k]=String(v)},append(...nodes){this.children.push(...nodes)},replaceChildren(...nodes){this.children=nodes}}}
 const ctx=vm.createContext({document:{getElementById:()=>el("div"),createElementNS:(_,tag)=>el(tag)},location:{pathname:"/display/1"},console});
+const christmasArt=require("./christmas_art");
 const source=fs.readFileSync("static/display.js","utf8");
 vm.runInContext(source.slice(0,source.indexOf("let signature=null;")),ctx);
 const escape=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
@@ -35,7 +36,8 @@ for(const name of fs.readdirSync("campaigns").filter(s=>s.endsWith(".json")).sor
    ctx.panelId=p;ctx.sample=sample;
    const svg=vm.runInContext("dynamicFrame(panelId,scene,sample)",ctx);
    svg.attrs.width=p===1?3840:1920;svg.attrs.height=p===1?2160:1080;
-   fs.writeFileSync(path.join(out,obj.id+"-"+i+"-"+p+".svg"),serialize(svg));
+   const plate=obj.id==="christmas"?christmasArt(p,i,vm.runInContext("monthlyLogo",ctx)):serialize(svg);
+   fs.writeFileSync(path.join(out,obj.id+"-"+i+"-"+p+".svg"),plate);
   }
  }
  index.push({id:obj.id,loop:scene.loop_seconds,starts});
