@@ -75,6 +75,15 @@ namespace MegaIP {
                 Fallbacks++;g.DrawImage(bitmap,clip,clip,GraphicsUnit.Pixel);
             }else{Fallbacks++;g.DrawImage(bitmap,new Rectangle(Point.Empty,destination));}
         }
+        public void PaintAlpha(Graphics g,Size destination,Rectangle clip,float alpha){
+            if(disposed||clip.Width<=0||clip.Height<=0||alpha<=0)return;
+            if(alpha>=1){Paint(g,destination,clip);return;}
+            var src=new RectangleF(clip.X*Width/(float)destination.Width,clip.Y*Height/(float)destination.Height,clip.Width*Width/(float)destination.Width,clip.Height*Height/(float)destination.Height);
+            using(var attributes=new ImageAttributes()){
+                var matrix=new ColorMatrix();matrix.Matrix33=alpha;attributes.SetColorMatrix(matrix);
+                g.DrawImage(bitmap,clip,src.X,src.Y,src.Width,src.Height,GraphicsUnit.Pixel,attributes);
+            }
+        }
         public void Dispose(){if(disposed)return;disposed=true;bitmap.Dispose();if(dib!=IntPtr.Zero){DeleteObject(dib);dib=IntPtr.Zero;}}
     }
 
