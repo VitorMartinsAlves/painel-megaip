@@ -47,6 +47,9 @@ const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),asse
   await page.locator('[data-nav="integration"]').click();
   await wait("#ixc-mode");
   assert.equal(await page.locator("#campaign-preview").getAttribute("src"),null);
+  await page.locator('[data-nav="diagnostics"]').click();
+  await wait("#page-title-diagnostics");
+  await page.waitForFunction(()=>document.getElementById("diagnostics-status").textContent.includes("Nenhuma telemetria"));
   await page.locator('[data-nav="backup"]').click();
   await wait("#backup-file");
   assert.equal(await page.locator('a[href="/api/backup/export"]').count(),1);

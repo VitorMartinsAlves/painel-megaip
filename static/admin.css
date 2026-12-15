@@ -11,3 +11,5 @@ button,input,select,.backup-link{border:1px solid #405046;background:#222c25;col
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 
 .workspace-page h1:focus{outline:none}.campaign-config>p:last-child{margin-top:16px}.backup-section>.heading{margin-bottom:12px}.sidebar nav a span:first-of-type{flex:1}#status:empty{display:none}
+
+.diagnostics-card{margin-top:20px;border:1px solid var(--border);border-radius:10px;padding:16px}.diagnostics-card>p{margin:5px 0 14px}.diagnostics-metrics{margin:15px 0;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px}.diagnostics-metrics .metric{padding:13px}.diagnostics-metrics .metric strong{font-size:22px;overflow-wrap:anywhere}

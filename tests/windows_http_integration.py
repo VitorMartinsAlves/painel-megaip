@@ -37,6 +37,15 @@ with tempfile.TemporaryDirectory() as folder:
             media=request("/api/state")["campaign_media"]["christmas"]
             assert media["starts"]==[0,6,19] and media["loop_seconds"]==30
             subprocess.run([str(exe), "--probe-media", url], check=True, timeout=90)
+            stress=Path(folder)/"wall-stress.json"
+            subprocess.run([str(exe), "--stress-wall", url, str(stress)], check=True, timeout=90)
+            result=json.loads(stress.read_text(encoding="utf-8-sig"))
+            assert result["panels"]==13 and result["pixels"]==33177600 and result["frames"]==60
+            assert result["blits"]+result["fallbacks"]>=26
+            print("Synthetic 13-screen stress:",result,flush=True)
+            subprocess.run([str(exe), "--probe-diagnostics", url], check=True, timeout=20)
+            report=request("/api/player/diagnostics")["clients"][0]["report"]
+            assert report["configured"]==13 and report["protocol"]==1
             request("/api/campaign", {"kind":"christmas","duration_minutes":1}, "PUT", token)
             subprocess.run([str(exe), "--media-loop-test", url], check=True, timeout=35)
     finally:
