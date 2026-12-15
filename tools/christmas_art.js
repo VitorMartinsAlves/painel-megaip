@@ -20,7 +20,7 @@ function art(panel,act,logo){
    const scale=Math.min(1,424/Math.max(1,est));
    push('<text x="'+x+'" y="'+y+'" fill="'+color+'" opacity="'+opacity+'" text-anchor="middle" font-family="'+family+'" font-size="'+f(size*scale)+'" font-weight="'+weight+'" letter-spacing="'+spacing+'">'+E(value)+'</text>');
  };
- let seed=314159+act*17;
+ let seed=314159; // fixed stars and foliage across all cuts; no visual popping
  const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
  const star=(x,y,r,op=1)=>{
    glow(x,y,r*3.2,op*.5);
@@ -46,6 +46,51 @@ function art(panel,act,logo){
      line(bx,by,ex,ey,["#164f37","#237b4e","#43815a","#6b9b66"][Math.floor(random()*4)],.9+random()*.55,.85);
     }
    }
+ };
+ const jewel=(x,y,r,kind=0)=>{
+   // A shaded sphere, two reflected softboxes, engraved meridians and a metal cap.
+   const color=["url(#ruby)","url(#goldSphere)","url(#emerald)"][kind];
+   push('<ellipse cx="'+x+'" cy="'+f(y+r*1.19)+'" rx="'+f(r*.85)+'" ry="'+f(r*.12)+'" fill="url(#shadow)"/>');
+   line(x,y-r-115,x,y-r-8,"#d6b576",1.4,.78);
+   rect(x-r*.19,y-r-8,r*.38,12,"url(#metal)",3);
+   circle(x,y,r,color);
+   circle(x-r*.33,y-r*.37,r*.52,"url(#reflection)",.78);
+   path("M"+f(x-r*.88)+" "+f(y-r*.12)+" Q"+x+" "+f(y+r*.6)+" "+f(x+r*.88)+" "+f(y-r*.12),"none","#f5d68c",1.6,.63);
+   path("M"+f(x-r*.83)+" "+f(y+r*.25)+" Q"+x+" "+f(y+r*.84)+" "+f(x+r*.83)+" "+f(y+r*.25),"none","#f5d68c",1.1,.45);
+   path("M"+x+" "+f(y-r*.93)+" C"+f(x-r*.57)+" "+f(y-r*.55)+" "+f(x-r*.57)+" "+f(y+r*.55)+" "+x+" "+f(y+r*.93),"none","#ffe1a3",1.1,.38);
+   path("M"+f(x-r*.73)+" "+f(y-r*.28)+" Q"+f(x-r*.64)+" "+f(y-r*.65)+" "+f(x-r*.21)+" "+f(y-r*.8),"none","#fff4d5",3,.82);
+   star(x+r*.57,y-r*.62,8,.85);
+ };
+ const pedestal=(x,y,w)=>{
+   push('<ellipse cx="'+x+'" cy="'+(y+23)+'" rx="'+w+'" ry="27" fill="url(#shadow)"/>');
+   path("M"+(x-w)+" "+y+" A"+w+" 24 0 0 0 "+(x+w)+" "+y+" L"+(x+w)+" "+(y+14)+" A"+w+" 24 0 0 1 "+(x-w)+" "+(y+14)+"Z","url(#plinthSide)");
+   push('<ellipse cx="'+x+'" cy="'+y+'" rx="'+w+'" ry="24" fill="url(#plinthTop)" stroke="#bf9957" stroke-width="1.2"/>');
+   push('<ellipse cx="'+x+'" cy="'+y+'" rx="'+(w-10)+'" ry="19" fill="none" stroke="#f1d291" stroke-opacity=".35"/>');
+ };
+ const sculptedTree=(x,y)=>{
+   glow(x,y+97,210,.55);
+   pedestal(x,y+185,122);
+   // Back-to-front tapered, curved, shaded tiers: the light is painted, not calculated by the player.
+   for(let j=8;j>=0;j--){
+     const yy=y+7+j*17,w=15+j*12,h=37+j*1.6;
+     const d="M"+x+" "+yy+" C"+f(x-w*.26)+" "+f(yy+h*.38)+" "+f(x-w*.82)+" "+f(yy+h*.75)+" "+f(x-w)+" "+f(yy+h)+" Q"+x+" "+f(yy+h+20)+" "+f(x+w)+" "+f(yy+h)+" C"+f(x+w*.82)+" "+f(yy+h*.75)+" "+f(x+w*.26)+" "+f(yy+h*.38)+" "+x+" "+yy+"Z";
+     path(d,"url(#treeFacet)","#164f40",.7);
+     path("M"+f(x-w)+" "+f(yy+h)+" Q"+x+" "+f(yy+h+20)+" "+f(x+w)+" "+f(yy+h),"none","#a1c69a",1.4,.44);
+   }
+   // A helix alternates illuminated front arcs and dark back arcs.
+   for(let j=0;j<5;j++){
+     const yy=y+27+j*28,w=24+j*18;
+     path("M"+(x+w)+" "+(yy+9)+" Q"+x+" "+(yy-19)+" "+(x-w)+" "+(yy+6),"none","#71552a",2,.67);
+     path("M"+(x-w)+" "+(yy+6)+" Q"+(x-8)+" "+(yy+38)+" "+(x+w)+" "+(yy+9),"none","#8e5c27",5,.85);
+     path("M"+(x-w)+" "+(yy+5)+" Q"+(x-8)+" "+(yy+34)+" "+(x+w)+" "+(yy+8),"none","#f8d68d",2.3,.95);
+   }
+   for(let i=0;i<34;i++){
+     const yy=y+29+random()*147,w=(yy-y)*.53,xx=x+(random()*2-1)*w,r=2+random()*4;
+     circle(xx,yy,r,i%4===0?"url(#ruby)":"url(#goldSphere)");
+     if(i%3===0)glow(xx,yy,10,.65);
+   }
+   const pts=Array.from({length:10},(_,i)=>{const angle=-Math.PI/2+i*Math.PI/5,r=i%2?7:18;return f(x+Math.cos(angle)*r)+","+f(y+Math.sin(angle)*r-2)}).join(" ");
+   glow(x,y,50,.75);push('<polygon points="'+pts+'" fill="url(#metal)" stroke="#ffedbb" stroke-width=".8"/>');
  };
  const tree=(x,y)=>{
    // Dense branches, layered light, and a thin ribbon instead of flat triangles.
@@ -79,6 +124,16 @@ function art(panel,act,logo){
    star(x+w*.5,y,6,.8);
  };
  const defs='<defs>'+
+ '<radialGradient id="ruby" cx=".28" cy=".20" r=".83"><stop stop-color="#ffddce"/><stop offset=".20" stop-color="#d94749"/><stop offset=".48" stop-color="#8c142d"/><stop offset=".82" stop-color="#3d071c"/><stop offset="1" stop-color="#b44c53"/></radialGradient>'+
+ '<radialGradient id="goldSphere" cx=".27" cy=".18" r=".86"><stop stop-color="#fffde2"/><stop offset=".24" stop-color="#f3cb70"/><stop offset=".53" stop-color="#a76c24"/><stop offset=".84" stop-color="#503017"/><stop offset="1" stop-color="#d6a54b"/></radialGradient>'+
+ '<radialGradient id="emerald" cx=".27" cy=".18" r=".86"><stop stop-color="#c1f2c0"/><stop offset=".27" stop-color="#46956b"/><stop offset=".64" stop-color="#0c493d"/><stop offset=".86" stop-color="#03231f"/><stop offset="1" stop-color="#3d8866"/></radialGradient>'+
+ '<radialGradient id="reflection"><stop stop-color="#fffdf0" stop-opacity=".63"/><stop offset="1" stop-color="#fffdf0" stop-opacity="0"/></radialGradient>'+
+ '<radialGradient id="shadow"><stop stop-color="#000" stop-opacity=".68"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>'+
+ '<linearGradient id="treeFacet"><stop stop-color="#052820"/><stop offset=".22" stop-color="#236a48"/><stop offset=".43" stop-color="#6caa75"/><stop offset=".64" stop-color="#205a43"/><stop offset=".86" stop-color="#07382e"/><stop offset="1" stop-color="#0b241e"/></linearGradient>'+
+ '<linearGradient id="plinthTop" x2="0" y2="1"><stop stop-color="#52664a"/><stop offset="1" stop-color="#152c24"/></linearGradient>'+
+ '<linearGradient id="plinthSide"><stop stop-color="#0a1713"/><stop offset=".4" stop-color="#8c6b3d"/><stop offset=".7" stop-color="#473926"/><stop offset="1" stop-color="#0a1713"/></linearGradient>'+
+ '<radialGradient id="halo"><stop stop-color="#d4ae67" stop-opacity=".25"/><stop offset=".65" stop-color="#937236" stop-opacity=".08"/><stop offset="1" stop-color="#937236" stop-opacity="0"/></radialGradient>'+
+ '<linearGradient id="mountain" x2="0" y2="1"><stop stop-color="#235b50"/><stop offset="1" stop-color="#061f1a"/></linearGradient>'+
  '<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#020a09"/><stop offset=".52" stop-color="#0b3125"/><stop offset="1" stop-color="#020d0b"/></linearGradient>'+
  '<radialGradient id="forest"><stop stop-color="#377e4c" stop-opacity=".48"/><stop offset=".5" stop-color="#105034" stop-opacity=".25"/><stop offset="1" stop-color="#03140d" stop-opacity="0"/></radialGradient>'+
  '<radialGradient id="light"><stop stop-color="#ffe4a4" stop-opacity=".78"/><stop offset=".16" stop-color="#efb858" stop-opacity=".37"/><stop offset="1" stop-color="#ad7022" stop-opacity="0"/></radialGradient>'+
@@ -91,6 +146,15 @@ function art(panel,act,logo){
  rect(0,0,1920,1266,"url(#bg)");
  push('<ellipse cx="960" cy="870" rx="900" ry="640" fill="url(#forest)"/>');
  push('<ellipse cx="960" cy="200" rx="475" ry="280" fill="url(#forest)"/>');
+ // Atmospheric depth: distant mountain silhouettes, illuminated horizon and scattered bokeh.
+ for(let row=0;row<3;row++){
+   const base=775+row*205;
+   path("M0 "+(base+50)+" L0 "+base+" Q130 "+(base-78)+" 280 "+(base-26)+" T550 "+(base-24)+" T830 "+(base-38)+" T1100 "+(base-15)+" T1440 "+(base-68)+" T1920 "+(base-7)+" L1920 "+(base+135)+" L0 "+(base+135)+"Z","url(#mountain)","none",1,.32+row*.09);
+ }
+ for(let i=0;i<42;i++){
+   const x=random()*1920,y=450+random()*810,r=8+random()*34;
+   circle(x,y,r,"url(#halo)",.36+random()*.34);
+ }
  // Continuous, subtle star field and luminous sweeping lines behind the text.
  for(let i=0;i<210;i++){let x=random()*1920,y=random()*1266,r=.5+random()*2.8;circle(x,y,r,i%4===0?"#f0c77d":"#f5f0dc",.12+random()*.43);if(i%23===0)glow(x,y,22+random()*30,.2);}
  for(let i=0;i<4;i++){
@@ -99,6 +163,8 @@ function art(panel,act,logo){
  }
  // Top screen: brand art and a restrained frame, separate from the lower wall.
  rect(602,18,716,396,"#071a13",18);
+ glow(960,204,330,.52);
+ for(let j=0;j<3;j++)push('<ellipse cx="960" cy="204" rx="'+(325-j*20)+'" ry="'+(176-j*12)+'" fill="none" stroke="#b99552" stroke-width="'+(j===0?1.5:.7)+'" stroke-opacity="'+(.22+j*.08)+'"/>');
  push('<rect x="602" y="18" width="716" height="396" rx="18" fill="url(#forest)" stroke="#a98543" stroke-width="1.5"/>');
  push('<rect x="612" y="28" width="696" height="376" rx="13" fill="none" stroke="#d2ad66" stroke-opacity=".38"/>');
  for(const x of [636,1284]){
@@ -113,12 +179,22 @@ function art(panel,act,logo){
    const sign=x<960?1:-1;
    for(let i=0;i<6;i++){branch(x-sign*35,462+i*9,sign*(185-i*14),70+i*7,.92);branch(x-sign*35,462+i*9,sign*(52+i*7),130-i*9,.75);}
  }
- ornament(145,570,49,true);ornament(312,590,37);ornament(1608,590,37);ornament(1775,570,49,true);
- tree(240,758);tree(1680,758);
+ // Three camera-like cuts, with the same visual anchors and different foreground sculptures.
+ const palettes=[[0,1],[1,2],[2,0]];
+ const [left,right]=palettes[act]||palettes[1];
+ jewel(155,577,act===0?88:71,left);jewel(328,608,act===0?52:62,right);
+ jewel(1592,608,act===0?52:62,left);jewel(1765,577,act===0?88:71,right);
+ for(const x of [240,1680]){
+   glow(x,858,177,.32);
+   if(act===0){tree(x,758);pedestal(x,950,116);}
+   else {sculptedTree(x,758);}
+ }
  for(const x of [84,1836]){star(x,764,11,.8);star(x,950,10,.75);}
  glow(220,1170,154,.45);glow(1700,1170,154,.45);
- gift(82,1112,115,100,true);gift(232,1141,116,80,false);
- gift(1538,1141,116,80,false);gift(1695,1112,115,100,true);
+ for(const x of [240,1680])pedestal(x,1210,158);
+ gift(82,1102,act===2?135:115,100,true);gift(232,1131,116,80,false);
+ gift(1538,1131,116,80,false);gift(1695,1102,act===2?135:115,100,true);
+ jewel(193,1070,32,1);jewel(1727,1070,32,1);
  for(const x of [34,1886])for(let i=0;i<5;i++)branch(x,1245-i*7,(x<960?1:-1)*(130-i*12),-20-i*4,.75);
  // Center cells use a single, readable hierarchy and three distinct acts.
  const acts=[
@@ -129,7 +205,16 @@ function art(panel,act,logo){
  const words=acts[act]||acts[1];
  for(let col=0;col<2;col++){
    const x=720+480*col;
+   // Embossed lettering and nested Art Deco frames respect the actual bezels.
+   for(const cy of [591,861,1131]){
+     push('<rect x="'+(x-213)+'" y="'+(cy-110)+'" width="426" height="220" rx="18" fill="url(#halo)" stroke="#c5a262" stroke-opacity=".28"/>');
+     for(const side of [-1,1]){
+       path("M"+(x+side*196)+" "+(cy-92)+" l"+(-side*25)+" 0 m"+(side*25)+" 0 v25","none","#d9b977",1.3,.68);
+       path("M"+(x+side*196)+" "+(cy+92)+" l"+(-side*25)+" 0 m"+(side*25)+" 0 v-25","none","#d9b977",1.3,.68);
+     }
+   }
    glow(x,595,190,.18);
+   text(x+2,616,words[0][col],act===1?126:86,{spacing:1,color:"#21160d"});
    text(x,612,words[0][col],act===1?126:86,{spacing:1});
    line(x-152,651,x+152,651,"#d3ad66",1.1,.72);
    star(x,651,9,.9);
@@ -138,9 +223,12 @@ function art(panel,act,logo){
    line(x-108,1171,x+108,1171,"#a98b52",.9,.65);
  }
  for(const [x,y] of [[492,480],[1428,480],[492,747],[1428,747],[492,1003],[1428,1003]])star(x,y,7,.8);
- // A thin bottom rail is the only area animated continuously by the native
- // player. The actual light sweep is time-synchronized across all outputs.
- line(30,1249,1890,1249,"#a88745",1.2,.7);
+ // Fibre-optic rails aligned with the native player's bounded motion strip on every screen.
+ for(const [left,top,w,h] of [bounds(1),...P.map(bounds)]){
+   const yy=top+h-h/64;
+   line(left+18,yy,left+w-18,yy,"#927044",.9,.65);
+   for(let j=1;j<8;j++)circle(left+w*j/8,yy,1.25,"#f5d69b",.54);
+ }
  const [x,y,w,h]=bounds(panel);
  const width=panel===1?3840:1920,height=panel===1?2160:1080;
  return '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="'+[x,y,w,h].join(" ")+'" width="'+width+'" height="'+height+'">'+defs+a.join("")+'</svg>';

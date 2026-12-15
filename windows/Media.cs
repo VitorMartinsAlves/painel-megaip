@@ -111,7 +111,18 @@ namespace MegaIP {
                 var blend=new System.Drawing.Drawing2D.ColorBlend();
                 blend.Colors=new[]{Color.Transparent,Color.FromArgb(210,255,223,150),Color.Transparent};
                 blend.Positions=new[]{0f,.5f,1f};brush.InterpolationColors=blend;
-                g.FillRectangle(brush,local-radius,band.Top+band.Height/3f,2*radius,Math.Max(2,band.Height/4f));
+                g.FillRectangle(brush,local-radius,band.Top+band.Height*.43f,2*radius,Math.Max(2,band.Height*.14f));
+                // Small moving specular highlights share the world coordinate and tick.
+                // They stay inside the existing dirty strip and sweep rectangle.
+                for(int i=-2;i<=2;i++){
+                    float px=local+i*radius*.31f;
+                    if(px<0||px>size.Width)continue;
+                    float pulse=.45f+.55f*(float)Math.Abs(Math.Sin((tick+i*11)*.19));
+                    float ry=Math.Max(2,band.Height*.34f*pulse),rx=ry*1.5f,py=band.Top+band.Height*.5f;
+                    using(var sparkle=new SolidBrush(Color.FromArgb((int)(160+90*pulse),255,239,191))){
+                        g.FillPolygon(sparkle,new[]{new PointF(px,py-ry),new PointF(px+rx*.18f,py-ry*.18f),new PointF(px+rx,py),new PointF(px+rx*.18f,py+ry*.18f),new PointF(px,py+ry),new PointF(px-rx*.18f,py+ry*.18f),new PointF(px-rx,py),new PointF(px-rx*.18f,py-ry*.18f)});
+                    }
+                }
             }
         }
     }
