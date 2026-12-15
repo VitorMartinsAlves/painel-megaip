@@ -243,6 +243,39 @@ function normalFrame(){
  if(lastState?.data)screen.replaceChildren(panelFrame(lastState.data,lastState.mapping,panel));
  else if(panel!==1)screen.replaceChildren(emptyMonthly());
 }
+function previewGameMotion(){
+ const svg=node("svg",{viewBox:"0 0 1920 1266",class:"campaign-preview-motion","aria-hidden":"true"});
+ const defs=node("defs"),clip=node("clipPath",{id:"game-preview-motion-bands"});
+ for(const p of [1,...physicalPanels]){
+   const [x,y,w,h]=campaignBounds(p),sky=p===1||y===456,band=sky?h*.07:h/32;
+   clip.append(node("rect",{x,y:sky?y:y+h-band,width:w,height:band}));
+ }
+ defs.append(clip);
+ for(const [id,color,alpha] of [["preview-aurora","#3af7b8",.24],["preview-mist","#8fc2ff",.22],["preview-snow","#eef8ff",.88]]){
+   const g=node("radialGradient",{id});
+   g.append(node("stop",{offset:"0%","stop-color":color,"stop-opacity":alpha}),node("stop",{offset:"100%","stop-color":color,"stop-opacity":0}));
+   defs.append(g);
+ }
+ svg.append(defs);
+ const masked=node("g",{"clip-path":"url(#game-preview-motion-bands)"});
+ for(let depth=0;depth<3;depth++){
+   const layer=node("g",{class:"campaign-depth-"+depth});
+   for(const row of [0,456,726,996]){
+     if(depth<2&&row!==0&&row!==456)continue;
+     const height=row===0?432:270,band=depth<2||row===0||row===456?height*.07:height/32;
+     const top=row===0||row===456?row:row+height-band;
+     for(let i=0;i<(depth===0?8:depth===1?13:62);i++){
+       const x=((i*137.507764+depth*91.7)*(depth===2?2.31:4.13))%1920;
+       const y=top+(.12+.76*((i*.618033988)%1))*band;
+       const rx=depth===0?80:depth===1?53:1.5+(i%4)*.35;
+       layer.append(node("ellipse",{cx:x,cy:y,rx,ry:depth<2?band*.3:rx,fill:"url(#preview-"+["aurora","mist","snow"][depth]+")"}));
+     }
+   }
+   masked.append(layer);
+ }
+ svg.append(masked);
+ return svg;
+}
 function animateCampaign(){
  const now=Date.now()/1000,dt=Math.min(.25,Math.max(0,now-lastTick/1000));lastTick=Date.now();
  if(panel===0){
@@ -259,7 +292,8 @@ function animateCampaign(){
       const old=screen.querySelector(".campaign-preview-frame.current");
       if(!old)screen.replaceChildren();
       img.style.opacity=old?"0":"1";img.classList.add("current");screen.append(img);
-      if(old){old.classList.remove("current");requestAnimationFrame(()=>requestAnimationFrame(()=>{img.style.opacity="1";old.style.opacity="0";}));setTimeout(()=>old.remove(),1500);}
+      if((new URLSearchParams(location.search).get("scene")||"christmas")==="christmas"&&!screen.querySelector(".campaign-preview-motion"))screen.append(previewGameMotion());
+      if(old){old.classList.remove("current");requestAnimationFrame(()=>requestAnimationFrame(()=>{img.style.opacity="1";}));setTimeout(()=>old.remove(),1500);}
     };
     img.onerror=()=>{if(requested===previewPhase)previewPhase=-1;};
     img.src="/api/campaign/media-preview/"+previewMedia.sha256+"/"+phase;
