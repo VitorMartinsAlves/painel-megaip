@@ -29,18 +29,20 @@ function renderRoute(focus=false){
  for(const el of document.querySelectorAll("[data-page]"))el.hidden=el.dataset.page!==pageId;
  for(const el of document.querySelectorAll("[data-nav]")){if(el.dataset.nav===pageId)el.setAttribute("aria-current","page");else el.removeAttribute("aria-current");}
  $("breadcrumb-current").textContent=pageNames[pageId];
+ $("status").textContent=changed?"":$("status").textContent;
  document.title="Mega IP | "+pageNames[pageId];
  const preview=$("preview");
  if(pageId==="screens"&&!$("editor").hidden){const url="/display/"+selectedPanel;if(preview.getAttribute("src")!==url)preview.src=url;}
  else if(preview.hasAttribute("src"))preview.removeAttribute("src");
  updateCampaignPreview();
- if(focus&&changed){window.scrollTo(0,0);$("page-title-"+pageId).focus({preventScroll:true});}
+ if(focus&&changed&&!$("editor").hidden){window.scrollTo(0,0);$("page-title-"+pageId).focus({preventScroll:true});}
 }
 window.addEventListener("hashchange",()=>renderRoute(true));
 function refreshDraftUI(){
  const count=drafts.size,monthly=count-(drafts.has(1)?1:0);
- $("draft-banner").hidden=count===0;
- $("draft-count").textContent=count===1?"1 painel com rascunho":count+" painéis com rascunhos";
+ $("draft-banner").hidden=count===0&&!scheduleDirty;
+ $("draft-count").textContent=(count?(count===1?"1 painel com rascunho":count+" painéis com rascunhos"):"")+(scheduleDirty?(count?" · ":"")+"Programação não salva":"");
+ $("nav-schedule-draft").hidden=!scheduleDirty;
  for(const [id,n] of [["indicators",monthly],["consolidated",drafts.has(1)?1:0]]){const el=$("nav-draft-"+id);el.hidden=!n;el.textContent=n;}
  for(const p of [1,...panels]){
   const el=$("publication"+p);const visible=publishedData?.published?.[String(p)]!==false;
@@ -273,13 +275,13 @@ async function refreshCampaign(reset=false){
  if(reset||!scheduleDirty&&!document.activeElement?.closest(".campaign-config")&&document.activeElement!==$("campaign-scene")){
   const s=campaignOptions.schedule,sel=$("campaign-scene");sel.replaceChildren(...campaignOptions.catalog.map(c=>new Option(c.title,c.id)));
   sel.value=s.scene_id;$("campaign-from").value=localDate(s.start_at);$("campaign-to").value=localDate(s.end_at);
-  $("campaign-interval").value=s.interval_seconds/60;$("campaign-seconds").value=s.duration_seconds;$("campaign-enabled").checked=s.enabled;updateCampaignPreview();scheduleDirty=false;
+  $("campaign-interval").value=s.interval_seconds/60;$("campaign-seconds").value=s.duration_seconds;$("campaign-enabled").checked=s.enabled;updateCampaignPreview();scheduleDirty=false;refreshDraftUI();
  }
  showCampaign();
 }
 for(const id of ["campaign-scene","campaign-from","campaign-to","campaign-interval","campaign-seconds","campaign-enabled"]){
- $(id).onchange=()=>{scheduleDirty=true;if(id==="campaign-scene")updateCampaignPreview();};
- $(id).oninput=()=>{scheduleDirty=true;};
+ $(id).onchange=()=>{scheduleDirty=true;refreshDraftUI();if(id==="campaign-scene")updateCampaignPreview();};
+ $(id).oninput=()=>{scheduleDirty=true;refreshDraftUI();};
 }
 $("campaign-save").onclick=async()=>{
  if(busy||checkingIXC)return;
