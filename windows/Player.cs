@@ -570,7 +570,7 @@ namespace MegaIP {
     sealed class PanelForm : Form {
         readonly int panel;readonly string identify;readonly Action quit;
         Snapshot data;bool offline=true;string signature="";bool allowClose;
-        NativeTile campaignTile,previousTile;int accent=-1;float reveal=1;
+        NativeTile campaignTile,previousTile;int accent=-1;float reveal=1;bool cinematic;
         public PanelForm(Screen screen,int panel,string identify,Action quit){
             this.panel=panel;this.identify=identify;this.quit=quit;
             FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.Manual;
@@ -591,21 +591,21 @@ namespace MegaIP {
         }
         protected override void OnPaintBackground(PaintEventArgs e){}
         // Set every form's immutable frame before any form is painted.
-        public void SetMedia(NativeTile tile,NativeTile previous,float progress,int tick){
+        public void SetMedia(NativeTile tile,NativeTile previous,float progress,int tick,bool cinematicMode=false){
             var oldTile=campaignTile;
             bool changed=tile!=campaignTile||previous!=previousTile;
-            float old=reveal;int oldTick=accent;
-            campaignTile=tile;previousTile=previous;reveal=progress;accent=tick;
+            float old=reveal;int oldTick=accent;bool oldMode=cinematic;
+            campaignTile=tile;previousTile=previous;reveal=progress;accent=tick;cinematic=cinematicMode;
             if(changed||old>progress){
-                if(progress==0&&previous==oldTile&&old>=1){var strip=WallMotion.Dirty(ClientSize,panel,oldTick);if(strip.Width>0&&strip.Height>0)Invalidate(strip);return;}
+                if(progress==0&&previous==oldTile&&old>=1){var strip=WallMotion.Dirty(ClientSize,panel,oldTick,oldMode);if(strip.Width>0&&strip.Height>0)Invalidate(strip);return;}
                 if(progress==1&&old==1&&tile==oldTile)return;
                 Invalidate();return;
             }
             if(progress!=old){
                 int a=(int)(ClientSize.Height*old),b=(int)(ClientSize.Height*progress);
                 if(b>a)Invalidate(new Rectangle(0,a,ClientSize.Width,b-a));
-            }else if(tick!=oldTick&&tile!=null&&progress>=1){
-                var before=WallMotion.Dirty(ClientSize,panel,oldTick);var after=WallMotion.Dirty(ClientSize,panel,tick);
+            }else if((tick!=oldTick||cinematic!=oldMode)&&tile!=null&&progress>=1){
+                var before=WallMotion.Dirty(ClientSize,panel,oldTick,oldMode);var after=WallMotion.Dirty(ClientSize,panel,tick,cinematic);
                 if(before.Width>0&&before.Height>0)Invalidate(before);if(after.Width>0&&after.Height>0)Invalidate(after);
             }
         }
@@ -624,7 +624,7 @@ namespace MegaIP {
             var bottom=Rectangle.Intersect(e.ClipRectangle,new Rectangle(0,y,ClientSize.Width,ClientSize.Height-y));
             PaintMedia(e.Graphics,campaignTile,top);
             if(reveal<1)PaintMedia(e.Graphics,previousTile,bottom);
-            if(campaignTile!=null&&reveal>=1&&e.ClipRectangle.IntersectsWith(WallMotion.Strip(ClientSize)))WallMotion.Draw(e.Graphics,ClientSize,panel,accent);
+            if(campaignTile!=null&&reveal>=1&&e.ClipRectangle.IntersectsWith(WallMotion.Region(ClientSize,panel,cinematic)))WallMotion.Draw(e.Graphics,ClientSize,panel,accent,cinematic);
         }
         public void Apply(Snapshot next,bool disconnected){
             string sig=Protocol.Signature(next,panel);
@@ -746,11 +746,12 @@ namespace MegaIP {
             mediaWorker.RunWorkerAsync(new Tuple<MediaInfo,int,MediaPack>(info,phase,mediaPack));
         }
         [DllImport("dwmapi.dll")] static extern int DwmFlush();
+        bool ChristmasMotion {get{return state!=null&&state.campaign!=null&&state.campaign.kind=="christmas";}}
         void Present(TileBatch current,TileBatch previous,float progress,int tick){
             var watch=System.Diagnostics.Stopwatch.StartNew();
             // Paint all windows from the same immutable phase, then commit the
             // complete batch before the next timer tick. No queued mutable bitmap.
-            foreach(var f in forms.Values)f.SetMedia(current==null?null:current.Tile(f.Panel),previous==null?null:previous.Tile(f.Panel),progress,tick);
+            foreach(var f in forms.Values)f.SetMedia(current==null?null:current.Tile(f.Panel),previous==null?null:previous.Tile(f.Panel),progress,tick,ChristmasMotion);
             foreach(var f in forms.Values)if(!f.IsDisposed)f.Update();
             if(tick<0&&(progress==0||progress==1))try{DwmFlush();}catch{}
             double ms=watch.Elapsed.TotalMilliseconds;meter.Record(ms);
@@ -762,7 +763,7 @@ namespace MegaIP {
         void FinishWipe(){
             reveal=1;wipeClock.Reset();
             if(retiring!=null){
-                foreach(var f in forms.Values)f.SetMedia(shown==null?null:shown.Tile(f.Panel),null,1,-1);
+                foreach(var f in forms.Values)f.SetMedia(shown==null?null:shown.Tile(f.Panel),null,1,-1,ChristmasMotion);
                 retiring.Dispose();retiring=null;
             }
             if(leaving){leaving=false;campaignDisplayed=false;motionClock.Reset();campaignStart=0;lastAccent=-1;}
@@ -858,7 +859,7 @@ namespace MegaIP {
                 if(!identify && !config.monitors.TryGetValue(screen.DeviceName,out panel))continue;
                 var f=new PanelForm(screen,panel,identify?screen.DeviceName:null,Quit);
                 if(!identify)f.Apply(state,offline);
-                f.SetMedia(shown==null?null:shown.Tile(panel),retiring==null?null:retiring.Tile(panel),reveal,lastAccent);
+                f.SetMedia(shown==null?null:shown.Tile(panel),retiring==null?null:retiring.Tile(panel),reveal,lastAccent,ChristmasMotion);
                 forms.Add(screen.DeviceName,f);f.Show();f.Bounds=screen.Bounds;
             }
             if(changed&&!identify){
@@ -893,6 +894,11 @@ namespace MegaIP {
             var mediaTest=new MediaInfo{sha256=new string('a',64),size=100,loop_seconds=28,starts=new[]{0,6,19}};
             if(!mediaTest.Valid()||mediaTest.Phase(0)!=0||mediaTest.Phase(6)!=1||mediaTest.Phase(19)!=2||mediaTest.Phase(28)!=0||WallMotion.Tick(1)!=20)throw new Exception("Media clock");
             var strip=WallMotion.Dirty(new Size(1920,1080),4,25);if(strip.Height>34||strip.Width>1920)throw new Exception("Invalid dirty strip");
+            foreach(int panel in new[]{4,6,5,12,3,13}){
+                var area=WallMotion.Region(new Size(1920,1080),panel,true);
+                if(area.IsEmpty||area.Width*area.Height>1920*1080*.04||area!=WallMotion.Dirty(new Size(1920,1080),panel,25,true))throw new Exception("Christmas motion exceeded pixel budget");
+                using(var bitmap=new Bitmap(1920,1080))using(var graphics=Graphics.FromImage(bitmap))WallMotion.Draw(graphics,bitmap.Size,panel,25,true);
+            }
             var months=Enumerable.Range(1,12).Select(i=>new Month{installed=i*100,cancelled=10,additional=2}).ToArray();
             var snap=new Snapshot{version=1,data=new Data{year=2026,goal=15000,slogan="MEGA IP",footer="12 -10",compare=new[]{9,10},months=months},
                 mapping=Protocol.Panels.Select((p,i)=>new{p,i}).ToDictionary(x=>x.p.ToString(),x=>x.i+1)};
