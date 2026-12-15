@@ -5,12 +5,19 @@ COPY campaigns/ campaigns/
 COPY tools/render_campaigns.js tools/christmas_art.js tools/
 RUN node tools/render_campaigns.js /art/svg
 
+FROM debian:bookworm-slim AS christmas-models
+RUN apt-get update && apt-get install -y --no-install-recommends blender python3 ca-certificates && rm -rf /var/lib/apt/lists/*
+WORKDIR /art
+COPY tools/download_holiday.py tools/render_winter_world.py /art/
+RUN python3 /art/download_holiday.py /art/holiday
+RUN blender -b -t 4 --python-exit-code 1 --python /art/render_winter_world.py -- /art/holiday /art/winter-world.png
+
 FROM python:3.12-slim AS campaign-render
 RUN apt-get update && apt-get install -y --no-install-recommends libcairo2 fonts-dejavu-core fonts-urw-base35 potrace && rm -rf /var/lib/apt/lists/* && pip install --no-cache-dir cairosvg==2.8.2 Pillow==11.3.0
 COPY --from=campaign-svg /art/svg /art/svg
-COPY tools/pack_campaigns.py tools/christmas_photo.py /art/
-RUN cd /art && python -c "from christmas_photo import download_assets; download_assets('/art/photos')"
-ENV CHRISTMAS_ASSETS=/art/photos
+COPY tools/pack_campaigns.py tools/christmas_game.py /art/
+COPY --from=christmas-models /art/winter-world.png /art/winter-world.png
+ENV CHRISTMAS_WORLD=/art/winter-world.png
 RUN python /art/pack_campaigns.py /art/svg /art/media
 
 FROM debian:bookworm-slim AS player-build
