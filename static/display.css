@@ -1,2 +1,11 @@
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000;color:#fff;font-family:Arial,Helvetica,sans-serif}#screen{width:100%;height:100%;display:grid;place-items:center}.waiting{text-align:center;font-size:7vw;font-weight:bold;color:#28db72}.waiting small{font-size:2vw;color:#fff}svg{display:block;width:100%;height:100%;font-family:Arial,Helvetica,sans-serif}#offline{position:fixed;right:1vw;bottom:1vh;background:#ad5900;color:white;font-size:clamp(10px,1.25vw,28px);padding:.5em .8em;border-radius:.3em;z-index:5}[hidden]{display:none!important}
 #screen{position:relative}.campaign-preview-frame{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transition:opacity 1.35s cubic-bezier(.42,0,.58,1);pointer-events:none}.campaign-preview-frame.current{z-index:1}
+
+.campaign-preview-motion{position:absolute;left:50%;top:50%;width:min(100vw,151.658768vh);height:min(100vh,65.9375vw);transform:translate(-50%,-50%);z-index:2;pointer-events:none}
+.campaign-depth-0{animation:game-aurora 15s ease-in-out infinite alternate}
+.campaign-depth-1{animation:game-mist 10s ease-in-out infinite alternate}
+.campaign-depth-2{animation:game-snow 5s ease-in-out infinite alternate}
+@keyframes game-aurora{from{transform:translateX(-12px)}to{transform:translateX(12px)}}
+@keyframes game-mist{from{transform:translateX(-33px)}to{transform:translateX(33px)}}
+@keyframes game-snow{from{transform:translate(-36px,-3px)}to{transform:translate(36px,3px)}}
+@media(prefers-reduced-motion:reduce){.campaign-preview-frame{transition:none}.campaign-preview-motion g{animation:none}}
