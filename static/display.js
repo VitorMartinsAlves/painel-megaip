@@ -249,7 +249,7 @@ function animateCampaign(){
   if(document.hidden)return;
   if(previewMedia){
    const elapsed=(Date.now()-previewEpoch)/1000%previewMedia.loop_seconds;
-   const phase=previewMedia.starts.findLastIndex(v=>v<=elapsed);
+   let phase=0;for(let i=1;i<previewMedia.starts.length;i++)if(previewMedia.starts[i]<=elapsed)phase=i;
    if(phase!==previewPhase){previewPhase=phase;const img=document.createElement("img");img.src="/api/campaign/media-preview/"+previewMedia.sha256+"/"+phase;img.alt="Prévia da campanha nos 13 telões";img.style.cssText="width:100%;height:100%;object-fit:contain";screen.replaceChildren(img);}
   }else if(previewScene)screen.replaceChildren(dynamicFrame(0,previewScene,now));return;
  }

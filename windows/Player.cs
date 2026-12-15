@@ -597,7 +597,7 @@ namespace MegaIP {
             float old=reveal;int oldTick=accent;
             campaignTile=tile;previousTile=previous;reveal=progress;accent=tick;
             if(changed||old>progress){
-                if(progress==0&&previous==oldTile&&old>=1){var strip=WallMotion.Dirty(ClientSize,panel,oldTick);if(!strip.IsEmpty)Invalidate(strip);return;}
+                if(progress==0&&previous==oldTile&&old>=1){var strip=WallMotion.Dirty(ClientSize,panel,oldTick);if(strip.Width>0&&strip.Height>0)Invalidate(strip);return;}
                 if(progress==1&&old==1&&tile==oldTile)return;
                 Invalidate();return;
             }
@@ -606,7 +606,7 @@ namespace MegaIP {
                 if(b>a)Invalidate(new Rectangle(0,a,ClientSize.Width,b-a));
             }else if(tick!=oldTick&&tile!=null&&progress>=1){
                 var before=WallMotion.Dirty(ClientSize,panel,oldTick);var after=WallMotion.Dirty(ClientSize,panel,tick);
-                if(!before.IsEmpty)Invalidate(before);if(!after.IsEmpty)Invalidate(after);
+                if(before.Width>0&&before.Height>0)Invalidate(before);if(after.Width>0&&after.Height>0)Invalidate(after);
             }
         }
         void PaintMedia(Graphics g,Bitmap tile,Rectangle clip){

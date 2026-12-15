@@ -55,7 +55,7 @@ def register_media(app):
             abort(404)
         return send_file(paths[digest], mimetype="application/octet-stream", conditional=True, max_age=31536000)
     @app.get("/api/campaign/media-preview/<digest>/<int:phase>")
-    def preview(digest,phase):
+    def campaign_media_preview(digest,phase):
         if digest not in paths:
             abort(404)
         path=paths[digest]
