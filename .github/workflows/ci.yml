@@ -23,7 +23,18 @@ jobs:
       - name: Admin browser tests
         run: |
           npm install --no-save --package-lock=false playwright@1.56.1
-          npx playwright install --with-deps chromium
+          # The hosted runner's Microsoft apt feed is unrelated to Chromium.
+          # A 403 from that feed must not block installation of Ubuntu libraries.
+          for source in /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+            if [ -f "$source" ] && grep -q 'packages.microsoft.com/ubuntu/' "$source" && ! grep -Eq '(archive|security|ports)\.ubuntu\.com' "$source"; then
+              sudo mv "$source" "$source.disabled"
+            fi
+          done
+          for attempt in 1 2 3; do
+            if npx playwright install --with-deps chromium; then break; fi
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            sleep "$((attempt * 5))"
+          done
           node tests/test_admin_browser.js
       - run: docker build -t painel-megaip:test .
       - name: Extract Docker-built player
