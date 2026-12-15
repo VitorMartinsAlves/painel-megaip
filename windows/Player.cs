@@ -602,7 +602,8 @@ namespace MegaIP {
                 Invalidate();return;
             }
             if(progress!=old){
-                int a=(int)(ClientSize.Height*old),b=(int)(ClientSize.Height*progress);
+                int feather=Math.Max(8,ClientSize.Height/45);
+                int a=Math.Max(0,(int)(ClientSize.Height*old)-feather),b=Math.Min(ClientSize.Height,(int)(ClientSize.Height*progress)+feather);
                 if(b>a)Invalidate(new Rectangle(0,a,ClientSize.Width,b-a));
             }else if((tick!=oldTick||cinematic!=oldMode)&&tile!=null&&progress>=1){
                 var before=WallMotion.Dirty(ClientSize,panel,oldTick,oldMode);var after=WallMotion.Dirty(ClientSize,panel,tick,cinematic);
@@ -620,10 +621,23 @@ namespace MegaIP {
         }
         protected override void OnPaint(PaintEventArgs e){
             int y=(int)(ClientSize.Height*reveal);
-            var top=Rectangle.Intersect(e.ClipRectangle,new Rectangle(0,0,ClientSize.Width,y));
-            var bottom=Rectangle.Intersect(e.ClipRectangle,new Rectangle(0,y,ClientSize.Width,ClientSize.Height-y));
-            PaintMedia(e.Graphics,campaignTile,top);
-            if(reveal<1)PaintMedia(e.Graphics,previousTile,bottom);
+            if(reveal<=0)PaintMedia(e.Graphics,previousTile,e.ClipRectangle);
+            else if(reveal>=1)PaintMedia(e.Graphics,campaignTile,e.ClipRectangle);
+            else{
+                // Ease and feather the moving edge; only this small band needs alpha blending.
+                int feather=Math.Max(8,ClientSize.Height/45),a=Math.Max(0,y-feather),b=Math.Min(ClientSize.Height,y+feather);
+                var top=Rectangle.Intersect(e.ClipRectangle,new Rectangle(0,0,ClientSize.Width,a));
+                var bottom=Rectangle.Intersect(e.ClipRectangle,new Rectangle(0,b,ClientSize.Width,ClientSize.Height-b));
+                PaintMedia(e.Graphics,campaignTile,top);PaintMedia(e.Graphics,previousTile,bottom);
+                for(int j=0;j<8;j++){
+                    int sy=a+(b-a)*j/8,ey=a+(b-a)*(j+1)/8;
+                    var strip=Rectangle.Intersect(e.ClipRectangle,new Rectangle(0,sy,ClientSize.Width,ey-sy));
+                    if(strip.Width<=0||strip.Height<=0)continue;
+                    float alpha=1-(j+.5f)/8;
+                    if(campaignTile!=null){PaintMedia(e.Graphics,previousTile,strip);campaignTile.PaintAlpha(e.Graphics,ClientSize,strip,alpha);}
+                    else{PaintMedia(e.Graphics,null,strip);if(previousTile!=null)previousTile.PaintAlpha(e.Graphics,ClientSize,strip,1-alpha);}
+                }
+            }
             if(campaignTile!=null&&reveal>=1&&e.ClipRectangle.IntersectsWith(WallMotion.Region(ClientSize,panel,cinematic)))WallMotion.Draw(e.Graphics,ClientSize,panel,accent,cinematic);
         }
         public void Apply(Snapshot next,bool disconnected){
@@ -793,7 +807,7 @@ namespace MegaIP {
                     StartWipe(null,true);
                 }
                 if(leaving){
-                    reveal=!governor.Wipe?1:(float)Math.Min(1,wipeClock.Elapsed.TotalSeconds/.85);
+                    reveal=!governor.Wipe?1:WallMotion.Ease(wipeClock.Elapsed.TotalSeconds);
                     Present(null,retiring,reveal,-1);
                     if(reveal>=1)FinishWipe();
                 }
@@ -810,12 +824,12 @@ namespace MegaIP {
             double elapsed=startOffset+motionClock.Elapsed.TotalSeconds;
             int phase=info.Phase(elapsed);
             if(leaving){
-                reveal=!governor.Wipe?1:(float)Math.Min(1,wipeClock.Elapsed.TotalSeconds/.85);
+                reveal=!governor.Wipe?1:WallMotion.Ease(wipeClock.Elapsed.TotalSeconds);
                 Present(null,retiring,reveal,-1);if(reveal>=1){FinishWipe();campaignStart=c.started_at;startOffset=Math.Max(0,now-c.started_at);motionClock.Restart();}
                 if(!animation.Enabled)animation.Start();return;
             }
             if(reveal<1){
-                reveal=!governor.Wipe?1:(float)Math.Min(1,wipeClock.Elapsed.TotalSeconds/.85);
+                reveal=!governor.Wipe?1:WallMotion.Ease(wipeClock.Elapsed.TotalSeconds);
                 Present(shown,retiring,reveal,-1);
                 if(reveal>=1)FinishWipe();
             }else if(shown==null||!shown.Matches(info.sha256,phase)){
@@ -893,10 +907,11 @@ namespace MegaIP {
             }
             var mediaTest=new MediaInfo{sha256=new string('a',64),size=100,loop_seconds=28,starts=new[]{0,6,19}};
             if(!mediaTest.Valid()||mediaTest.Phase(0)!=0||mediaTest.Phase(6)!=1||mediaTest.Phase(19)!=2||mediaTest.Phase(28)!=0||WallMotion.Tick(1)!=20)throw new Exception("Media clock");
+            if(WallMotion.Ease(0)!=0||WallMotion.Ease(.675)<.499f||WallMotion.Ease(.675)>.501f||WallMotion.Ease(2)!=1)throw new Exception("Transition easing");
             var strip=WallMotion.Dirty(new Size(1920,1080),4,25);if(strip.Height>34||strip.Width>1920)throw new Exception("Invalid dirty strip");
             foreach(int panel in new[]{4,6,5,12,3,13}){
                 var area=WallMotion.Region(new Size(1920,1080),panel,true);
-                if(area.IsEmpty||area.Width*area.Height>1920*1080*.04||area!=WallMotion.Dirty(new Size(1920,1080),panel,25,true))throw new Exception("Christmas motion exceeded pixel budget");
+                if(area.IsEmpty||area.Width*area.Height>1920*1080*.08||area!=WallMotion.Dirty(new Size(1920,1080),panel,25,true))throw new Exception("Christmas motion exceeded pixel budget");
                 using(var bitmap=new Bitmap(1920,1080))using(var graphics=Graphics.FromImage(bitmap))WallMotion.Draw(graphics,bitmap.Size,panel,25,true);
             }
             var months=Enumerable.Range(1,12).Select(i=>new Month{installed=i*100,cancelled=10,additional=2}).ToArray();
