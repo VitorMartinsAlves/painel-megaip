@@ -96,6 +96,11 @@ def register_campaigns(app,db,authorized,csrf):
         result=dict(con.execute("SELECT enabled,scene_id,start_at,end_at,interval_seconds,duration_seconds FROM campaign_schedule WHERE id=1").fetchone())
         result["enabled"]=bool(result["enabled"])
         return result
+    def prefetch():
+        with closing(db()) as con:
+            auto=schedule(con)
+        return auto['scene_id'] if auto['enabled'] and clock()<auto['end_at'] else None
+    app.extensions['campaign_prefetch']=prefetch
     def effective():
         now=clock()
         with closing(db()) as con, con:

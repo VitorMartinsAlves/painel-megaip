@@ -89,6 +89,8 @@ namespace MegaIP {
     }
     public sealed class Snapshot {
         public Campaign campaign {get;set;}
+        public Dictionary<string,MediaInfo> campaign_media {get;set;}
+        public string campaign_prefetch {get;set;}
         public long version {get;set;}
         public string updated {get;set;}
         public Data data {get;set;}
@@ -231,7 +233,7 @@ namespace MegaIP {
             return known.Length==0?(long?)null:known.Sum();
         }
         public static void Draw(Graphics g,Size size,Snapshot s,int panel,bool offline,string identify) {
-            g.Clear(Color.Black);
+            using(var black=new SolidBrush(Color.Black))g.FillRectangle(black,0,0,size.Width,size.Height);
             if(size.Width<=0 || size.Height<=0)return;
             float scale=Math.Min(size.Width/1920f,size.Height/1080f);
             var state=g.Save();
@@ -568,7 +570,7 @@ namespace MegaIP {
     sealed class PanelForm : Form {
         readonly int panel;readonly string identify;readonly Action quit;
         Snapshot data;bool offline=true;string signature="";bool allowClose;
-        Bitmap campaignFrame;float shade;
+        Bitmap campaignTile,previousTile;int accent=-1;float reveal=1;
         public PanelForm(Screen screen,int panel,string identify,Action quit){
             this.panel=panel;this.identify=identify;this.quit=quit;
             FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.Manual;
@@ -579,6 +581,7 @@ namespace MegaIP {
             KeyDown+=(sender,e)=>{if(e.KeyCode==Keys.Escape)quit();};
             FormClosing+=(sender,e)=>{if(!allowClose && e.CloseReason==CloseReason.UserClosing)e.Cancel=true;};
         }
+        public int Panel {get{return panel;}}
         public void CloseForRebuild(){allowClose=true;Close();Dispose();}
         public void EnsurePlacement(Rectangle expected){
             // The OS can minimize or move a window without changing Screen.AllScreens.
@@ -587,26 +590,62 @@ namespace MegaIP {
             if(!Visible)Show();
         }
         protected override void OnPaintBackground(PaintEventArgs e){}
-        public void SetCampaignFrame(Bitmap frame,float darkness=0){
-            if(frame!=campaignFrame||frame!=null||darkness!=shade){campaignFrame=frame;shade=darkness;Invalidate();}
+        // Set every form's immutable frame before any form is painted.
+        public void SetMedia(Bitmap tile,Bitmap previous,float progress,int tick){
+            var oldTile=campaignTile;
+            bool changed=tile!=campaignTile||previous!=previousTile;
+            float old=reveal;int oldTick=accent;
+            campaignTile=tile;previousTile=previous;reveal=progress;accent=tick;
+            if(changed||old>progress){
+                if(progress==0&&previous==oldTile&&old>=1){var strip=WallMotion.Dirty(ClientSize,panel,oldTick);if(strip.Width>0&&strip.Height>0)Invalidate(strip);return;}
+                if(progress==1&&old==1&&tile==oldTile)return;
+                Invalidate();return;
+            }
+            if(progress!=old){
+                int a=(int)(ClientSize.Height*old),b=(int)(ClientSize.Height*progress);
+                if(b>a)Invalidate(new Rectangle(0,a,ClientSize.Width,b-a));
+            }else if(tick!=oldTick&&tile!=null&&progress>=1){
+                var before=WallMotion.Dirty(ClientSize,panel,oldTick);var after=WallMotion.Dirty(ClientSize,panel,tick);
+                if(before.Width>0&&before.Height>0)Invalidate(before);if(after.Width>0&&after.Height>0)Invalidate(after);
+            }
+        }
+        void PaintMedia(Graphics g,Bitmap tile,Rectangle clip){
+            if(clip.Width<=0||clip.Height<=0)return;
+            var saved=g.Save();
+            try{
+                g.SetClip(clip,System.Drawing.Drawing2D.CombineMode.Intersect);
+                if(tile==null)Art.Draw(g,ClientSize,data,panel,offline,identify);
+                else if(tile.Size==ClientSize)g.DrawImage(tile,clip,clip,GraphicsUnit.Pixel);
+                else g.DrawImage(tile,ClientRectangle);
+            }finally{g.Restore(saved);}
         }
         protected override void OnPaint(PaintEventArgs e){
-            if(campaignFrame!=null)Art.DrawCampaignSlice(e.Graphics,ClientSize,campaignFrame,panel);
-            else Art.Draw(e.Graphics,ClientSize,data,panel,offline,identify);
-            if(shade>0)using(var brush=new SolidBrush(Color.FromArgb((int)(255*shade),Color.Black)))e.Graphics.FillRectangle(brush,ClientRectangle);
+            int y=(int)(ClientSize.Height*reveal);
+            var top=Rectangle.Intersect(e.ClipRectangle,new Rectangle(0,0,ClientSize.Width,y));
+            var bottom=Rectangle.Intersect(e.ClipRectangle,new Rectangle(0,y,ClientSize.Width,ClientSize.Height-y));
+            PaintMedia(e.Graphics,campaignTile,top);
+            if(reveal<1)PaintMedia(e.Graphics,previousTile,bottom);
+            if(campaignTile!=null&&reveal>=1&&e.ClipRectangle.IntersectsWith(WallMotion.Strip(ClientSize)))WallMotion.Draw(e.Graphics,ClientSize,panel,accent);
         }
         public void Apply(Snapshot next,bool disconnected){
             string sig=Protocol.Signature(next,panel);
             data=next;
-            if(sig!=signature || disconnected!=offline){signature=sig;offline=disconnected;Invalidate();}
+            if(sig!=signature || disconnected!=offline){signature=sig;offline=disconnected;if(campaignTile==null&&reveal>=1)Invalidate();}
         }
     }
     sealed class Wall : ApplicationContext {
         readonly Config config;readonly bool identify;readonly string cachePath;
         readonly Dictionary<string,PanelForm> forms=new Dictionary<string,PanelForm>();
         readonly Timer timer=new Timer();readonly BackgroundWorker worker=new BackgroundWorker();
-        readonly Timer animation=new Timer{Interval=125};Bitmap campaignFrame;
-        double transition=0;DateTime lastAnimation;Campaign renderedCampaign;
+        readonly Timer animation=new Timer{Interval=50};
+        readonly BackgroundWorker mediaWorker=new BackgroundWorker();
+        MediaPack mediaPack;TileBatch prepared,shown,retiring;
+        readonly System.Diagnostics.Stopwatch motionClock=new System.Diagnostics.Stopwatch();
+        readonly System.Diagnostics.Stopwatch wipeClock=new System.Diagnostics.Stopwatch();
+        long campaignStart;double startOffset;float reveal=1;int lastAccent=-1;
+        DateTime retryMedia=DateTime.MinValue;
+        bool campaignDisplayed,leaving;
+        int[] mediaPanels;
         readonly BackgroundWorker updateWorker=new BackgroundWorker();
         DateTime nextUpdate=DateTime.UtcNow.AddSeconds(30);
         readonly bool allowUpdates;Action ready;
@@ -617,6 +656,20 @@ namespace MegaIP {
         public Wall(Config config,bool identify,string cachePath,Func<string,string> fetch=null,Action<Snapshot,bool> onPoll=null,bool allowUpdates=false,Action ready=null){
             this.config=config;this.identify=identify;this.cachePath=cachePath;this.fetch=fetch??Protocol.Fetch;this.onPoll=onPoll;
             this.allowUpdates=allowUpdates;this.ready=ready;
+            mediaPanels=identify?new int[0]:config.monitors.Values.Distinct().ToArray();
+            mediaWorker.DoWork+=(s,e)=>{
+                var request=(Tuple<MediaInfo,int,MediaPack>)e.Argument;
+                var pack=request.Item3;
+                if(pack==null||pack.Hash!=request.Item1.sha256)pack=MediaPack.Fetch(config.server,request.Item1);
+                e.Result=new Tuple<MediaPack,TileBatch>(pack,pack.Decode(request.Item2,mediaPanels));
+            };
+            mediaWorker.RunWorkerCompleted+=(s,e)=>{
+                if(e.Error!=null){if(!closing){Log.Write("Campanha: "+e.Error.Message);retryMedia=DateTime.UtcNow.AddSeconds(30);}return;}
+                var result=(Tuple<MediaPack,TileBatch>)e.Result;
+                if(closing){result.Item2.Dispose();return;}
+                mediaPack=result.Item1;if(prepared!=null)prepared.Dispose();prepared=result.Item2;
+                UpdateCampaign();
+            };
             updateWorker.DoWork+=(s,e)=>e.Result=Updater.Check(config.server);
             updateWorker.RunWorkerCompleted+=(s,e)=>{
                 if(closing||offline||e.Error!=null||CampaignRunning())return;
@@ -663,29 +716,89 @@ namespace MegaIP {
             animation.Tick+=(s,e)=>UpdateCampaign();
             timer.Start();
         }
-        bool CampaignRunning(){return transition>0||(state!=null&&state.campaign!=null&&state.campaign.Active(Campaign.Now()));}
-        void UpdateCampaign(){
-            double now=Campaign.Now();
-            bool active=!closing&&!identify&&!offline&&state!=null&&state.campaign!=null&&state.campaign.Active(now);
-            if(closing){animation.Stop();foreach(var f in forms.Values)f.SetCampaignFrame(null);if(campaignFrame!=null)campaignFrame.Dispose();campaignFrame=null;return;}
-            DateTime tick=DateTime.UtcNow;
-            double dt=lastAnimation==default(DateTime)?0:Math.Max(0,Math.Min(.25,(tick-lastAnimation).TotalSeconds));
-            lastAnimation=tick;
-            if(active)renderedCampaign=state.campaign;
-            transition=Math.Max(0,Math.Min(1,transition+(active?1:-1)*dt/2.0));
-            if(active||transition>0){
-                if(transition>=.5&&renderedCampaign!=null){
-                    if(campaignFrame==null)campaignFrame=new Bitmap(1920,1266,System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
-                    using(var g=Graphics.FromImage(campaignFrame))Art.DrawScene(g,renderedCampaign.scene,now-renderedCampaign.started_at);
-                }
-                float shade=(float)(transition<=.5?transition*2:(1-transition)*2);
-                foreach(var f in forms.Values)f.SetCampaignFrame(transition>=.5?campaignFrame:null,shade);
-                if(!animation.Enabled)animation.Start();
-            }else{
-                animation.Stop();lastAnimation=default(DateTime);
-                foreach(var f in forms.Values)f.SetCampaignFrame(null);
-                if(campaignFrame!=null){campaignFrame.Dispose();campaignFrame=null;}renderedCampaign=null;
+        bool CampaignRunning(){return campaignDisplayed||leaving;}
+        MediaInfo FindMedia(string id){
+            MediaInfo info;
+            return state!=null&&id!=null&&state.campaign_media!=null&&state.campaign_media.TryGetValue(id,out info)&&info.Valid()?info:null;
+        }
+        void Prepare(MediaInfo info,int phase){
+            if(info==null||closing||mediaWorker.IsBusy||DateTime.UtcNow<retryMedia||prepared!=null&&prepared.Matches(info.sha256,phase))return;
+            if(prepared!=null){prepared.Dispose();prepared=null;}
+            mediaWorker.RunWorkerAsync(new Tuple<MediaInfo,int,MediaPack>(info,phase,mediaPack));
+        }
+        [DllImport("dwmapi.dll")] static extern int DwmFlush();
+        void Present(TileBatch current,TileBatch previous,float progress,int tick){
+            // Paint all windows from the same immutable phase, then commit the
+            // complete batch before the next timer tick. No queued mutable bitmap.
+            foreach(var f in forms.Values)f.SetMedia(current==null?null:current.Tile(f.Panel),previous==null?null:previous.Tile(f.Panel),progress,tick);
+            foreach(var f in forms.Values)if(!f.IsDisposed)f.Update();
+            if(tick<0&&(progress==0||progress==1))try{DwmFlush();}catch{}
+        }
+        void FinishWipe(){
+            reveal=1;wipeClock.Reset();
+            if(retiring!=null){
+                foreach(var f in forms.Values)f.SetMedia(shown==null?null:shown.Tile(f.Panel),null,1,-1);
+                retiring.Dispose();retiring=null;
             }
+            if(leaving){leaving=false;campaignDisplayed=false;motionClock.Reset();campaignStart=0;lastAccent=-1;}
+        }
+        void StartWipe(TileBatch next,bool exit){
+            if(retiring!=null)retiring.Dispose();
+            retiring=shown;shown=next;reveal=0;wipeClock.Restart();leaving=exit;campaignDisplayed=!exit;
+            Present(shown,retiring,0,-1);
+        }
+        void UpdateCampaign(){
+            if(closing){
+                animation.Stop();
+                foreach(var f in forms.Values)f.SetMedia(null,null,1,-1);
+                foreach(var batch in new[]{shown,retiring,prepared})if(batch!=null)batch.Dispose();
+                shown=retiring=prepared=null;return;
+            }
+            if(identify)return;
+            double now=Campaign.Now();
+            var c=state==null?null:state.campaign;
+            // Unknown or unavailable media falls back to the commercial panels.
+            var info=c!=null&&c.started_at>0&&c.ends_at>now&&c.started_at<=now&&!offline?FindMedia(c.kind):null;
+            if(info==null){
+                if(campaignDisplayed&&!leaving){
+                    // End the current shot first; then reveal the live indicators.
+                    if(reveal<1){Present(shown,retiring,1,-1);FinishWipe();}
+                    StartWipe(null,true);
+                }
+                if(leaving){
+                    reveal=(float)Math.Min(1,wipeClock.Elapsed.TotalSeconds/.85);
+                    Present(null,retiring,reveal,-1);
+                    if(reveal>=1)FinishWipe();
+                }
+                if(leaving){if(!animation.Enabled)animation.Start();return;}
+                animation.Stop();
+                if(!offline&&state!=null)Prepare(FindMedia(state.campaign_prefetch),0);
+                return;
+            }
+            if(campaignStart!=c.started_at){
+                campaignStart=c.started_at;startOffset=Math.Max(0,now-c.started_at);motionClock.Restart();
+            }
+            double elapsed=startOffset+motionClock.Elapsed.TotalSeconds;
+            int phase=info.Phase(elapsed);
+            if(leaving){
+                reveal=(float)Math.Min(1,wipeClock.Elapsed.TotalSeconds/.85);
+                Present(null,retiring,reveal,-1);if(reveal>=1){FinishWipe();campaignStart=c.started_at;startOffset=Math.Max(0,now-c.started_at);motionClock.Restart();}
+                if(!animation.Enabled)animation.Start();return;
+            }
+            if(reveal<1){
+                reveal=(float)Math.Min(1,wipeClock.Elapsed.TotalSeconds/.85);
+                Present(shown,retiring,reveal,-1);
+                if(reveal>=1)FinishWipe();
+            }else if(shown==null||!shown.Matches(info.sha256,phase)){
+                if(prepared!=null&&prepared.Matches(info.sha256,phase)){
+                    var next=prepared;prepared=null;StartWipe(next,false);
+                }else Prepare(info,phase);
+            }else{
+                int tick=WallMotion.Tick(elapsed);
+                if(tick!=lastAccent){lastAccent=tick;Present(shown,null,1,tick);}
+                if(info.starts.Length>1)Prepare(info,(phase+1)%info.starts.Length);
+            }
+            if(!animation.Enabled)animation.Start();
         }
         void Poll(){if(!identify && !worker.IsBusy && !closing)worker.RunWorkerAsync();}
         void RefreshScreens(){
@@ -710,7 +823,7 @@ namespace MegaIP {
                 if(!identify && !config.monitors.TryGetValue(screen.DeviceName,out panel))continue;
                 var f=new PanelForm(screen,panel,identify?screen.DeviceName:null,Quit);
                 if(!identify)f.Apply(state,offline);
-                f.SetCampaignFrame(transition>=.5?campaignFrame:null,(float)(transition<=.5?transition*2:(1-transition)*2));
+                f.SetMedia(shown==null?null:shown.Tile(panel),retiring==null?null:retiring.Tile(panel),reveal,lastAccent);
                 forms.Add(screen.DeviceName,f);f.Show();f.Bounds=screen.Bounds;
             }
             if(changed&&!identify){
@@ -719,6 +832,7 @@ namespace MegaIP {
             }
         }
         internal PanelForm TestWindow(string name){return forms[name];}
+        internal int TestPhase {get{return shown==null?-1:shown.Phase;}}
         public void Quit(){
             if(closing)return;closing=true;timer.Stop();timer.Dispose();UpdateCampaign();animation.Dispose();
             foreach(var f in forms.Values)f.CloseForRebuild();forms.Clear();ExitThread();
@@ -732,6 +846,9 @@ namespace MegaIP {
         static void Dpi(){try{if(SetProcessDpiAwareness(2)==0)return;}catch{}try{SetProcessDPIAware();}catch{}}
         static void SelfTest(){
             Updater.SelfTest();
+            var mediaTest=new MediaInfo{sha256=new string('a',64),size=100,loop_seconds=28,starts=new[]{0,6,19}};
+            if(!mediaTest.Valid()||mediaTest.Phase(0)!=0||mediaTest.Phase(6)!=1||mediaTest.Phase(19)!=2||mediaTest.Phase(28)!=0||WallMotion.Tick(1)!=20)throw new Exception("Media clock");
+            var strip=WallMotion.Dirty(new Size(1920,1080),4,25);if(strip.Height>34||strip.Width>1920)throw new Exception("Invalid dirty strip");
             var months=Enumerable.Range(1,12).Select(i=>new Month{installed=i*100,cancelled=10,additional=2}).ToArray();
             var snap=new Snapshot{version=1,data=new Data{year=2026,goal=15000,slogan="MEGA IP",footer="12 -10",compare=new[]{9,10},months=months},
                 mapping=Protocol.Panels.Select((p,i)=>new{p,i}).ToDictionary(x=>x.p.ToString(),x=>x.i+1)};
@@ -869,6 +986,30 @@ namespace MegaIP {
             if(args.Length==3&&args[0]=="--apply-update"){int parent;if(!Int32.TryParse(args[1],out parent)||parent<=0)return 1;return Updater.Apply(parent,args[2]);}
             if(args.Contains("--update-probe")){try{Protocol.LoadConfig(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"player.json"));Updater.SelfTest();return 0;}catch{return 1;}}
             if(args.Contains("--self-test")){try{SelfTest();return 0;}catch(Exception e){Console.Error.WriteLine(e);return 1;}}
+            if(args.Contains("--media-loop-test")){
+                Dpi();Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
+                System.Threading.SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
+                string server=args[Array.IndexOf(args,"--media-loop-test")+1];
+                string dir=Path.Combine(Path.GetTempPath(),"megaip-media-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(dir);
+                try{
+                    var cfg=new Config{server=server,interval_seconds=1,monitors=new Dictionary<string,int>{{Screen.PrimaryScreen.DeviceName,4}}};
+                    var wall=new Wall(cfg,false,Path.Combine(dir,"cache.json"));
+                    var phases=new HashSet<int>();int exit=1;
+                    using(var check=new Timer{Interval=100})using(var timeout=new Timer{Interval=23000}){
+                        check.Tick+=(s,e)=>{if(wall.TestPhase>=0)phases.Add(wall.TestPhase);if(phases.Count>=2){exit=0;wall.Quit();}};
+                        timeout.Tick+=(s,e)=>wall.Quit();check.Start();timeout.Start();Application.Run(wall);
+                    }return exit;
+                }finally{Directory.Delete(dir,true);}
+            }
+            if(args.Contains("--probe-media")){
+                try{
+                    int i=Array.IndexOf(args,"--probe-media");string url=args[i+1];var snapshot=Protocol.Decode(Protocol.Fetch(url));
+                    var info=snapshot.campaign_media["christmas"];var pack=MediaPack.Fetch(url,info);
+                    for(int phase=0;phase<info.starts.Length;phase++)using(var batch=pack.Decode(phase,Enumerable.Range(1,13).ToArray())){
+                        for(int p=1;p<=13;p++){var tile=batch.Tile(p);if(tile.Width!=(p==1?3840:1920)||tile.Height!=(p==1?2160:1080))return 1;}
+                    }return 0;
+                }catch(Exception e){Console.Error.WriteLine(e);return 1;}
+            }
             if(args.Contains("--probe-campaign")){
                 try{
                     int i=Array.IndexOf(args,"--probe-campaign");var snapshot=Protocol.Decode(Protocol.Fetch(args[i+1]));

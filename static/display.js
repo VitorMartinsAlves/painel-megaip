@@ -238,14 +238,21 @@ function dynamicFrame(id,scene,seconds){
  return s;
 }
 let signature=null;
-let lastState=null,connected=false,showingCampaign=false,transition=0,lastTick=Date.now(),rendered=null,previewScene=null;
+let lastState=null,connected=false,showingCampaign=false,transition=0,lastTick=Date.now(),rendered=null,previewScene=null,previewMedia=null,previewPhase=-1,previewEpoch=Date.now();
 function normalFrame(){
  if(lastState?.data)screen.replaceChildren(panelFrame(lastState.data,lastState.mapping,panel));
  else if(panel!==1)screen.replaceChildren(emptyMonthly());
 }
 function animateCampaign(){
  const now=Date.now()/1000,dt=Math.min(.25,Math.max(0,now-lastTick/1000));lastTick=Date.now();
- if(panel===0){if(!document.hidden&&previewScene)screen.replaceChildren(dynamicFrame(0,previewScene,now));return;}
+ if(panel===0){
+  if(document.hidden)return;
+  if(previewMedia){
+   const elapsed=(Date.now()-previewEpoch)/1000%previewMedia.loop_seconds;
+   let phase=0;for(let i=1;i<previewMedia.starts.length;i++)if(previewMedia.starts[i]<=elapsed)phase=i;
+   if(phase!==previewPhase){previewPhase=phase;const img=document.createElement("img");img.src="/api/campaign/media-preview/"+previewMedia.sha256+"/"+phase;img.alt="Prévia da campanha nos 13 telões";img.style.cssText="width:100%;height:100%;object-fit:contain";screen.replaceChildren(img);}
+  }else if(previewScene)screen.replaceChildren(dynamicFrame(0,previewScene,now));return;
+ }
  const active=connected&&campaignActive(lastState?.campaign);
  if(active)rendered=lastState.campaign;
  transition=Math.max(0,Math.min(1,transition+(active?1:-1)*dt/2));
@@ -255,6 +262,7 @@ function animateCampaign(){
 }
 if(panel===0){
  const id=new URLSearchParams(location.search).get("scene")||"christmas";
+ fetch("/api/state",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(s=>{if(s?.campaign_media?.[id]){previewMedia=s.campaign_media[id];previewEpoch=Date.now();animateCampaign()}}).catch(()=>{});
  fetch("/api/campaign/scenes/"+encodeURIComponent(id),{cache:"no-store"}).then(r=>{if(!r.ok)throw Error("Campanha indisponível");return r.json()}).then(d=>{previewScene=d.scene;animateCampaign()}).catch(()=>{screen.textContent="Campanha indisponível"});
  setInterval(animateCampaign,125);
 }else{

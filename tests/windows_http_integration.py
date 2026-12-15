@@ -1,5 +1,6 @@
 """Publish over real HTTP and let the compiled Windows player decode the response."""
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -32,6 +33,12 @@ with tempfile.TemporaryDirectory() as folder:
         subprocess.run([str(exe), "--probe-state", url], check=True, timeout=20)
         request("/api/campaign", {"kind":"christmas","duration_minutes":1}, "PUT", token)
         subprocess.run([str(exe), "--probe-campaign", url], check=True, timeout=20)
+        if os.environ.get("CAMPAIGN_MEDIA_DIR"):
+            media=request("/api/state")["campaign_media"]["christmas"]
+            assert media["starts"]==[0,6,19] and media["loop_seconds"]==30
+            subprocess.run([str(exe), "--probe-media", url], check=True, timeout=90)
+            request("/api/campaign", {"kind":"christmas","duration_minutes":1}, "PUT", token)
+            subprocess.run([str(exe), "--media-loop-test", url], check=True, timeout=35)
     finally:
         server.shutdown()
         thread.join(timeout=5)

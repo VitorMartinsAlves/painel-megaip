@@ -3,7 +3,7 @@
   "title": "Natal Mega IP · Conexões que iluminam",
   "scene": {
     "version": 1,
-    "loop_seconds": 28,
+    "loop_seconds": 30,
     "layers": [
       {
         "type": "gradient",
@@ -1588,7 +1588,7 @@
         "w": 440,
         "color": "#ffdf9a",
         "from": 19,
-        "until": 28,
+        "until": 30,
         "fade": 1,
         "font": "serif"
       },
@@ -1601,7 +1601,7 @@
         "w": 440,
         "color": "#ffdf9a",
         "from": 19,
-        "until": 28,
+        "until": 30,
         "fade": 1,
         "font": "serif"
       },
@@ -1614,7 +1614,7 @@
         "w": 435,
         "color": "#fff2d5",
         "from": 19,
-        "until": 28,
+        "until": 30,
         "fade": 1,
         "font": "serif"
       },
@@ -1627,7 +1627,7 @@
         "w": 435,
         "color": "#fff2d5",
         "from": 19,
-        "until": 28,
+        "until": 30,
         "fade": 1,
         "font": "serif"
       },
@@ -1640,7 +1640,7 @@
         "w": 440,
         "color": "#ffdf9a",
         "from": 19,
-        "until": 28,
+        "until": 30,
         "fade": 1,
         "font": "serif"
       },
@@ -1653,7 +1653,7 @@
         "w": 440,
         "color": "#ffdf9a",
         "from": 19,
-        "until": 28,
+        "until": 30,
         "fade": 1,
         "font": "serif"
       },
