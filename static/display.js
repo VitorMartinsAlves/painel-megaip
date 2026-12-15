@@ -237,9 +237,16 @@ function dynamicFrame(id,scene,seconds){
  });
  return s;
 }
+function mediaPhase(info,elapsed){
+ const t=((elapsed%info.loop_seconds)+info.loop_seconds)%info.loop_seconds;
+ let phase=0;for(let i=1;i<info.starts.length;i++)if(info.starts[i]<=t)phase=i;
+ return phase;
+}
+function mediaTileUrl(info,phase,panel){return '/api/campaign/media-tile/'+info.sha256+'/'+phase+'/'+panel;}
 let signature=null;
-let lastState=null,connected=false,showingCampaign=false,transition=0,lastTick=Date.now(),rendered=null,previewScene=null,previewMedia=null,previewPhase=-1,previewEpoch=Date.now();
+let lastState=null,connected=false,showingCampaign=false,transition=0,lastTick=Date.now(),rendered=null,previewScene=null,previewMedia=null,previewPhase=-1,previewEpoch=Date.now(),shownMediaKey=null,loadingMediaKey=null;
 function normalFrame(){
+ shownMediaKey=null;loadingMediaKey=null;
  if(lastState?.data)screen.replaceChildren(panelFrame(lastState.data,lastState.mapping,panel));
  else if(panel!==1)screen.replaceChildren(emptyMonthly());
 }
@@ -256,8 +263,21 @@ function animateCampaign(){
  const active=connected&&campaignActive(lastState?.campaign);
  if(active)rendered=lastState.campaign;
  transition=Math.max(0,Math.min(1,transition+(active?1:-1)*dt/2));
- if(transition>=.5&&rendered){screen.replaceChildren(dynamicFrame(panel,rendered.scene,now-rendered.started_at));showingCampaign=true;}
- else if(showingCampaign){showingCampaign=false;normalFrame();}
+ if(transition>=.5&&rendered){
+  const info=lastState?.campaign_media?.[rendered.kind];
+  if(info){
+   const phase=mediaPhase(info,now-rendered.started_at),key=info.sha256+"/"+phase+"/"+panel;
+   if(key!==shownMediaKey&&key!==loadingMediaKey){
+    loadingMediaKey=key;
+    const img=document.createElement("img");
+    img.alt="Campanha Mega IP";img.style.cssText="width:100%;height:100%;object-fit:contain";
+    img.onload=()=>{if(loadingMediaKey!==key||!connected||transition<.5)return;screen.replaceChildren(img);shownMediaKey=key;loadingMediaKey=null;showingCampaign=true;};
+    img.onerror=()=>{if(loadingMediaKey===key)loadingMediaKey=null;};
+    img.src=mediaTileUrl(info,phase,panel);
+   }
+  }else{screen.replaceChildren(dynamicFrame(panel,rendered.scene,now-rendered.started_at));showingCampaign=true;}
+ }
+ else if(showingCampaign||loadingMediaKey){showingCampaign=false;normalFrame();}
  screen.style.opacity=String(transition<=.5?1-transition*2:transition*2-1);
 }
 if(panel===0){
@@ -274,7 +294,7 @@ if(panel===0){
   try{
    const response=await fetch("/api/state",{cache:"no-store",signal:controller.signal});if(!response.ok)throw Error("Servidor indisponível");
    const state=await response.json();if(panel!==1&&!state.mapping[panel])throw Error("Tela inválida");
-   const next=JSON.stringify([state.data,state.mapping,state.campaign]);
+   const next=JSON.stringify([state.data,state.mapping,state.campaign,state.campaign_media]);
    lastState=state;connected=true;
    if(next!==signature){signature=next;if(!showingCampaign)normalFrame();try{localStorage.setItem("megaip-display-state",JSON.stringify(state))}catch{}}
    animateCampaign();offline.hidden=true;

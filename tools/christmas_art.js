@@ -5,7 +5,7 @@ const E=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&g
 const f=n=>Number(n.toFixed(2));
 const P=[4,8,9,6,5,10,7,12,3,2,11,13];
 const bounds=p=>p===1?[576,0,768,432]:[(P.indexOf(p)%4)*480,456+Math.floor(P.indexOf(p)/4)*270,480,270];
-function art(panel,act,logo){
+function art(panel,act){
  let a=[];
  const push=s=>a.push(s),circle=(x,y,r,fill,op=1)=>push('<circle cx="'+f(x)+'" cy="'+f(y)+'" r="'+f(r)+'" fill="'+fill+'" opacity="'+op+'"/>');
  const rect=(x,y,w,h,fill,rx=0)=>push('<rect x="'+f(x)+'" y="'+f(y)+'" width="'+f(w)+'" height="'+f(h)+'" rx="'+rx+'" fill="'+fill+'"/>');
@@ -105,8 +105,8 @@ function art(panel,act,logo){
    branch(x,40,x<960?118:-118,38,1);branch(x,40,x<960?56:-56,104,.85);
    ornament(x,143,20);
  }
- // Exact logo asset; use its original aspect ratio 195:118.
- push('<image x="699" y="45" width="522" height="316" xlink:href="data:image/png;base64,'+logo+'" preserveAspectRatio="xMidYMid meet"/>');
+ // Vector geometry is inserted by the packer before Cairo rasterizes at 4K.
+ push('<g id="megaip-vector-brand" transform="translate(699 45) scale(2.6769230769)"/>');
  text(960,385,act===2?"OBRIGADO PELA CONFIANÇA":"CONEXÕES QUE ILUMINAM",18,{serif:false,spacing:2.2});
  // Main wall decorations keep each physical row useful at viewing distance.
  for(const x of [60,1860]){

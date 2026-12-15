@@ -1,5 +1,6 @@
 """Immutable media catalog built from the same campaign definitions as the UI."""
 import hashlib
+import io
 import os
 import re
 import struct
@@ -37,7 +38,7 @@ def inspect_pack(path):
 
 def register_media(app):
     root = os.environ.get("CAMPAIGN_MEDIA_DIR")
-    catalog, paths = {}, {}
+    catalog, paths, offsets = {}, {}, {}
     if root:
         for path in sorted(Path(root).glob("*.mip")):
             if not re.fullmatch(r"[a-z0-9-]{1,40}", path.stem):
@@ -49,6 +50,19 @@ def register_media(app):
                 continue
             catalog[path.stem] = info
             paths[info["sha256"]] = path
+            # Index the validated pack without duplicating JPEG files on disk.
+            ranges=[]
+            with path.open("rb") as f:
+                f.seek(12)
+                for _ in info["starts"]:
+                    f.read(4)
+                    tiles=[]
+                    for _ in range(13):
+                        length,=struct.unpack("<I",f.read(4))
+                        tiles.append((f.tell(),length))
+                        f.seek(length,1)
+                    ranges.append(tiles)
+            offsets[info["sha256"]]=ranges
     @app.get("/api/campaign/media/<digest>")
     def media(digest):
         if digest not in paths:
@@ -65,4 +79,15 @@ def register_media(app):
         if not image.is_file():
             abort(404)
         return send_file(image,mimetype="image/jpeg",conditional=True,max_age=31536000)
+    @app.get("/api/campaign/media-tile/<digest>/<int:phase>/<int:panel>")
+    def campaign_media_tile(digest,phase,panel):
+        if digest not in paths or not 1<=panel<=13 or not 0<=phase<len(offsets[digest]):
+            abort(404)
+        offset,length=offsets[digest][phase][panel-1]
+        with paths[digest].open("rb") as f:
+            f.seek(offset)
+            data=f.read(length)
+        if len(data)!=length:
+            abort(404)
+        return send_file(io.BytesIO(data),mimetype="image/jpeg",max_age=31536000)
     return catalog

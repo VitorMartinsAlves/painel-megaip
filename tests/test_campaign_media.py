@@ -24,5 +24,12 @@ class MediaTests(unittest.TestCase):
                 self.assertEqual(client.get("/api/campaign/media/"+digest).data,blob)
                 self.assertEqual(client.get("/api/campaign/media/"+"0"*64).status_code,404)
                 self.assertEqual(client.get("/api/campaign/media-preview/"+digest+"/0").status_code,404)
+                for panel in range(1,14):
+                    tile=client.get(f"/api/campaign/media-tile/{digest}/0/{panel}")
+                    self.assertEqual(tile.status_code,200)
+                    self.assertEqual(tile.mimetype,"image/jpeg")
+                    self.assertEqual(tile.data,b"\xff\xd8\xff\xd9")
+                for phase,panel in [(1,1),(0,0),(0,14)]:
+                    self.assertEqual(client.get(f"/api/campaign/media-tile/{digest}/{phase}/{panel}").status_code,404)
             path.write_bytes(blob+b"x")
             with self.assertRaises(ValueError):inspect_pack(path)

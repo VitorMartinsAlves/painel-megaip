@@ -22,6 +22,8 @@ function serialize(n){
 }
 const out=process.argv[2]||"/tmp/campaign-svg";fs.mkdirSync(out,{recursive:true});
 const index=[];
+// Preserve the existing two-color brand bitmap as the tracing source.
+fs.writeFileSync(path.join(out,"brand.png"),Buffer.from(vm.runInContext("monthlyLogo",ctx),"base64"));
 for(const name of fs.readdirSync("campaigns").filter(s=>s.endsWith(".json")).sort()){
  const obj=JSON.parse(fs.readFileSync(path.join("campaigns",name),"utf8")),scene=obj.scene;
  if(!/^[a-z0-9-]{1,40}$/.test(obj.id)||!Number.isInteger(scene.loop_seconds))throw Error("Invalid campaign");
@@ -36,7 +38,7 @@ for(const name of fs.readdirSync("campaigns").filter(s=>s.endsWith(".json")).sor
    ctx.panelId=p;ctx.sample=sample;
    const svg=vm.runInContext("dynamicFrame(panelId,scene,sample)",ctx);
    svg.attrs.width=p===1?3840:1920;svg.attrs.height=p===1?2160:1080;
-   const plate=obj.id==="christmas"?christmasArt(p,i,vm.runInContext("monthlyLogo",ctx)):serialize(svg);
+   const plate=obj.id==="christmas"?christmasArt(p,i):serialize(svg);
    fs.writeFileSync(path.join(out,obj.id+"-"+i+"-"+p+".svg"),plate);
   }
  }
