@@ -21,12 +21,12 @@ def trace_brand(encoded):
     """
     with Image.open(io.BytesIO(base64.b64decode(encoded, validate=True))) as im:
         if im.size != (195,118):
-            return None
+            raise ValueError("Unexpected brand source dimensions")
         rgba=im.convert("RGBA")
         pixels=list(rgba.getdata())
         colors=sorted({p[:3] for p in pixels if p[3]>=128})
         if not 1<=len(colors)<=8:
-            return None
+            raise ValueError("Unsupported brand palette")
         groups=[]
         for color in colors:
             mask=Image.new("1",rgba.size,1)
@@ -35,16 +35,24 @@ def trace_brand(encoded):
             mask.save(buf,format="PPM")
             result=subprocess.run(["potrace","--svg","--output","-","--color","#%02x%02x%02x"%color,"--turdsize","0","--opttolerance","0.12","-"],input=buf.getvalue(),capture_output=True,check=True)
             doc=ET.fromstring(result.stdout)
-            groups.extend(ET.tostring(g,encoding="unicode") for g in doc if g.tag.endswith("}g"))
-        return "".join(groups) if groups else None
+            for group in doc:
+                if not group.tag.endswith("}g"):
+                    continue
+                for element in group.iter():
+                    element.tag=element.tag.split("}")[-1]
+                groups.append(ET.tostring(group,encoding="unicode"))
+        if not groups or not any("<path" in g for g in groups):
+            raise ValueError("Brand trace produced no vector paths")
+        return "".join(groups)
 
 def sharpen_brand(svg):
     def replace(match):
         body=trace_brand(match.group(2))
-        if body is None:
-            return match.group(0)
         return '<svg '+match.group(1)+' viewBox="0 0 195 118"'+match.group(3)+'>'+body+'</svg>'
-    return re.sub(r'<image\s+([^<>]*?)xlink:href="data:image/png;base64,([A-Za-z0-9+/=]+)"([^<>]*?)/>',replace,svg)
+    result, count = re.subn(r'<image\s+([^<>]*?)xlink:href="data:image/png;base64,([A-Za-z0-9+/=]+)"([^<>]*?)/>',replace,svg)
+    if count != 1 or "data:image/png" in result:
+        raise ValueError("Christmas hero must contain vector brand paths")
+    return result
 
 def main(src, dst):
     src, dst = Path(src), Path(dst)
@@ -61,8 +69,10 @@ def main(src, dst):
                     width, height = (3840, 2160) if panel == 1 else (1920, 1080)
                     svg = src / f"{scene['id']}-{i}-{panel}.svg"
                     source=svg.read_text(encoding='utf-8')
-                    if scene['id']=='christmas':
+                    if scene['id']=='christmas' and panel==1:
                         source=sharpen_brand(source)
+                        if i==0:
+                            (dst / 'christmas-hero-vector.svg').write_text(source,encoding='utf-8')
                     raw = cairosvg.svg2png(bytestring=source.encode('utf-8'), output_width=width, output_height=height)
                     with Image.open(io.BytesIO(raw)) as im:
                         if im.size != (width, height):
@@ -77,6 +87,8 @@ def main(src, dst):
                             pos,size=(j%4*480,456+j//4*270),(480,270)
                         preview.paste(rgb.resize(size,Image.Resampling.LANCZOS),pos)
                     data = jpeg.getvalue()
+                    if scene["id"]=="christmas" and panel==1:
+                        (dst / f"christmas-hero-{i}.jpg").write_bytes(data)
                     if len(data) > 4 * 1024 * 1024:
                         raise ValueError("Tile too large")
                     out.write(struct.pack("<I", len(data)))
