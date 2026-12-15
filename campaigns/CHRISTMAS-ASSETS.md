@@ -1,10 +1,11 @@
-# Christmas photographic campaign
+# Vila de Natal 3D — arte e execução
 
-Photographs downloaded and validated at Docker build time; the Windows player has no internet dependency. Source credits and license:
+- Render offline em Blender/Cycles, câmera ortográfica, luz quente/fria e geometria real: cabanas, montanhas, ponte, caminho, iluminação e ornamento.
+- Modelos de jogo reutilizados do [Kenney Holiday Kit](https://kenney.nl/assets/holiday-kit), licença CC0. Download do ZIP oficial apenas no build, com limites de tamanho e validação. Sem dependências externas durante reprodução.
+- O cenário é renderizado a 3840 × 1620 e reamostrado para o mural de 7680 × 3240. Logo e textos são rasterizados separadamente na resolução de saída, com palavras inteiras entre as molduras.
+- Painel superior 3840 × 2160; 12 painéis inferiores 1920 × 1080. Mantém o protocolo MIP3, o relógio comum e o controlador de carga.
+- Parallax atmosférico em três planos independentes: aurora, névoa e neve. Os sprites usam coordenadas globais e velocidades/amplitudes distintas; a geometria da vila permanece pré-renderizada. Região de atualização: até 7% nos painéis superiores e uma faixa de 1/32 nos restantes.
+- Transições: ease-in/ease-out de 1,35 s e fronteira com oito faixas alfa no player nativo; crossfade na prévia. O controlador reduz ou desativa efeitos se necessário.
+- Referência técnica: [Godot 2D Parallax](https://docs.godotengine.org/en/stable/tutorials/2d/2d_parallax.html).
 
-- Monica Oprea, [red ornament](https://www.pexels.com/photo/close-up-of-christmas-ornament-10795621/).
-- Kristina Chuprina, [frosted Christmas tree](https://www.pexels.com/photo/close-up-of-christmas-decorations-14748815/).
-- Magda Ehlers, [red gift](https://www.pexels.com/photo/festive-red-and-gold-wrapped-christmas-gift-box-35159213/).
-- [Pexels License](https://www.pexels.com/license/).
-
-The photo build supports pre-downloaded local files named ornament.jpg, foliage.jpg and gift.jpg in CHRISTMAS_ASSETS. For production, assets are included in the resulting media pack. No photo is downloaded by a display. The original brand is traced and rendered separately in charcoal/green on ivory. The layout is a single 7680 x 3240 canvas with a separate 3840 x 2160 hero. The build enforces native tile sizes and a 32 MiB pack budget.
+Não altera agendamento, indicadores ou acionamento. O mockup é referência visual, não um asset recortado. A aparência final depende do render real; CI e validação física necessários.
