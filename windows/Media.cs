@@ -87,81 +87,82 @@ namespace MegaIP {
         }
     }
     static class WallMotion {
-        // Every output receives the same tick and phase; physical x positions
-        // determine where a single light sweep appears across the installation.
-        public static int Tick(double elapsed){return (int)(Math.Max(0,elapsed)*20)%120;}
+        public static int Tick(double elapsed){return (int)(Math.Max(0,elapsed)*20)%600;}
+        public static float Ease(double elapsed){
+            double t=Math.Max(0,Math.Min(1,elapsed/1.35));return (float)(t*t*(3-2*t));
+        }
         public static Rectangle Strip(Size size){return new Rectangle(0,Math.Max(0,size.Height-Math.Max(18,size.Height/32)),size.Width,Math.Max(18,size.Height/32));}
-        // Outer Christmas panels receive a small moving 2.5D highlight over the
-        // actual ornament/tree geometry. The center keeps the continuous fibre rail.
         public static Rectangle Region(Size size,int panel,bool cinematic=false){
-            if(!cinematic||panel==1)return Strip(size);
+            if(!cinematic)return Strip(size);
             var t=Art.CampaignBounds(panel);
-            if(t.X!=0&&t.X!=1440)return Strip(size);
-            if(size.Width<=0||size.Height<=0)return Rectangle.Empty;
-            float x=t.X==0? (t.Y==456?190:t.Y==726?240:193) : (t.Y==456?1730:t.Y==726?1680:1727);
-            float y=t.Y==456?542:t.Y==726?760:1065;
-            float sx=size.Width/(float)t.Width,sy=size.Height/(float)t.Height;
-            var region=new Rectangle((int)Math.Floor((x-t.X-32)*sx),(int)Math.Floor((y-t.Y-32)*sy),(int)Math.Ceiling(64*sx)+2,(int)Math.Ceiling(64*sy)+2);
-            return Rectangle.Intersect(new Rectangle(Point.Empty,size),region);
+            if(panel==1||t.Y==456)return new Rectangle(0,0,size.Width,Math.Max(1,size.Height*7/100));
+            return Strip(size);
         }
         public static Rectangle Dirty(Size size,int panel,int tick,bool cinematic=false){
             if(tick<0||size.Width<=0||size.Height<=0)return Rectangle.Empty;
-            var tile=Art.CampaignBounds(panel);var band=Region(size,panel,cinematic);
-            if(cinematic&&panel!=1&&(tile.X==0||tile.X==1440))return band;
-            float world=-400+tick/119f*2720f;
-            float local=(world-tile.X)*size.Width/tile.Width;
-            float radius=260f*size.Width/tile.Width;
+            if(cinematic)return Region(size,panel,true);
+            var tile=Art.CampaignBounds(panel);var band=Strip(size);
+            float world=-400+(tick%120)/119f*2720f;
+            float local=(world-tile.X)*size.Width/tile.Width,radius=260f*size.Width/tile.Width;
             return Rectangle.Intersect(band,new Rectangle((int)Math.Floor(local-radius)-2,band.Top,(int)Math.Ceiling(2*radius)+4,band.Height));
         }
-        static void JewelMotion(Graphics g,Rectangle region,int panel,int tick){
-            if(region.Width<4||region.Height<4)return;
+        // Three cached tiny transparent sprites, shared by the entire wall.
+        static readonly Bitmap Aurora=Sprite(144,24,Color.FromArgb(65,58,247,184));
+        static readonly Bitmap Mist=Sprite(100,20,Color.FromArgb(58,143,194,255));
+        static readonly Bitmap Snow=Sprite(12,12,Color.FromArgb(230,238,248,255));
+        static Bitmap Sprite(int w,int h,Color color){
+            var b=new Bitmap(w,h,PixelFormat.Format32bppPArgb);
+            using(var g=Graphics.FromImage(b))
+            using(var path=new System.Drawing.Drawing2D.GraphicsPath()){
+                path.AddEllipse(0,0,w-1,h-1);
+                using(var brush=new System.Drawing.Drawing2D.PathGradientBrush(path)){
+                    brush.CenterColor=color;brush.SurroundColors=new[]{Color.FromArgb(0,color)};g.FillPath(brush,path);
+                }
+            }
+            return b;
+        }
+        static double Wrap(double x,double n){return ((x%n)+n)%n;}
+        static void GameMotion(Graphics g,Size size,int panel,int tick){
+            var tile=Art.CampaignBounds(panel);var band=Region(size,panel,true);
+            if(band.Width<=0||band.Height<=0)return;
             var saved=g.Save();
             try{
-                g.SetClip(region,System.Drawing.Drawing2D.CombineMode.Intersect);
-                float cx=region.Left+region.Width*.5f,cy=region.Top+region.Height*.5f;
-                double theta=tick*Math.PI/60+(panel%4)*Math.PI/6;
-                float u=Math.Min(region.Width,region.Height);
-                // A small orbit with front/back scale and luminance mimics real
-                // depth; only the moving reflections are painted over the plate.
-                for(int i=0;i<3;i++){
-                    double a=theta+i*Math.PI*2/3;
-                    float z=(float)(.5+.5*Math.Sin(a));
-                    float x=cx+(float)Math.Cos(a)*u*.34f,y=cy+(float)Math.Sin(a)*u*.19f;
-                    float radius=u*(.025f+.045f*z);
-                    using(var halo=new SolidBrush(Color.FromArgb((int)(18+36*z),255,205,105)))
-                        g.FillEllipse(halo,x-radius*2.1f,y-radius*2.1f,radius*4.2f,radius*4.2f);
-                    using(var light=new SolidBrush(Color.FromArgb((int)(115+130*z),255,245,207))){
-                        float h=radius*1.6f,w=radius*1.05f;
-                        g.FillPolygon(light,new[]{new PointF(x,y-h),new PointF(x+w*.22f,y-h*.18f),new PointF(x+w,y),new PointF(x+w*.22f,y+h*.18f),new PointF(x,y+h),new PointF(x-w*.22f,y+h*.18f),new PointF(x-w,y),new PointF(x-w*.22f,y-h*.18f)});
+                g.SetClip(band,System.Drawing.Drawing2D.CombineMode.Intersect);
+                float scale=size.Width/(float)tile.Width;
+                double t=tick/600.0,angle=t*Math.PI*2;
+                bool sky=panel==1||tile.Y==456;
+                // World-space trajectories continue across physical screen boundaries.
+                // Slow aurora, faster mist and nearby snow are independent depth planes.
+                for(int depth=0;depth<3;depth++){
+                    if(!sky&&depth<2)continue;
+                    Bitmap sprite=depth==0?Aurora:depth==1?Mist:Snow;
+                    int count=depth==0?8:depth==1?13:62;
+                    for(int i=0;i<count;i++){
+                        double seed=i*137.507764+depth*91.7;
+                        double x=Wrap(seed*(depth==2?2.31:4.13)+Math.Sin(angle+depth*.7+i*.37)*(depth==0?24:depth==1?66:132),1920);
+                        double v=depth==2?Wrap(i*.618033988+t*3,1):.20+.60*(.5+.5*Math.Sin(i*1.83+angle*(depth+1)));
+                        float w=(depth==0?160:depth==1?106:1.7f+(i%4)*.65f)*scale;
+                        float h=depth==0?band.Height*.74f:depth==1?band.Height*.46f:w;
+                        float local=(float)(x-tile.X)*scale;
+                        if(local+w<0||local-w>size.Width)continue;
+                        float y=band.Top+(float)v*band.Height;
+                        g.DrawImage(sprite,new RectangleF(local-w/2,y-h/2,w,h));
                     }
                 }
             }finally{g.Restore(saved);}
         }
         public static void Draw(Graphics g,Size size,int panel,int tick,bool cinematic=false){
             if(tick<0)return;
-            var tile=Art.CampaignBounds(panel);var band=Region(size,panel,cinematic);
-            if(cinematic&&panel!=1&&(tile.X==0||tile.X==1440)){JewelMotion(g,band,panel,tick);return;}
-            float world=-400+tick/119f*2720f;
-            float local=(world-tile.X)*size.Width/tile.Width;
-            float radius=260f*size.Width/tile.Width;
+            if(cinematic){GameMotion(g,size,panel,tick);return;}
+            var tile=Art.CampaignBounds(panel);var band=Strip(size);
+            float world=-400+(tick%120)/119f*2720f;
+            float local=(world-tile.X)*size.Width/tile.Width,radius=260f*size.Width/tile.Width;
             if(local+radius<0||local-radius>size.Width)return;
-            // Paint only a thin accent strip, never a full-screen transparent layer.
             using(var brush=new System.Drawing.Drawing2D.LinearGradientBrush(new RectangleF(local-radius,band.Top,2*radius,Math.Max(1,band.Height)),Color.Transparent,Color.Transparent,0f)){
                 var blend=new System.Drawing.Drawing2D.ColorBlend();
                 blend.Colors=new[]{Color.Transparent,Color.FromArgb(210,255,223,150),Color.Transparent};
                 blend.Positions=new[]{0f,.5f,1f};brush.InterpolationColors=blend;
                 g.FillRectangle(brush,local-radius,band.Top+band.Height*.43f,2*radius,Math.Max(2,band.Height*.14f));
-                // Small moving specular highlights share the world coordinate and tick.
-                // They stay inside the existing dirty strip and sweep rectangle.
-                for(int i=-2;i<=2;i++){
-                    float px=local+i*radius*.31f;
-                    if(px<0||px>size.Width)continue;
-                    float pulse=.45f+.55f*(float)Math.Abs(Math.Sin((tick+i*11)*.19));
-                    float ry=Math.Max(2,band.Height*.34f*pulse),rx=ry*1.5f,py=band.Top+band.Height*.5f;
-                    using(var sparkle=new SolidBrush(Color.FromArgb((int)(160+90*pulse),255,239,191))){
-                        g.FillPolygon(sparkle,new[]{new PointF(px,py-ry),new PointF(px+rx*.18f,py-ry*.18f),new PointF(px+rx,py),new PointF(px+rx*.18f,py+ry*.18f),new PointF(px,py+ry),new PointF(px-rx*.18f,py+ry*.18f),new PointF(px-rx,py),new PointF(px-rx*.18f,py-ry*.18f)});
-                    }
-                }
             }
         }
     }
