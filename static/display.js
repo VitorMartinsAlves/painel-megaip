@@ -250,7 +250,20 @@ function animateCampaign(){
   if(previewMedia){
    const elapsed=(Date.now()-previewEpoch)/1000%previewMedia.loop_seconds;
    let phase=0;for(let i=1;i<previewMedia.starts.length;i++)if(previewMedia.starts[i]<=elapsed)phase=i;
-   if(phase!==previewPhase){previewPhase=phase;const img=document.createElement("img");img.src="/api/campaign/media-preview/"+previewMedia.sha256+"/"+phase;img.alt="Prévia da campanha nos 13 telões";img.style.cssText="width:100%;height:100%;object-fit:contain";screen.replaceChildren(img);}
+   if(phase!==previewPhase){
+    previewPhase=phase;
+    const img=document.createElement("img"),requested=phase;
+    img.alt="Prévia da campanha nos 13 telões";img.className="campaign-preview-frame";
+    img.onload=()=>{
+      if(requested!==previewPhase)return;
+      const old=screen.querySelector(".campaign-preview-frame.current");
+      if(!old)screen.replaceChildren();
+      img.style.opacity=old?"0":"1";img.classList.add("current");screen.append(img);
+      if(old){old.classList.remove("current");requestAnimationFrame(()=>requestAnimationFrame(()=>{img.style.opacity="1";old.style.opacity="0";}));setTimeout(()=>old.remove(),1500);}
+    };
+    img.onerror=()=>{if(requested===previewPhase)previewPhase=-1;};
+    img.src="/api/campaign/media-preview/"+previewMedia.sha256+"/"+phase;
+   }
   }else if(previewScene)screen.replaceChildren(dynamicFrame(0,previewScene,now));return;
  }
  const active=connected&&campaignActive(lastState?.campaign);
