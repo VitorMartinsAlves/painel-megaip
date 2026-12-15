@@ -88,3 +88,7 @@ assert.ok(walk(run("dynamicFrame(0,dynamicScene,23)")).some(n=>n.textContent==="
 assert.notEqual(JSON.stringify(run("dynamicFrame(0,dynamicScene,2)")),JSON.stringify(run("dynamicFrame(0,dynamicScene,3)")));
 for(let p=1;p<=13;p++)assert.doesNotThrow(()=>run("dynamicFrame("+p+",dynamicScene,6)"));
 console.log("Declarative scene checks passed");
+
+run("var mediaInfo={sha256:'abc',loop_seconds:30,starts:[0,6,19]}");
+for(const [t,p] of [[0,0],[5.99,0],[6,1],[19,2],[29.99,2],[30,0]])assert.equal(run("mediaPhase(mediaInfo,"+t+")"),p);
+assert.equal(run("mediaTileUrl(mediaInfo,2,1)"),"/api/campaign/media-tile/abc/2/1");

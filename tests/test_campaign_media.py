@@ -13,7 +13,8 @@ class MediaTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder)
             media=root/"media";media.mkdir()
-            blob=b"MIP3"+struct.pack("<III",30,1,0)+(struct.pack("<I",4)+b"\xff\xd8\xff\xd9")*13
+            tiles=[b"\xff\xd8"+bytes([i])*i+b"\xff\xd9" for i in range(1,14)]
+            blob=b"MIP3"+struct.pack("<III",30,1,0)+b"".join(struct.pack("<I",len(t))+t for t in tiles)
             path=media/"christmas.mip";path.write_bytes(blob)
             digest=hashlib.sha256(blob).hexdigest()
             self.assertEqual(inspect_pack(path)["starts"],[0])
@@ -28,7 +29,7 @@ class MediaTests(unittest.TestCase):
                     tile=client.get(f"/api/campaign/media-tile/{digest}/0/{panel}")
                     self.assertEqual(tile.status_code,200)
                     self.assertEqual(tile.mimetype,"image/jpeg")
-                    self.assertEqual(tile.data,b"\xff\xd8\xff\xd9")
+                    self.assertEqual(tile.data,tiles[panel-1])
                 for phase,panel in [(1,1),(0,0),(0,14)]:
                     self.assertEqual(client.get(f"/api/campaign/media-tile/{digest}/{phase}/{panel}").status_code,404)
             path.write_bytes(blob+b"x")

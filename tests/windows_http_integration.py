@@ -36,6 +36,10 @@ with tempfile.TemporaryDirectory() as folder:
         if os.environ.get("CAMPAIGN_MEDIA_DIR"):
             media=request("/api/state")["campaign_media"]["christmas"]
             assert media["starts"]==[0,6,19] and media["loop_seconds"]==30
+            from urllib.request import urlopen
+            for phase in range(3):
+                with urlopen(url+"/api/campaign/media-tile/"+media["sha256"]+"/"+str(phase)+"/1",timeout=10) as response:
+                    assert response.headers.get_content_type()=="image/jpeg" and response.read(2)==b"\xff\xd8"
             subprocess.run([str(exe), "--probe-media", url], check=True, timeout=90)
             stress=Path(folder)/"wall-stress.json"
             subprocess.run([str(exe), "--stress-wall", url, str(stress)], check=True, timeout=90)
