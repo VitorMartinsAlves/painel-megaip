@@ -153,3 +153,7 @@ O player baixa o pacote MIP3 antecipadamente, valida SHA-256, prepara a cena atu
 O novo executável é distribuído pelo auto-update. Não altere o modo de vídeo ou o player.json. Se o player antigo ainda estiver sofrendo com a campanha, use Parar e desativar programação antes de atualizar; reative depois que o player receber a nova versão. Não é necessário baixar o release manualmente se o atualizador já estiver instalado.
 
 O renderizador da arte especial de Natal vetoriza os contornos das cores do bitmap original de 195×118 no build (Potrace), sem alterar o PNG ou redesenhar a marca. Isso suaviza as bordas na tela 4K; a precisão continua limitada pelos detalhes existentes no original.
+
+## Navegação administrativa
+
+A interface /admin possui seis áreas acessíveis pelo menu lateral (menu horizontal em dispositivos estreitos). A página inicial exibe os resultados mensais e resumo dos dados publicados. Consolidado, prévias, campanhas, IXC e backups têm páginas independentes, com links por hash e suporte a voltar/avançar do navegador. Rascunhos permanecem na aba durante a navegação, com contagem e filtro por mês. As prévias só carregam quando a área correspondente está aberta. Nenhuma alteração ao banco, à API ou ao player é necessária para a interface.
