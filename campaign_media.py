@@ -65,4 +65,15 @@ def register_media(app):
         if not image.is_file():
             abort(404)
         return send_file(image,mimetype="image/jpeg",conditional=True,max_age=31536000)
+    @app.get("/api/campaign/media-preview/<digest>/<int:phase>/hero")
+    def campaign_hero_preview(digest,phase):
+        if digest not in paths:
+            abort(404)
+        path=paths[digest]
+        if path.stem!="christmas" or not 0<=phase<len(catalog[path.stem]["starts"]):
+            abort(404)
+        hero=path.parent / f"christmas-hero-{phase}.jpg"
+        if not hero.is_file():
+            abort(404)
+        return send_file(hero,mimetype="image/jpeg",conditional=True,max_age=31536000)
     return catalog
