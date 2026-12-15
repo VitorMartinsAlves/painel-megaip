@@ -592,14 +592,22 @@ namespace MegaIP {
         protected override void OnPaintBackground(PaintEventArgs e){}
         // Set every form's immutable frame before any form is painted.
         public void SetMedia(Bitmap tile,Bitmap previous,float progress,int tick){
+            var oldTile=campaignTile;
             bool changed=tile!=campaignTile||previous!=previousTile;
             float old=reveal;int oldTick=accent;
             campaignTile=tile;previousTile=previous;reveal=progress;accent=tick;
-            if(changed||old>progress){Invalidate();return;}
+            if(changed||old>progress){
+                if(progress==0&&previous==oldTile&&old>=1){var strip=WallMotion.Dirty(ClientSize,panel,oldTick);if(!strip.IsEmpty)Invalidate(strip);return;}
+                if(progress==1&&old==1&&tile==oldTile)return;
+                Invalidate();return;
+            }
             if(progress!=old){
                 int a=(int)(ClientSize.Height*old),b=(int)(ClientSize.Height*progress);
                 if(b>a)Invalidate(new Rectangle(0,a,ClientSize.Width,b-a));
-            }else if(tick!=oldTick&&tile!=null&&progress>=1)Invalidate(WallMotion.Strip(ClientSize));
+            }else if(tick!=oldTick&&tile!=null&&progress>=1){
+                var before=WallMotion.Dirty(ClientSize,panel,oldTick);var after=WallMotion.Dirty(ClientSize,panel,tick);
+                if(!before.IsEmpty)Invalidate(before);if(!after.IsEmpty)Invalidate(after);
+            }
         }
         void PaintMedia(Graphics g,Bitmap tile,Rectangle clip){
             if(clip.Width<=0||clip.Height<=0)return;
@@ -635,7 +643,7 @@ namespace MegaIP {
         readonly System.Diagnostics.Stopwatch motionClock=new System.Diagnostics.Stopwatch();
         readonly System.Diagnostics.Stopwatch wipeClock=new System.Diagnostics.Stopwatch();
         long campaignStart;double startOffset;float reveal=1;int lastAccent=-1;
-        string failedMedia;DateTime retryMedia=DateTime.MinValue;
+        DateTime retryMedia=DateTime.MinValue;
         bool campaignDisplayed,leaving;
         int[] mediaPanels;
         readonly BackgroundWorker updateWorker=new BackgroundWorker();
@@ -718,15 +726,20 @@ namespace MegaIP {
             if(prepared!=null){prepared.Dispose();prepared=null;}
             mediaWorker.RunWorkerAsync(new Tuple<MediaInfo,int,MediaPack>(info,phase,mediaPack));
         }
+        [DllImport("dwmapi.dll")] static extern int DwmFlush();
         void Present(TileBatch current,TileBatch previous,float progress,int tick){
             // Paint all windows from the same immutable phase, then commit the
             // complete batch before the next timer tick. No queued mutable bitmap.
             foreach(var f in forms.Values)f.SetMedia(current==null?null:current.Tile(f.Panel),previous==null?null:previous.Tile(f.Panel),progress,tick);
             foreach(var f in forms.Values)if(!f.IsDisposed)f.Update();
+            if(tick<0&&(progress==0||progress==1))try{DwmFlush();}catch{}
         }
         void FinishWipe(){
             reveal=1;wipeClock.Reset();
-            if(retiring!=null){retiring.Dispose();retiring=null;}
+            if(retiring!=null){
+                foreach(var f in forms.Values)f.SetMedia(shown==null?null:shown.Tile(f.Panel),null,1,-1);
+                retiring.Dispose();retiring=null;
+            }
             if(leaving){leaving=false;campaignDisplayed=false;motionClock.Reset();campaignStart=0;lastAccent=-1;}
         }
         void StartWipe(TileBatch next,bool exit){
@@ -819,6 +832,7 @@ namespace MegaIP {
             }
         }
         internal PanelForm TestWindow(string name){return forms[name];}
+        internal int TestPhase {get{return shown==null?-1:shown.Phase;}}
         public void Quit(){
             if(closing)return;closing=true;timer.Stop();timer.Dispose();UpdateCampaign();animation.Dispose();
             foreach(var f in forms.Values)f.CloseForRebuild();forms.Clear();ExitThread();
@@ -834,6 +848,7 @@ namespace MegaIP {
             Updater.SelfTest();
             var mediaTest=new MediaInfo{sha256=new string('a',64),size=100,loop_seconds=28,starts=new[]{0,6,19}};
             if(!mediaTest.Valid()||mediaTest.Phase(0)!=0||mediaTest.Phase(6)!=1||mediaTest.Phase(19)!=2||mediaTest.Phase(28)!=0||WallMotion.Tick(1)!=20)throw new Exception("Media clock");
+            var strip=WallMotion.Dirty(new Size(1920,1080),4,25);if(strip.Height>34||strip.Width>1920)throw new Exception("Invalid dirty strip");
             var months=Enumerable.Range(1,12).Select(i=>new Month{installed=i*100,cancelled=10,additional=2}).ToArray();
             var snap=new Snapshot{version=1,data=new Data{year=2026,goal=15000,slogan="MEGA IP",footer="12 -10",compare=new[]{9,10},months=months},
                 mapping=Protocol.Panels.Select((p,i)=>new{p,i}).ToDictionary(x=>x.p.ToString(),x=>x.i+1)};
@@ -971,6 +986,21 @@ namespace MegaIP {
             if(args.Length==3&&args[0]=="--apply-update"){int parent;if(!Int32.TryParse(args[1],out parent)||parent<=0)return 1;return Updater.Apply(parent,args[2]);}
             if(args.Contains("--update-probe")){try{Protocol.LoadConfig(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"player.json"));Updater.SelfTest();return 0;}catch{return 1;}}
             if(args.Contains("--self-test")){try{SelfTest();return 0;}catch(Exception e){Console.Error.WriteLine(e);return 1;}}
+            if(args.Contains("--media-loop-test")){
+                Dpi();Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
+                System.Threading.SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
+                string server=args[Array.IndexOf(args,"--media-loop-test")+1];
+                string dir=Path.Combine(Path.GetTempPath(),"megaip-media-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(dir);
+                try{
+                    var cfg=new Config{server=server,interval_seconds=1,monitors=new Dictionary<string,int>{{Screen.PrimaryScreen.DeviceName,4}}};
+                    var wall=new Wall(cfg,false,Path.Combine(dir,"cache.json"));
+                    var phases=new HashSet<int>();int exit=1;
+                    using(var check=new Timer{Interval=100})using(var timeout=new Timer{Interval=23000}){
+                        check.Tick+=(s,e)=>{if(wall.TestPhase>=0)phases.Add(wall.TestPhase);if(phases.Count>=2){exit=0;wall.Quit();}};
+                        timeout.Tick+=(s,e)=>wall.Quit();check.Start();timeout.Start();Application.Run(wall);
+                    }return exit;
+                }finally{Directory.Delete(dir,true);}
+            }
             if(args.Contains("--probe-media")){
                 try{
                     int i=Array.IndexOf(args,"--probe-media");string url=args[i+1];var snapshot=Protocol.Decode(Protocol.Fetch(url));

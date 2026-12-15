@@ -26,11 +26,14 @@ jobs:
           container=$(docker create painel-megaip:test)
           mkdir -p player-build
           docker cp "$container:/opt/megaip/MegaIP.Player.exe" player-build/MegaIP.Player.exe
+          docker cp "$container:/opt/megaip/campaign-media" player-build/campaign-media
           docker rm "$container"
       - uses: actions/upload-artifact@v4
         with:
           name: docker-built-player
-          path: player-build/MegaIP.Player.exe
+          path: |
+            player-build/MegaIP.Player.exe
+            player-build/campaign-media/
           if-no-files-found: error
   windows-player:
     needs: test
@@ -65,6 +68,8 @@ jobs:
           python-version: '3.12'
       - run: pip install -r requirements.txt
       - name: Real HTTP API and native player integration
+        env:
+          CAMPAIGN_MEDIA_DIR: ${{ github.workspace }}/windows/campaign-media
         run: python tests/windows_http_integration.py
       - uses: actions/upload-artifact@v4
         with:

@@ -80,7 +80,7 @@ namespace MegaIP {
                     using(var image=Image.FromStream(stream,false,true)){
                         if(image.Width!=w||image.Height!=h)throw new InvalidDataException("Wrong native tile size");
                         var bitmap=new Bitmap(w,h,PixelFormat.Format24bppRgb);tiles.Add(p,bitmap);
-                        using(var g=Graphics.FromImage(bitmap))g.DrawImageUnscaled(image,0,0);
+                        using(var g=Graphics.FromImage(bitmap))g.DrawImage(image,new Rectangle(0,0,w,h),0,0,w,h,GraphicsUnit.Pixel);
                     }
                 }
                 return new TileBatch(Hash,phase,tiles);
@@ -92,6 +92,14 @@ namespace MegaIP {
         // determine where a single light sweep appears across the installation.
         public static int Tick(double elapsed){return (int)(Math.Max(0,elapsed)*20)%120;}
         public static Rectangle Strip(Size size){return new Rectangle(0,Math.Max(0,size.Height-Math.Max(18,size.Height/32)),size.Width,Math.Max(18,size.Height/32));}
+        public static Rectangle Dirty(Size size,int panel,int tick){
+            if(tick<0||size.Width<=0||size.Height<=0)return Rectangle.Empty;
+            var tile=Art.CampaignBounds(panel);var band=Strip(size);
+            float world=-400+tick/119f*2720f;
+            float local=(world-tile.X)*size.Width/tile.Width;
+            float radius=260f*size.Width/tile.Width;
+            return Rectangle.Intersect(band,new Rectangle((int)Math.Floor(local-radius)-2,band.Top,(int)Math.Ceiling(2*radius)+4,band.Height));
+        }
         public static void Draw(Graphics g,Size size,int panel,int tick){
             if(tick<0)return;
             var band=Strip(size);var tile=Art.CampaignBounds(panel);
