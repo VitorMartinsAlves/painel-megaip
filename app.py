@@ -119,13 +119,15 @@ def create_app(data_dir=None, password=None, start_worker=False):
         return send_from_directory(app.static_folder, "display.html")
     from campaigns import register_campaigns
     campaign_state = register_campaigns(app, db, authorized, csrf)
+    from campaign_media import register_media
+    campaign_media = register_media(app)
     @app.get("/healthz")
     def health():
         read()
         return jsonify(ok=True)
     @app.get("/api/state")
     def state():
-        return jsonify({**read(), 'mapping': PANEL_MONTHS, 'campaign': campaign_state()})
+        return jsonify({**read(), 'mapping': PANEL_MONTHS, 'campaign': campaign_state(), 'campaign_media': campaign_media, 'campaign_prefetch': app.extensions['campaign_prefetch']()})
     @app.get("/api/session")
     def session_info():
         session.setdefault("csrf", secrets.token_hex(32))
