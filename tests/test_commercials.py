@@ -1,4 +1,9 @@
 import tempfile
+import io
+import subprocess
+import shutil
+import time
+from pathlib import Path
 import unittest
 from unittest.mock import patch
 from app import create_app
@@ -32,3 +37,38 @@ class CommercialTests(unittest.TestCase):
             self.assertIsNone(c.get("/api/state").json["commercials"]["active"])
             self.assertEqual(c.post("/api/commercials/stop",headers=h).status_code,200)
             self.assertFalse(c.get("/api/commercials").json["settings"]["enabled"])
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"),"FFmpeg not installed")
+    def test_real_conversion_and_range(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source=Path(folder)/"source.mp4"
+            subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","testsrc2=size=320x180:rate=60",
+                "-t","2","-c:v","libx264","-threads","1","-pix_fmt","yuv420p",str(source)],check=True,timeout=30)
+            app=create_app(folder,"test-commercial-password")
+            c=app.test_client()
+            csrf=c.get("/api/session").json["csrf"]
+            csrf=c.post("/api/login",json={"password":"test-commercial-password"},headers={"X-CSRF-Token":csrf}).json["csrf"]
+            h={"X-CSRF-Token":csrf}
+            result=c.post("/api/commercials",data={"video":(io.BytesIO(source.read_bytes()),"sample.mp4")},headers=h)
+            self.assertEqual(result.status_code,202)
+            ident=result.json["id"]
+            for _ in range(200):
+                item=c.get("/api/commercials").json["items"][0]
+                if item["status"] in ("ready","error"): break
+                time.sleep(.1)
+            self.assertEqual(item["status"],"ready",item.get("error"))
+            self.assertEqual(item["duration"],2)
+            self.assertFalse(item["enabled"])
+            self.assertEqual(c.put("/api/commercials/"+ident,json={"enabled":True},headers=h).status_code,200)
+            media="/api/commercials/media/"+ident+"/"+item["sha256"]
+            with c.get(media,headers={"Range":"bytes=0-63"}) as response:
+                self.assertEqual(response.status_code,206)
+                self.assertEqual(len(response.data),64)
+            self.assertEqual(c.get("/api/commercials/media/"+ident+"/"+"0"*64).status_code,404)
+            self.assertEqual(c.post("/api/commercials/play",json={"id":ident},headers=h).status_code,200)
+            next_item=c.get("/api/state").json["commercials"]["next"]
+            self.assertEqual(next_item["id"],ident)
+            with patch("commercials.now",return_value=next_item["started_at"]):
+                self.assertEqual(c.get("/api/state").json["commercials"]["active"]["id"],ident)
+            self.assertEqual(c.delete("/api/commercials/"+ident,headers=h).status_code,200)
+            self.assertEqual(c.get(media).status_code,404)

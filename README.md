@@ -1,6 +1,6 @@
 # Painel Mega IP
 
-**Comerciais em vídeo:** consulte [o guia de operação e atualização](COMMERCIALS.md). O modo de animação natalina foi descontinuado. As seções antigas de campanha abaixo são históricas e não se aplicam à versão atual.
+**Comerciais em vídeo:** consulte [o guia de operação e atualização](COMMERCIALS.md). O modo de animação natalina foi descontinuado.
 
 
 Sinalização digital interna: 12 monitores mensais Full HD e um painel consolidado 4K. Cada painel pode ser publicado ou ocultado individualmente; o player nativo consulta o servidor uma vez a cada 5 segundos e redesenha apenas os painéis afetados.
@@ -107,11 +107,9 @@ Os nomes dos meses e números são desenhados com os mesmos contornos vetoriais 
 
 No /admin, cada um dos 13 painéis possui Publicar e Ocultar (?). Publicar grava apenas o mês selecionado ou as configurações do consolidado; outros rascunhos permanecem na aba. Ocultar altera somente a visibilidade e mantém os valores no banco. Os totais do consolidado continuam incluindo meses ocultos; ocultar não significa excluir dados comerciais. O IXC atualiza os valores conforme o modo selecionado sem reativar telas ocultas. Bancos existentes mantêm a visibilidade original. O player Windows anterior ignora a nova propriedade de visibilidade: atualize o executável com o artefato novo, preservando player.json, para os telões respeitarem Ocultar. O player novo também aceita respostas antigas.
 
-## Campanhas / Video Wall de Natal
+## Comerciais em vídeo
 
-A seção Campanha de Natal permite prévia independente, ativação temporária (1, 5, 15, 30 ou 60 minutos) e retorno aos indicadores. A campanha não altera os dados comerciais, as visibilidades nem a revisão dos indicadores. O comando é armazenado no SQLite; expira pelo horário UTC e os players voltam aos indicadores automaticamente. O player nativo também retorna aos indicadores se perder comunicação. Use o player atualizado; versões antigas ignoram a campanha. Não há confirmação de reprodução física no servidor.
-
-O mapa físico, baseado na foto, é separado do mapa de saídas Windows: painel 1 centralizado acima da grade 4 × 3, largura estimada de 1,6 monitores mensais; 12 painéis inferiores na ordem 4,8,9,6 / 5,10,7,12 / 3,2,11,13. A composição virtual tem 1920 × 1266 pixels (topo 768 × 432 em x=576; grade de tiles 480 × 270 a partir de y=456). O player desenha uma única composição GDI+ reutilizável a cerca de 8 quadros/s e distribui os recortes, sem navegador, decodificador ou alteração de resolução. A escala foi escolhida para limitar a carga; a nitidez e fluidez reais precisam ser verificadas na máquina. O mapa físico é aproximado, não uma calibração de molduras ou medidas. A prévia web reproduz a composição; os indicadores continuam usando seus renderizadores originais.
+Consulte [COMMERCIALS.md](COMMERCIALS.md) para biblioteca, programação, cache e reprodução.
 
 ## Importação e exportação
 
@@ -135,34 +133,10 @@ O atualizador roda somente quando o player está ativo, online e sem campanha em
 
 **Segurança:** a versão sem chave confia no servidor configurado localmente. HTTP é permitido para endereços IP privados RFC1918, IPv6 ULA ou loopback; para outros endereços e nomes DNS, utilize HTTPS com certificado válido. SHA-256 não autentica o servidor HTTP e não protege contra um invasor que altere o manifesto e o binário juntos. Restrinja a intranet por firewall/VLAN, mantenha o Docker confiável e não exponha o endpoint à internet. HTTPS é recomendado. Um reinício breve é esperado quando o binário muda. Falhas de energia, permissões e desempenho físico não são eliminadas pela automação.
 
-## Motor declarativo e programação de eventos
-
-A campanha de Natal é uma composição vetorial em código, em `campaigns/christmas.json`, sem GIF ou vídeo. O logo existente aparece no monitor 01; a grade física 4 × 3 recebe texto, árvores, presentes, estrelas e neve. O motor nativo e a prévia SVG interpretam as mesmas camadas. Não há execução de código arbitrário recebido pelo player. A composição usa um bitmap compartilhado de 1920 × 1266, 8 FPS, e transição de cerca de 2 segundos via escurecimento suave (indicadores → preto → campanha e inverso). Dados comerciais continuam atualizados em segundo plano. A saída automática é determinada pelo relógio do servidor/cliente; sincronize seus relógios. Em caso de desconexão volta aos indicadores em cache.
-
-A primeira implantação cria programação habilitada de 14/12/2026 a 26/12/2026 00h (UTC-3), 30 segundos a cada 15 minutos. Ajuste campanha, datas, intervalo (5–240 min) e duração (10–120 s) em Campanhas e eventos; o horário do formulário é local ao navegador. A agenda é persistente, não é reativada automaticamente depois de desabilitada. Exibir agora tem prioridade temporária; Parar e desativar programação desliga a agenda. A publicação pode chegar até um intervalo de consulta após o início; não é garantia de reprodução física. O player atualizado é necessário uma única vez; o auto-update existente o distribui pelo Docker, quando online e fora de campanha.
-
-Para adicionar eventos, crie outro arquivo JSON em `campaigns/` com id único, title e scene {version:1,loop_seconds,layers}. Use o Natal como modelo. Tipos: gradient, rect, ellipse, polygon, text, logo, snow e star; pulse opcional (speed em segundos e amount 0–0,5) aplicado a ellipse/text/logo/star; snow usa speed nominal, count e size. Coordenadas da tela virtual são as mesmas para todos os eventos. Limites de 160 camadas, 256 partículas e 24 KB por cena. Validação no servidor e no cliente; sem scripts, URLs externas ou plugins. Depois de atualizar/reconstruir somente o Docker, o novo evento aparecerá na lista do painel e poderá ser programado. Novas primitivas exigem atualizar o motor, mas novas composições que usam as primitivas existentes não exigem recompilar manualmente nem reiniciar o player. A agenda não faz parte do backup lógico de indicadores; mantenha backup do volume SQLite. Apenas uma programação recorrente por vez.
-
-### Natal — direção visual
-
-A composição natalina usa o bitmap verde existente no projeto (mesmo recurso mensal, sem redesenho), tipografia serifada, iluminação radial, curvas douradas animadas, neve em duas profundidades, ornamentos e três atos em 28 segundos. As mensagens ficam nos centros dos painéis para evitar cortes nas molduras. Novas camadas declarativas: glow, ribbon, variant (brand/white), font (serif/sans), opacity, from/until/fade e sway. O motor continua limitado a 160 camadas, 256 partículas e 8 FPS. Os novos recursos exigem a atualização automática do motor uma vez.
-
-## Reprodução otimizada dos telões (nativa)
-
-O Docker gera as três artes do Natal em JPEG de alta qualidade diretamente em 1920×1080 por painel mensal e 3840×2160 no painel 01, não mais um recorte ampliado de 480×270. A composição usa o logo original existente (bitmap 195×118; a qualidade dessa imagem específica depende do arquivo original). A prévia administrativa usa as mesmas artes do pacote. Novos eventos declarativos são rasterizados no build automaticamente; artes procedurais especiais podem ser adicionadas no estágio de geração.
-
-O player baixa o pacote MIP3 antecipadamente, valida SHA-256, prepara a cena atual/próxima em background e só troca quando o conjunto completo de tiles está pronto. Um relógio monotônico por campanha determina a fase, com troca conjunta das janelas e wipe de aproximadamente 0,85 s; o DWM recebe o lote antes da troca seguinte. O movimento contínuo é uma varredura luminosa de 20 FPS alvo em regiões pequenas, não a animação integral de neve/curvas em todos os pixels. Em condições de atraso, a próxima fase é determinada pelo relógio comum e quadros intermediários podem ser descartados. A sincronização lógica não é genlock físico entre placas/monitores. Sem pacote válido ou quando desconectado, o player mantém/retorna aos indicadores. Dois conjuntos decodificados podem consumir aproximadamente 200 MB de RAM, mais overhead; validar no hardware real. O desempenho depende também do driver e do controlador de vídeo.
-
-O novo executável é distribuído pelo auto-update. Não altere o modo de vídeo ou o player.json. Se o player antigo ainda estiver sofrendo com a campanha, use Parar e desativar programação antes de atualizar; reative depois que o player receber a nova versão. Não é necessário baixar o release manualmente se o atualizador já estiver instalado.
-
-O renderizador da arte especial de Natal vetoriza os contornos das cores do bitmap original de 195×118 no build (Potrace), sem alterar o PNG ou redesenhar a marca. Isso suaviza as bordas na tela 4K; a precisão continua limitada pelos detalhes existentes no original.
-
 ## Navegação administrativa
 
 A interface /admin possui seis áreas acessíveis pelo menu lateral (menu horizontal em dispositivos estreitos). A página inicial exibe os resultados mensais e resumo dos dados publicados. Consolidado, prévias, campanhas, IXC e backups têm páginas independentes, com links por hash e suporte a voltar/avançar do navegador. Rascunhos permanecem na aba durante a navegação, com contagem e filtro por mês. As prévias só carregam quando a área correspondente está aberta. Nenhuma alteração ao banco, à API ou ao player é necessária para a interface.
 
-## Diagnóstico e controle adaptativo do Video Wall
+## Diagnóstico dos telões
 
-Em /admin → Diagnóstico dos telões, o player atualizado envia telemetria aproximadamente a cada 10 s: saídas detectadas, pixels ativos, CPU do processo normalizada pelo número de núcleos lógicos, RAM residente, RAM disponível, tempo de preparação de cena, tempo médio/máximo de apresentação e lotes/s. A leitura exige login; o envio é limitado à intranet, sem autenticação do dispositivo (telemetria não confiável para fins de segurança). Dados ficam em memória, até 16 origens, expiram em uma hora e são marcados como antigos após 35 s. Não alteram o banco de indicadores. Lotes/s não é FPS físico nem garantia de sincronização de scanout.
-
-As imagens nativas usam DIB 24 bits com cópia BitBlt quando disponível e fallback GDI+. Não há duplicação permanente do bitmap. O governador comum reduz efeitos de 20 para 10, 5 ou 0 FPS quando os lotes excedem o orçamento ou a CPU do processo fica elevada; em níveis baixos, as transições tornam-se cortes sincronizados. A resolução não é reduzida. Com menos de 256 MB livres, suspende campanhas e retorna aos indicadores; volta a permitir campanhas após 384 MB livres. Não é um limite de memória rígido, pois a decodificação e o Windows também alocam memória. A primeira coleta também testa a criação de um dispositivo Direct3D 11 por hardware no adaptador padrão, liberando-o imediatamente; isso não valida os outros adaptadores nem ativa o Direct3D na reprodução. A GPU dedicada/Direct3D não é implementada nesta etapa: BitBlt pode se beneficiar do driver/compositor, mas não garante aceleração por GPU. O CI inclui teste sintético de 13 tiles e 60 iterações offscreen (33.177.600 pixels por lote completo), teste de cores/corte, política adaptativa e telemetria HTTP; não simula 13 saídas físicas nem valida FPS real.
+A administração exibe telemetria de CPU, memória, conexões e estado do player. A reprodução de vídeo tem watchdog e retorna aos indicadores se falhar. Consulte [COMMERCIALS.md](COMMERCIALS.md) para validar o desempenho real.

@@ -93,7 +93,8 @@ namespace MegaIP {
             double now=Commercial.Now();
             var active=manifest==null?null:manifest.active;
             var next=manifest==null?null:manifest.next;
-            bool valid=!offline&&active!=null&&active.Valid()&&active.started_at<=now&&now<active.ends_at&&screens.Length>0;
+            if((active==null||!active.Valid()||active.ends_at<=now)&&next!=null&&next.Valid()&&next.started_at-now<=5&&now<next.ends_at)active=next;
+            bool valid=!offline&&active!=null&&active.Valid()&&active.started_at-now<=5&&now<active.ends_at&&screens.Length>0;
             if(child!=null){
                 if(!valid||running!=active.Key)Stop();
                 else {
@@ -158,17 +159,32 @@ $player=New-Object System.Windows.Media.MediaPlayer
 $player.Volume=0
 $screens=@(ConvertFrom-Json $env:MEGA_SCREENS)
 $script:opened=$false
+$script:prepared=$false
 $script:lastPosition=-1.0
 $script:lastAdvance=[DateTime]::UtcNow
 $script:windows=@()
 $epoch=[DateTime]::SpecifyKind([DateTime]'1970-01-01',[DateTimeKind]::Utc)
 function Clock { ([DateTime]::UtcNow-$epoch).TotalSeconds }
+function Start-Playback {
+    if(!$script:prepared -or $script:opened -or (Clock) -lt [long]$env:MEGA_START){return}
+    foreach($window in $script:windows){
+        $s=$window.Tag
+        $window.Show()
+        $hwnd=(New-Object System.Windows.Interop.WindowInteropHelper($window)).Handle
+        [void][MegaPlacement]::SetWindowPos($hwnd,[IntPtr](-1),$s.x,$s.y,$s.w,$s.h,0x0010)
+    }
+    $player.Position=[TimeSpan]::FromSeconds([Math]::Max(0,(Clock)-[long]$env:MEGA_START))
+    $player.Play()
+    $script:opened=$true
+    $script:lastAdvance=[DateTime]::UtcNow
+}
 $timer=New-Object System.Windows.Threading.DispatcherTimer
 $timer.Interval=[TimeSpan]::FromMilliseconds(500)
 $timer.Add_Tick({
     try {
         $parent=Get-Process -Id ([int]$env:MEGA_PARENT) -ErrorAction SilentlyContinue
         if(!$parent -or (Clock) -ge [long]$env:MEGA_END){$app.Shutdown();return}
+        Start-Playback
         if($script:opened){
             $position=$player.Position.TotalSeconds
             if($position -gt $script:lastPosition+.01){
@@ -177,7 +193,7 @@ $timer.Add_Tick({
                 [IO.File]::WriteAllText($env:MEGA_HEARTBEAT,'playing')
             }
         }
-        if(([DateTime]::UtcNow-$script:lastAdvance).TotalSeconds -gt 8){$app.Shutdown()}
+        if(($script:opened -or !$script:prepared) -and ([DateTime]::UtcNow-$script:lastAdvance).TotalSeconds -gt 8){$app.Shutdown()}
     } catch {$app.Shutdown()}
 })
 $player.Add_MediaFailed({$app.Shutdown()})
@@ -205,15 +221,11 @@ $player.Add_MediaOpened({
             $border.Background=$brush
             $window.Content=$border
             $window.Add_KeyDown({if($_.Key -eq [System.Windows.Input.Key]::Escape){$app.Shutdown()}})
-            $window.Show()
-            $hwnd=(New-Object System.Windows.Interop.WindowInteropHelper($window)).Handle
-            [void][MegaPlacement]::SetWindowPos($hwnd,[IntPtr](-1),$s.x,$s.y,$s.w,$s.h,0x0010)
+            $window.Tag=$s
             $script:windows+=,$window
         }
-        $player.Position=[TimeSpan]::FromSeconds($position)
-        $player.Play()
-        $script:opened=$true
-        $script:lastAdvance=[DateTime]::UtcNow
+        $script:prepared=$true
+        Start-Playback
     } catch {$app.Shutdown()}
 })
 try {

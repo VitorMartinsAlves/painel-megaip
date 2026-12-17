@@ -166,7 +166,8 @@ function panelFrame(d,mapping,id){
  if(d.published?.[String(id)]===false)return emptyMonthly();
  return id===1?consolidated(d):monthly(d,mapping[id]-1);
 }
-let signature=null,lastState=null,connected=false,video=null,preload=null,failed="",lastMotion=0,lastPosition=-1;
+let signature=null;
+let lastState=null,connected=false,video=null,preload=null,failed="",lastMotion=0,lastPosition=-1;
 function normalFrame(){
  if(lastState?.data)screen.replaceChildren(panelFrame(lastState.data,lastState.mapping,panel));
  else if(panel!==1)screen.replaceChildren(emptyMonthly());
