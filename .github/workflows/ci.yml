@@ -37,6 +37,11 @@ jobs:
             sleep "$((attempt * 5))"
           done
           node tests/test_admin_browser.js
+      - name: TypeScript build and React browser tests
+        run: |
+          npm --prefix frontend install --no-audit --no-fund
+          npm --prefix frontend run build
+          node tests/test_react_admin.js
       - run: docker build -t painel-megaip:test .
       - name: Extract Docker-built player
         run: |

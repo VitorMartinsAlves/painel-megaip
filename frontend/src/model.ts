@@ -1,4 +1,4 @@
-export type Media={id:string;title:string;kind:'image'|'video';purpose:'normal'|'commercial';status:'queued'|'processing'|'ready'|'error';duration:number;size:number;sha256:string;enabled:boolean;error?:string;conversion?:{phase:string;percent:number|null;eta_seconds:number|null}};
+export type Media={id:string;title:string;kind:'image'|'video';purpose:'normal'|'commercial';status:'queued'|'processing'|'ready'|'error';duration:number;size:number;sha256:string;enabled:boolean;thumbnail?:boolean;error?:string;conversion?:{phase:string;percent:number|null;eta_seconds:number|null}};
 export type Clip={id:string;title:string;started_at:number;ends_at:number;loop?:boolean};
 export type Manifest={active:Clip|null;next:Clip|null};
 export type Output={id:string;name:string;width:number;height:number};

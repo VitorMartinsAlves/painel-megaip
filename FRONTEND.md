@@ -21,3 +21,5 @@ Node 22: cd frontend; npm install; npm run build. Execute Flask normalmente; /ad
 - https://xibosignage.com/cms (controle central, gestão de telas).
 
 Não foi realizada pesquisa com usuários reais da Mega IP; decisões de design devem ser validadas na operação.
+
+A biblioteca gera miniaturas JPEG no servidor para novas mídias, sem decodificar todos os vídeos no navegador; arquivos antigos continuam com ícone até novo envio. A prévia geral conserva as páginas individuais para os indicadores e, durante comerciais publicados, usa uma única superfície de vídeo sincronizada, sem controles e sem captura. O player Windows não é alterado. Os testes de navegador cobrem cadastro/aprovação, upload, programação, prévia e edição de indicador.
