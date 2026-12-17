@@ -21,12 +21,15 @@ namespace MegaIP {
         }
     }
     public sealed class FleetIdentity {public string id {get;set;} public string secret {get;set;}}
-    public sealed class FleetReply {public bool approved {get;set;} public Dictionary<string,CommercialManifest> manifests {get;set;}}
+    public sealed class FleetReport {public string state {get;set;} public string media {get;set;}}
+    public sealed class FleetReply {public long server_time {get;set;} public bool approved {get;set;} public Dictionary<string,CommercialManifest> manifests {get;set;}}
     sealed class FleetLink {
         readonly string server,kind;readonly FleetIdentity identity;
         readonly BackgroundWorker worker=new BackgroundWorker();
         DateTime next=DateTime.MinValue,last=DateTime.MinValue;
         FleetReply reply;
+        long offset;bool clockSet;
+        sealed class Checkin {public FleetOutput[] outputs;public Dictionary<string,FleetReport> reports;}
         public FleetLink(string server,string kind){
             this.server=server;this.kind=kind;
             string folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MegaIP");
@@ -38,26 +41,35 @@ namespace MegaIP {
                 identity=new FleetIdentity{id=Guid.NewGuid().ToString("N"),secret=BitConverter.ToString(bytes).Replace("-","").ToLowerInvariant()};
                 File.WriteAllText(path,Protocol.Json(identity));
             }
-            worker.DoWork+=(s,e)=>e.Result=Check((FleetOutput[])e.Argument);
-            worker.RunWorkerCompleted+=(s,e)=>{if(e.Error==null){reply=(FleetReply)e.Result;last=DateTime.UtcNow;}};
+            worker.DoWork+=(s,e)=>e.Result=Check((Checkin)e.Argument);
+            worker.RunWorkerCompleted+=(s,e)=>{if(e.Error==null&&e.Result!=null){reply=(FleetReply)e.Result;last=DateTime.UtcNow;}};
         }
-        FleetReply Check(FleetOutput[] outputs){
+        FleetReply Check(Checkin check){
             var req=(HttpWebRequest)WebRequest.Create(server+"/api/fleet/checkin");
             req.Method="POST";req.ContentType="application/json";req.Proxy=null;req.AllowAutoRedirect=false;req.Timeout=5000;req.ReadWriteTimeout=5000;
-            byte[] payload=Encoding.UTF8.GetBytes(Protocol.Json(new{id=identity.id,secret=identity.secret,hostname=Environment.MachineName,kind=kind,outputs=outputs}));
+            byte[] payload=Encoding.UTF8.GetBytes(Protocol.Json(new{id=identity.id,secret=identity.secret,hostname=Environment.MachineName,kind=kind,outputs=check.outputs,player_version=3,reports=check.reports}));
             req.ContentLength=payload.Length;
             using(var deadline=new System.Threading.Timer(_=>{try{req.Abort();}catch{}},null,8000,System.Threading.Timeout.Infinite)){
                 using(var stream=req.GetRequestStream())stream.Write(payload,0,payload.Length);
                 using(var response=(HttpWebResponse)req.GetResponse())using(var stream=response.GetResponseStream())using(var buffer=new MemoryStream()){
                     byte[] chunk=new byte[4096];int n;
                     while((n=stream.Read(chunk,0,chunk.Length))>0){if(buffer.Length+n>65536)throw new IOException("Fleet response");buffer.Write(chunk,0,n);}
-                    return Protocol.Parse<FleetReply>(Encoding.UTF8.GetString(buffer.ToArray()));
+                    var result=Protocol.Parse<FleetReply>(Encoding.UTF8.GetString(buffer.ToArray()));
+                    if(kind=="standalone"&&result!=null&&result.server_time>0){
+                        long measured=(long)Math.Floor(Commercial.Now())-result.server_time;
+                        if(!clockSet||Math.Abs(measured-offset)>2){offset=measured;clockSet=true;}
+                        if(result.manifests!=null)foreach(var m in result.manifests.Values){
+                            if(m==null)continue;
+                            foreach(var clip in new[]{m.active,m.next})if(clip!=null){clip.started_at+=offset;clip.ends_at+=offset;}
+                        }
+                    }
+                    return result;
                 }
             }
         }
-        public void Poll(FleetOutput[] outputs){
+        public void Poll(FleetOutput[] outputs,Dictionary<string,FleetReport> reports=null){
             if(worker.IsBusy||DateTime.UtcNow<next)return;
-            next=DateTime.UtcNow.AddSeconds(5);worker.RunWorkerAsync(outputs);
+            next=DateTime.UtcNow.AddSeconds(5);worker.RunWorkerAsync(new Checkin{outputs=outputs,reports=reports??new Dictionary<string,FleetReport>()});
         }
         public bool TryManifest(string output,out CommercialManifest value){
             value=null;
@@ -73,11 +85,11 @@ namespace MegaIP {
         readonly Dictionary<string,Output> outputs=new Dictionary<string,Output>();
         readonly BackgroundWorker updater=new BackgroundWorker();readonly bool allowUpdates;
         DateTime nextScan=DateTime.MinValue,nextUpdate=DateTime.UtcNow.AddSeconds(30);
-        bool closing;Action ready;
+        bool closing;Action ready;string pendingUpdate;
         public StandaloneWall(Config config,bool updates,Action ready){
             this.config=config;allowUpdates=updates;this.ready=ready;link=new FleetLink(config.server,"standalone");
             updater.DoWork+=(s,e)=>e.Result=Updater.Check(config.server);
-            updater.RunWorkerCompleted+=(s,e)=>{if(!closing&&e.Error==null&&!outputs.Values.Any(o=>o.Player.Running)){var h=e.Result as string;if(h!=null&&Updater.Begin(h))Quit();}};
+            updater.RunWorkerCompleted+=(s,e)=>{if(!closing&&e.Error==null)pendingUpdate=e.Result as string;};
             timer.Tick+=(s,e)=>Tick();timer.Start();
         }
         void Scan(){
@@ -96,13 +108,14 @@ namespace MegaIP {
         void Tick(){
             if(closing)return;
             if(DateTime.UtcNow>=nextScan){nextScan=DateTime.UtcNow.AddSeconds(3);Scan();}
-            link.Poll(outputs.Values.Select(o=>o.Info).ToArray());
+            link.Poll(outputs.Values.Select(o=>o.Info).ToArray(),outputs.Values.ToDictionary(o=>o.Info.id,o=>o.Player.Report()));
             foreach(var o in outputs.Values){
                 CommercialManifest m;link.TryManifest(o.Info.id,out m);
                 o.Player.Tick(m,false,new[]{new CommercialScreen(0,o.Bounds)});
             }
             if(ready!=null){var signal=ready;ready=null;signal();}
-            if(allowUpdates&&!updater.IsBusy&&DateTime.UtcNow>=nextUpdate&&!outputs.Values.Any(o=>o.Player.Running)){nextUpdate=DateTime.UtcNow.AddMinutes(5);updater.RunWorkerAsync();}
+            if(pendingUpdate!=null){var h=pendingUpdate;pendingUpdate=null;if(Updater.Begin(h)){Quit();return;}}
+            if(allowUpdates&&!updater.IsBusy&&DateTime.UtcNow>=nextUpdate){nextUpdate=DateTime.UtcNow.AddMinutes(5);updater.RunWorkerAsync();}
         }
         void Quit(){if(closing)return;closing=true;timer.Stop();timer.Dispose();foreach(var o in outputs.Values)o.Dispose();outputs.Clear();ExitThread();}
     }

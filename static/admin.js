@@ -7,7 +7,7 @@ let token="",version=0,revision=null,dirty=false,busy=false,reauth=false,ixc=nul
 let campaign=null,backupPending=null,campaignOptions=null,scheduleDirty=false;
 const drafts=new Set();
 let pageId="indicators",selectedPanel=0,publishedData=null;
-const pageNames={fleet:"Dispositivos e telas",indicators:"Resultados mensais",consolidated:"Consolidado",screens:"Prévia dos telões",campaigns:"Comerciais em vídeo",integration:"Integração IXC",backup:"Importar e exportar",diagnostics:"Diagnóstico dos telões"};
+const pageNames={fleet:"Telas e programação",indicators:"Resultados mensais",consolidated:"Consolidado",screens:"Prévia ao vivo",campaigns:"Biblioteca de mídias",integration:"Integração IXC",backup:"Importar e exportar",diagnostics:"Diagnóstico dos telões"};
 const fmt=n=>n===null?"—":n.toLocaleString("pt-BR");
 async function api(path,method="GET",data){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
@@ -40,7 +40,7 @@ function renderRoute(focus=false){
  $("breadcrumb-current").textContent=pageNames[pageId];
  $("status").textContent=changed?"":$("status").textContent;
  document.title="Mega IP | "+pageNames[pageId];
- setPreview("preview",pageId==="screens"&&!$("editor").hidden?"/display/"+selectedPanel:null);
+ setPreview("preview",pageId==="screens"&&!$("editor").hidden&&$("live-destination").value==="legacy"?"/display/"+selectedPanel:null);
  $("preview").classList.toggle("wall-full",selectedPanel===0);
  updateCampaignPreview();
  if(typeof FleetUI!=="undefined")FleetUI.route();
