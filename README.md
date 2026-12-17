@@ -1,5 +1,8 @@
 # Painel Mega IP
 
+**Comerciais em vídeo:** consulte [o guia de operação e atualização](COMMERCIALS.md). O modo de animação natalina foi descontinuado. As seções antigas de campanha abaixo são históricas e não se aplicam à versão atual.
+
+
 Sinalização digital interna: 12 monitores mensais Full HD e um painel consolidado 4K. Cada painel pode ser publicado ou ocultado individualmente; o player nativo consulta o servidor uma vez a cada 5 segundos e redesenha apenas os painéis afetados.
 
 ## 1. Servidor (em outra máquina, recomendado)

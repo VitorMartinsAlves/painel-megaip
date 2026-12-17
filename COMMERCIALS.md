@@ -1,0 +1,25 @@
+# Comerciais em vídeo
+
+A animação natalina foi retirada. O Docker contém FFmpeg e FFprobe; não há download de imagens no build. A biblioteca e os arquivos ficam em /data/commercials (volume painel-data), separados dos indicadores.
+
+## Operação
+1. Abra **Comerciais em vídeo** na administração.
+2. Selecione um ou mais arquivos (MP4, MOV, MKV e outros formatos que o FFmpeg consiga ler). Envie. A conversão roda em fila, um arquivo por vez.
+3. Quando estiver pronto, use Prévia, Renomear, Habilitar e as setas de ordem.
+4. Configure o intervalo (15 minutos por padrão), marque Reprodução automática e salve. Cada intervalo toca um vídeo completo; a ordem é circular. O primeiro começa depois de um intervalo. Exibir agora tem 15 segundos de antecedência para cache. Parar e desativar retorna aos indicadores.
+5. A programação inicia desativada na migração. Nenhum vídeo é publicado automaticamente.
+
+## Player
+O Windows continua usando as 13 janelas e o mapeamento existentes. O vídeo é baixado e verificado por SHA-256 antes de ser exibido. O cache é limitado a aproximadamente 500 MB e a antecipação da próxima mídia é de até três minutos. O player usa o mecanismo de mídia WPF do próprio Windows, com um MediaPlayer compartilhado entre as telas em um processo STA separado. Cada tela exibe o comercial integral (espelhado, sem cortes); não é uma composição única esticada pela parede. Som desligado. Não precisa instalar codecs externos quando o Windows suporta H.264, mas instalações Windows N podem precisar do Media Feature Pack. O browser usa HTML video com pré-carregamento; não oferece a mesma garantia de cache local que o player nativo.
+
+A conversão limita a reprodução a 1080p/30 FPS, H.264, yuv420p, sem áudio, até 5 Mb/s. Originais de até 8K são aceitos se válidos e dentro dos limites. A conversão não garante fluidez em qualquer equipamento: GPU, drivers, largura de banda, carga de composição de 13 saídas e codecs do Windows devem ser validados. A reprodução com erro, sem arquivo ou sem avanço retorna aos indicadores, sem travar o loop principal. Não há renderização natalina.
+
+## Atualização
+Na pasta do servidor:
+    git pull
+    docker compose up -d --build
+
+Não execute docker compose down -v. Preserve o volume de dados. O player automático existente baixa o novo executável do servidor quando estiver ocioso, desde que auto_update esteja habilitado e o servidor seja confiável. Caso não esteja, reinstale apenas o executável atualizado preservando player.json. Atualização pode fechar e reabrir as janelas; programe a mudança fora do horário crítico.
+
+## Teste de aceitação na sala
+Envie vídeos de 15 e 30 segundos, incluindo um arquivo 4K. Verifique a conversão, teste manualmente, depois teste duas rotações. Confira os 13 monitores, consumo de CPU/GPU, ausência de travamentos, retorno aos indicadores, perda de rede e reinício do servidor. O CI não reproduz a GPU e a topologia física da instalação.

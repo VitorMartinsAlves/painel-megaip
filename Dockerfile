@@ -1,8 +1,8 @@
 FROM debian:bookworm-slim AS player-build
 RUN apt-get update && apt-get install -y --no-install-recommends mono-mcs libmono-system-windows-forms4.0-cil libmono-system-web-extensions4.0-cil && rm -rf /var/lib/apt/lists/*
 WORKDIR /build
-COPY windows/Player.cs windows/Updater.cs windows/Media.cs windows/Performance.cs ./
-RUN mcs -target:winexe -optimize+ -platform:anycpu -out:MegaIP.Player.exe -r:System.dll -r:System.Core.dll -r:System.Drawing.dll -r:System.Windows.Forms.dll -r:System.Web.Extensions.dll Player.cs Updater.cs Media.cs Performance.cs
+COPY windows/Player.cs windows/Updater.cs windows/Commercials.cs windows/Performance.cs ./
+RUN mcs -target:winexe -optimize+ -platform:anycpu -out:MegaIP.Player.exe -r:System.dll -r:System.Core.dll -r:System.Drawing.dll -r:System.Windows.Forms.dll -r:System.Web.Extensions.dll Player.cs Updater.cs Commercials.cs Performance.cs
 
 FROM python:3.12-slim
 WORKDIR /app
