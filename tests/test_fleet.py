@@ -17,6 +17,8 @@ class FleetTests(unittest.TestCase):
         self.assertEqual(playlist(rows,["a","b"],100,130,0)["active"]["id"],"a")
         self.assertIsNone(playlist(rows,["a","b"],100,111,180)["active"])
         self.assertEqual(playlist(rows,["a","b"],100,111,180)["next"]["id"],"b")
+        self.assertTrue(playlist(rows,["a"],100,125,0)["active"]["loop"])
+        self.assertNotIn("loop",playlist(rows,["a"],100,105,180)["active"])
     def test_enrollment_and_targeting(self):
         with tempfile.TemporaryDirectory() as folder:
             app=create_app(folder,"test-fleet-password")
@@ -42,7 +44,17 @@ class FleetTests(unittest.TestCase):
             self.assertEqual(c.post("/api/fleet/checkin",json=payload).json["manifests"]["c"*32],{"active":None,"next":None})
             self.assertEqual(c.delete("/api/fleet/rules",json={"target":specific["target"]},headers=h).status_code,200)
             self.assertEqual(c.get("/fleet-display/"+"a"*32+"/"+"c"*32).status_code,200)
-            self.assertEqual(c.get("/api/fleet/preview/"+"a"*32+"/"+"c"*32).json["manifest"]["next"]["id"],"e"*32)
+            preview=c.get("/api/fleet/preview/"+"a"*32+"/"+"c"*32).json
+            self.assertEqual(preview["manifest"]["next"]["id"],"e"*32)
+            self.assertTrue(preview["manifest"]["next"]["loop"])
+            self.assertIn("server_time",preview)
+            report={"state":"playing","media":"e"*32}
+            updated=c.post("/api/fleet/checkin",json={**payload,"player_version":3,"reports":{"c"*32:report}})
+            self.assertEqual(updated.status_code,200)
+            entry=c.get("/api/fleet").json["devices"][0]
+            self.assertEqual(entry["reports"]["c"*32],report)
+            self.assertEqual(entry["player_version"],3)
+            self.assertEqual(entry["effective"]["c"*32]["next"]["id"],"e"*32)
 
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"),"FFmpeg not installed")
     def test_portrait_and_image_conversion(self):

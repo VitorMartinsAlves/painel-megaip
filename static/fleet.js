@@ -20,7 +20,7 @@ const FleetUI=(()=>{
  function targetDevice(){return data?.devices.find(d=>d.id===target.split("/")[0]&&d.approved);}
  function preview(){
   const d=targetDevice(),wrap=$("fleet-preview-wrap"),pick=$("fleet-preview-picker"),open=$("fleet-preview-open");
-  if(!d||pageId!=="fleet"){
+  if(!d||pageId!=="fleet"||$("editor").hidden){
    setPreview("fleet-preview");wrap.hidden=pick.hidden=open.hidden=true;$("fleet-player-state").textContent="Selecione um dispositivo ou tela individual.";$("fleet-preview-info").textContent="A prévia mostra somente a programação publicada.";return;
   }
   const o=d.kind==="wall"?null:d.outputs.find(x=>x.id===(target.split("/")[1]||previewOutput))||d.outputs[0];
@@ -32,7 +32,7 @@ const FleetUI=(()=>{
   }else pick.hidden=true;
   wrap.hidden=open.hidden=false;open.href=url;wrap.classList.toggle("portrait",!!o&&o.height>o.width);
   $("fleet-preview-info").textContent=d.name+(o?" · "+o.width+" × "+o.height:" · Videowall");
-  $("fleet-player-state").textContent=describe(d,key);setPreview("fleet-preview",url);
+  $("fleet-player-state").textContent=describe(d,key);wrap.classList.toggle("wall-view",d.kind==="wall");setPreview("fleet-preview",url);
  }
  $("fleet-preview-output").onchange=()=>{previewOutput=$("fleet-preview-output").value;preview();};
  function liveOptions(){
@@ -48,7 +48,7 @@ const FleetUI=(()=>{
   const d=data?.devices.find(x=>x.id===key.split("/")[0]),o=d?.outputs.find(x=>x.id===key.split("/")[1]);
   const legacy=key==="legacy"||!d;
   $("live-wall-layout").hidden=!legacy;$("live-single").hidden=legacy;
-  if(pageId!=="screens"){setPreview("live-single-frame");return;}
+  if(pageId!=="screens"||$("editor").hidden){setPreview("live-single-frame");return;}
   setPreview("preview",legacy?"/display/"+selectedPanel:null);
   if(legacy){setPreview("live-single-frame");return;}
   const url=previewURL(d,o?.id||"wall");
@@ -108,10 +108,12 @@ const FleetUI=(()=>{
  function renderTracks(){renderTrack("normal",normal);renderTrack("ads",ads);}
  function loadRule(){
   const rule=data.rules.find(r=>r.target===target);
-  normal=rule?[...rule.normal]:[];ads=rule?[...rule.ads]:[];
-  $("fleet-interval").value=rule?rule.interval_seconds/60:15;
+  const d=targetDevice(),inherited=!rule&&target!=="common"?(target.includes("/")&&data.rules.find(r=>r.target===d?.id)||d?.site&&data.rules.find(r=>r.target==="site:"+d.site)||data.rules.find(r=>r.target==="common")):null;
+  const effectiveRule=rule||inherited;
+  normal=effectiveRule?[...effectiveRule.normal]:[];ads=effectiveRule?[...effectiveRule.ads]:[];
+  $("fleet-interval").value=effectiveRule?effectiveRule.interval_seconds/60:15;
   $("fleet-common-ads").checked=rule?!!rule.include_common:target!=="common";$("fleet-common-ads").disabled=target==="common";
-  $("fleet-inheritance").textContent=rule?"Regra própria publicada.":"Sem regra própria. Herda a programação do dispositivo, grupo ou comum; sem nenhuma regra, mantém o comportamento anterior.";
+  $("fleet-inheritance").textContent=rule?"Regra própria publicada.":inherited?"Programação herdada de "+inherited.target.split("/")[0]+". Publicar cria uma regra própria.":"Sem programação própria ou herdada.";
   $("fleet-inherit").disabled=!rule;
   dirty=false;renderTracks();preview();
  }

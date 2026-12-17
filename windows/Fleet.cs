@@ -42,7 +42,7 @@ namespace MegaIP {
                 File.WriteAllText(path,Protocol.Json(identity));
             }
             worker.DoWork+=(s,e)=>e.Result=Check((Checkin)e.Argument);
-            worker.RunWorkerCompleted+=(s,e)=>{if(e.Error==null&&e.Result!=null){reply=(FleetReply)e.Result;last=DateTime.UtcNow;}};
+            worker.RunWorkerCompleted+=(s,e)=>{if(e.Error==null&&e.Result!=null){reply=(FleetReply)e.Result;last=DateTime.UtcNow;}else if(e.Error!=null)Log.Write("Fleet check-in: "+e.Error.GetType().Name);};
         }
         FleetReply Check(Checkin check){
             var req=(HttpWebRequest)WebRequest.Create(server+"/api/fleet/checkin");
@@ -90,17 +90,18 @@ namespace MegaIP {
             this.config=config;allowUpdates=updates;this.ready=ready;link=new FleetLink(config.server,"standalone");
             updater.DoWork+=(s,e)=>e.Result=Updater.Check(config.server);
             updater.RunWorkerCompleted+=(s,e)=>{if(!closing&&e.Error==null)pendingUpdate=e.Result as string;};
-            timer.Tick+=(s,e)=>Tick();timer.Start();
+            timer.Tick+=(s,e)=>{try{Tick();}catch(Exception ex){Log.Write("Falha no ciclo independente: "+ex.GetType().Name+" "+ex.Message);}};timer.Start();
         }
         void Scan(){
             var live=Screen.AllScreens.Take(16).ToDictionary(x=>x.DeviceName);
-            foreach(var key in outputs.Keys.ToArray())if(!live.ContainsKey(key)||outputs[key].Bounds!=live[key].Bounds){outputs[key].Dispose();outputs.Remove(key);}
+            foreach(var key in outputs.Keys.ToArray())if(!live.ContainsKey(key)||outputs[key].Form.IsDisposed||outputs[key].Bounds!=live[key].Bounds){outputs[key].Dispose();outputs.Remove(key);}
             foreach(var s in live.Values){
                 if(outputs.ContainsKey(s.DeviceName))continue;
                 var info=FleetOutput.Make(s.DeviceName,s.Bounds);
                 var form=new Form{FormBorderStyle=FormBorderStyle.None,StartPosition=FormStartPosition.Manual,Bounds=s.Bounds,AutoScaleMode=AutoScaleMode.None,TopMost=true,ShowInTaskbar=false,BackColor=Color.Black,KeyPreview=true};
                 form.Paint+=(sender,e)=>Art.DrawCommercialLogo(e.Graphics,form.ClientSize);
-                form.KeyDown+=(sender,e)=>{if(e.KeyCode==Keys.Escape)Quit();};
+                form.FormClosing+=(sender,e)=>{if(!closing&&e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Log.Write("Fechamento acidental da tela independente ignorado.");}};
+                form.KeyDown+=(sender,e)=>{if(e.KeyCode==Keys.Escape)Quit("ESC");};
                 var output=new Output{Info=info,Form=form,Bounds=s.Bounds,Player=new CommercialPlayer(config.server,info.id)};
                 outputs.Add(s.DeviceName,output);form.Show();form.Bounds=s.Bounds;
             }
@@ -111,12 +112,12 @@ namespace MegaIP {
             link.Poll(outputs.Values.Select(o=>o.Info).ToArray(),outputs.Values.ToDictionary(o=>o.Info.id,o=>o.Player.Report()));
             foreach(var o in outputs.Values){
                 CommercialManifest m;link.TryManifest(o.Info.id,out m);
-                o.Player.Tick(m,false,new[]{new CommercialScreen(0,o.Bounds)});
+                try{o.Player.Tick(m,false,new[]{new CommercialScreen(0,o.Bounds)});}catch(Exception ex){Log.Write("Falha na saída "+o.Info.name+": "+ex.GetType().Name+" "+ex.Message);o.Player.Stop();}
             }
             if(ready!=null){var signal=ready;ready=null;signal();}
-            if(pendingUpdate!=null){var h=pendingUpdate;pendingUpdate=null;if(Updater.Begin(h)){Quit();return;}}
+            if(pendingUpdate!=null){var h=pendingUpdate;pendingUpdate=null;if(Updater.Begin(h)){Quit("atualização automática");return;}}
             if(allowUpdates&&!updater.IsBusy&&DateTime.UtcNow>=nextUpdate){nextUpdate=DateTime.UtcNow.AddMinutes(5);updater.RunWorkerAsync();}
         }
-        void Quit(){if(closing)return;closing=true;timer.Stop();timer.Dispose();foreach(var o in outputs.Values)o.Dispose();outputs.Clear();ExitThread();}
+        void Quit(string reason){if(closing)return;Log.Write("Player independente encerrando: "+reason);closing=true;timer.Stop();timer.Dispose();foreach(var o in outputs.Values)o.Dispose();outputs.Clear();ExitThread();}
     }
 }

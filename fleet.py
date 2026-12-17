@@ -32,12 +32,14 @@ def playlist(rows, ids, anchor, clock, interval):
         if clock<anchor:return {"active":None,"next":current}
         return {"active":current if clock<current["ends_at"] else None,"next":clip(items[(cycle+1)%len(items)],start+interval)}
     total=sum(i["duration"] for i in items)
-    if clock<anchor:return {"active":None,"next":clip(items[0],anchor)}
+    def normal_clip(row,start):
+        return {**clip(row,start),"loop":True} if len(items)==1 else clip(row,start)
+    if clock<anchor:return {"active":None,"next":normal_clip(items[0],anchor)}
     start=anchor+((clock-anchor)//total)*total
     for index,item in enumerate(items):
-        current=clip(item,start)
+        current=normal_clip(item,start)
         if clock<current["ends_at"]:
-            return {"active":current,"next":clip(items[(index+1)%len(items)],current["ends_at"])}
+            return {"active":current,"next":normal_clip(items[(index+1)%len(items)],current["ends_at"])}
         start=current["ends_at"]
     return empty
 

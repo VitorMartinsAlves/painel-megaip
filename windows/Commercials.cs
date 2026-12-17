@@ -18,14 +18,15 @@ namespace MegaIP {
         public string sha256 {get;set;}
         public int size {get;set;}
         public int duration {get;set;}
+        public bool loop {get;set;}
         public long started_at {get;set;}
         public long ends_at {get;set;}
         public static double Now(){return (DateTime.UtcNow-new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc)).TotalSeconds;}
         public bool Valid(bool standalone=false){
             return id!=null&&Regex.IsMatch(id,@"\A[0-9a-f]{32}\z")&&sha256!=null&&Regex.IsMatch(sha256,@"\A[0-9a-f]{64}\z")
-                &&size>0&&size<(standalone?480:100)*1024*1024&&duration>=1&&duration<=(standalone?1800:120)&&started_at>0&&ends_at-started_at==duration;
+                &&size>0&&(!loop||standalone)&&size<(standalone?480:100)*1024*1024&&duration>=1&&duration<=(standalone?1800:120)&&started_at>0&&ends_at-started_at==duration;
         }
-        public string Key {get{return id+":"+started_at;}}
+        public string Key {get{return id+(loop?":loop":":"+started_at);}}
     }
     public sealed class CommercialManifest {
         public Commercial active {get;set;}
@@ -118,7 +119,7 @@ namespace MegaIP {
                 if(active==null&&child==null)LastResult=next==null?"no-program":"waiting";
                 else if(active!=null&&!active.Valid(true))LastResult="invalid-media";
             }
-            bool valid=!offline&&active!=null&&active.Valid(standalone)&&active.started_at-now<=10&&now<active.ends_at&&screens.Length>0;
+            bool valid=!offline&&active!=null&&active.Valid(standalone)&&active.started_at-now<=10&&(now<active.ends_at||standalone&&active.loop&&now<active.ends_at+5)&&screens.Length>0;
             if(child!=null){
                 if(!valid||running!=active.Key){LastResult=offline?"interrupted":"finished";Stop();}
                 else {
@@ -150,6 +151,7 @@ namespace MegaIP {
             heartbeat=Path.Combine(cache,Guid.NewGuid().ToString("N")+".heartbeat");
             string executable=ExtractRenderer(cache);
             var info=new ProcessStartInfo(executable){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=cache,ErrorDialog=false};
+            info.EnvironmentVariables["MEGA_LOOP"]=standalone&&c.loop?"1":"0";
             info.EnvironmentVariables["MEGA_VIDEO"]=path;
             info.EnvironmentVariables["MEGA_HEARTBEAT"]=heartbeat;
             info.EnvironmentVariables["MEGA_PARENT"]=Process.GetCurrentProcess().Id.ToString();

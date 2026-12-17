@@ -25,3 +25,6 @@ O frontend reutiliza o PNG branco anteriormente incorporado ao projeto, sem rede
 
 ### Progresso de conversão
 A biblioteca mostra o percentual calculado pelo tempo de mídia já codificado e a estimativa restante pela velocidade informada pelo FFmpeg. A interface consulta a API no ciclo existente de 5 segundos. A fase de validação permanece em 99%; somente após verificar e publicar o arquivo o status muda para pronto. Não há captura nem processamento adicional nos players. Se o servidor reiniciar, a conversão pendente é recolocada na fila e seu progresso reinicia.
+
+### Operação e confirmação
+Telas e programação mostra uma prévia integrada da saída escolhida e o estado retornado pelo player (download, início, reprodução ou falha). Prévia ao vivo também permite selecionar a tela vertical. A prévia é conteúdo publicado, não captura. O protocolo 3 reporta estado a cada 5 segundos, corrige diferença de relógio em modo independente e permite atualizar o executável mesmo com playlist contínua (reinício breve). Uma playlist normal de uma única mídia utiliza loop nativo, sem recriar o renderer a cada ciclo; comerciais interrompem o loop. O player registra encerramentos e ignora fechamento acidental de janela. ESC continua sendo saída intencional.
