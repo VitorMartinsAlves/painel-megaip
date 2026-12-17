@@ -36,6 +36,10 @@ const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),asse
   await page.waitForFunction(()=>document.getElementById("metric-installed").textContent.includes("1.234"));
   assert.equal(await page.locator("#months tr:visible").count(),0);
   await page.locator("#month-filter").selectOption("all");
+  await page.locator('[data-nav="fleet"]').click();
+  await wait("#fleet-devices");
+  await page.waitForFunction(()=>document.getElementById("fleet-online").textContent==="0");
+  assert.equal(await page.locator("#fleet-target").inputValue(),"common");
   await page.locator('[data-nav="screens"]').click();
   await wait("#wall");
   assert.equal(await page.locator("#preview").getAttribute("src"),"/display/0");

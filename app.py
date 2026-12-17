@@ -126,7 +126,9 @@ def create_app(data_dir=None, password=None, start_worker=False):
         return jsonify(ok=True)
     @app.get("/api/state")
     def state():
-        return jsonify({**read(), 'mapping': PANEL_MONTHS, 'campaign': {'kind':'indicators','started_at':0,'ends_at':0}, 'commercials': commercial_state()})
+        target=request.args.get("wall_device")
+        assigned=wall_manifest(target) if target else None
+        return jsonify({**read(), 'mapping': PANEL_MONTHS, 'campaign': {'kind':'indicators','started_at':0,'ends_at':0}, 'commercials': commercial_state() if assigned is None else assigned})
     @app.get("/api/session")
     def session_info():
         session.setdefault("csrf", secrets.token_hex(32))
@@ -240,6 +242,8 @@ def create_app(data_dir=None, password=None, start_worker=False):
     register_player_updates(app)
     from diagnostics import register_diagnostics
     register_diagnostics(app, authorized)
+    from fleet import register_fleet
+    wall_manifest=register_fleet(app, db, authorized, csrf)
     return app
 
 if __name__ == "__main__":
