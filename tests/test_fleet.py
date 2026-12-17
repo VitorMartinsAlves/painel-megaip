@@ -90,6 +90,8 @@ class FleetTests(unittest.TestCase):
                 else:
                     self.assertEqual(item["status"],"ready",item)
                     self.assertEqual(item["duration"],128)
+                    probe=subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","default=nw=1:nk=1",str(p/"commercials"/(ident+".mp4"))],text=True).strip()
+                    self.assertAlmostEqual(float(probe),128,delta=.1)
                     self.assertEqual(item["purpose"],"normal")
                     self.assertEqual(c.put("/api/commercials/"+ident,json={"enabled":True},headers=h).status_code,400)
                     self.assertEqual(c.post("/api/commercials/play",json={"id":ident},headers=h).status_code,400)

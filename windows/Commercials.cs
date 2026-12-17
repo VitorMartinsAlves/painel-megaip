@@ -164,7 +164,7 @@ namespace MegaIP {
             if(normal.Valid()||!normal.Valid(true))throw new Exception("Normal media limit");
             normal.duration=1801;normal.ends_at=1901;if(normal.Valid(true))throw new Exception("Normal media duration");
             c.id="../file";if(c.Valid())throw new Exception("Commercial path");
-            c.id=new string('a',32);c.ends_at=131;if(c.Valid(standalone))throw new Exception("Commercial timing");
+            c.id=new string('a',32);c.ends_at=131;if(c.Valid())throw new Exception("Commercial timing");
         }
         static string ExtractRenderer(string directory){
             Directory.CreateDirectory(directory);
