@@ -7,7 +7,7 @@ let token="",version=0,revision=null,dirty=false,busy=false,reauth=false,ixc=nul
 let campaign=null,backupPending=null,campaignOptions=null,scheduleDirty=false;
 const drafts=new Set();
 let pageId="indicators",selectedPanel=0,publishedData=null;
-const pageNames={indicators:"Resultados mensais",consolidated:"Consolidado",screens:"Prévia dos telões",campaigns:"Comerciais em vídeo",integration:"Integração IXC",backup:"Importar e exportar",diagnostics:"Diagnóstico dos telões"};
+const pageNames={fleet:"Dispositivos e telas",indicators:"Resultados mensais",consolidated:"Consolidado",screens:"Prévia dos telões",campaigns:"Comerciais em vídeo",integration:"Integração IXC",backup:"Importar e exportar",diagnostics:"Diagnóstico dos telões"};
 const fmt=n=>n===null?"—":n.toLocaleString("pt-BR");
 async function api(path,method="GET",data){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
@@ -43,6 +43,7 @@ function renderRoute(focus=false){
  setPreview("preview",pageId==="screens"&&!$("editor").hidden?"/display/"+selectedPanel:null);
  $("preview").classList.toggle("wall-full",selectedPanel===0);
  updateCampaignPreview();
+ if(typeof FleetUI!=="undefined")FleetUI.route();
  if(pageId==="diagnostics"&&!$("editor").hidden)refreshDiagnostics();
  if(focus&&changed&&!$("editor").hidden){window.scrollTo(0,0);$("page-title-"+pageId).focus({preventScroll:true});}
 }
