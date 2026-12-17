@@ -735,7 +735,7 @@ namespace MegaIP {
                         Log.Write("Windows recusou a solicitação para manter as telas ativas.");
                     Action ready=null;
                     if(args.Length==2&&args[0]=="--update-ready")ready=()=>Updater.Ready(args[1]);
-                    try{if(!identify&&config.mode=="standalone")Application.Run(new StandaloneWall(config,index<0&&(config.auto_update??true),ready));else Application.Run(new Wall(config,identify,cache,allowUpdates:!identify&&index<0&&(config.auto_update??true),ready:ready));return 0;}
+                    try{if(!identify&&config.mode=="standalone")Application.Run(new StandaloneWall(config,index<0&&(config.auto_update??true),ready));else Application.Run(new Wall(config,identify,cache,allowUpdates:!identify&&index<0&&(config.auto_update??true),ready:ready));Log.Write("Player encerrado normalmente.");return 0;}
                     finally{if(awake)SetThreadExecutionState(ES_CONTINUOUS);}
                 }catch(Exception e){Log.Write("Falha fatal: "+e.GetType().Name+" "+e.Message);MessageBox.Show(e.Message,"Painel Mega IP",MessageBoxButtons.OK,MessageBoxIcon.Error);return 1;}
             }

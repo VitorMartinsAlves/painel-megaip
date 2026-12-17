@@ -16,8 +16,17 @@ $uri = $null
 if (![Uri]::TryCreate($Server,[UriKind]::Absolute,[ref]$uri) -or $uri.Scheme -notin @('http','https') -or $uri.UserInfo -or $uri.AbsolutePath -ne '/' -or $uri.Query -or $uri.Fragment) { throw 'Informe somente http(s)://IP:porta.' }
 $Server = $uri.GetLeftPart([UriPartial]::Authority)
 Write-Host "Verificando servidor $Server ..."
-$response = Invoke-WebRequest -Uri "$Server/healthz" -UseBasicParsing -TimeoutSec 8 -MaximumRedirection 0
-if (!(($response.Content | ConvertFrom-Json).ok)) { throw 'Servidor indisponível.' }
+$request = [System.Net.HttpWebRequest]::Create("$Server/healthz")
+$request.Proxy = $null
+$request.Timeout = 15000
+$request.ReadWriteTimeout = 15000
+$request.AllowAutoRedirect = $false
+$response = $request.GetResponse()
+try {
+    $reader = New-Object System.IO.StreamReader($response.GetResponseStream())
+    try { $health = $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
+    if (!$health.ok) { throw 'Servidor indisponível.' }
+} finally { $response.Dispose() }
 # Ask for physical pixel coordinates without modifying any display mode.
 try {
     Add-Type -TypeDefinition 'using System.Runtime.InteropServices; public static class MegaIPSetupDpi { [DllImport("shcore.dll")] public static extern int SetProcessDpiAwareness(int value); [DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); }'

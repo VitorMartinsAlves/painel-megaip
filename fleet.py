@@ -32,12 +32,14 @@ def playlist(rows, ids, anchor, clock, interval):
         if clock<anchor:return {"active":None,"next":current}
         return {"active":current if clock<current["ends_at"] else None,"next":clip(items[(cycle+1)%len(items)],start+interval)}
     total=sum(i["duration"] for i in items)
-    if clock<anchor:return {"active":None,"next":clip(items[0],anchor)}
+    def normal_clip(row,start):
+        return {**clip(row,start),"loop":True} if len(items)==1 else clip(row,start)
+    if clock<anchor:return {"active":None,"next":normal_clip(items[0],anchor)}
     start=anchor+((clock-anchor)//total)*total
     for index,item in enumerate(items):
-        current=clip(item,start)
+        current=normal_clip(item,start)
         if clock<current["ends_at"]:
-            return {"active":current,"next":clip(items[(index+1)%len(items)],current["ends_at"])}
+            return {"active":current,"next":normal_clip(items[(index+1)%len(items)],current["ends_at"])}
         start=current["ends_at"]
     return empty
 
@@ -50,10 +52,14 @@ def register_fleet(app,db,authorized,csrf):
     with closing(db()) as con,con:
         if "include_common" not in {r["name"] for r in con.execute("PRAGMA table_info(fleet_rules)")}:
             con.execute("ALTER TABLE fleet_rules ADD COLUMN include_common INTEGER NOT NULL DEFAULT 0")
+    with closing(db()) as con,con:
+        cols={r["name"] for r in con.execute("PRAGMA table_info(fleet_devices)")}
+        if "reports" not in cols: con.execute("ALTER TABLE fleet_devices ADD COLUMN reports TEXT NOT NULL DEFAULT '{}'")
+        if "player_version" not in cols: con.execute("ALTER TABLE fleet_devices ADD COLUMN player_version INTEGER NOT NULL DEFAULT 1")
     def get_devices(con):
         return [dict(r) for r in con.execute("SELECT * FROM fleet_devices ORDER BY name,id")]
     def public_device(r):
-        return {k:r[k] for k in ("id","hostname","name","kind","site")} | {"approved":bool(r["approved"]),"online":int(time.time())-r["last_seen"]<=STALE,"last_seen":r["last_seen"],"outputs":json.loads(r["outputs"])}
+        return {k:r[k] for k in ("id","hostname","name","kind","site")} | {"approved":bool(r["approved"]),"online":int(time.time())-r["last_seen"]<=STALE,"last_seen":r["last_seen"],"outputs":json.loads(r["outputs"]),"reports":json.loads(r["reports"]),"player_version":r["player_version"]}
     def resolved(con,device,output,clock):
         # A rule is an explicit override, including an empty playlist.
         rules={r["target"]:dict(r) for r in con.execute("SELECT * FROM fleet_rules")}
@@ -87,6 +93,17 @@ def register_fleet(app,db,authorized,csrf):
         for o in outputs:
             if not isinstance(o,dict) or not valid_id(o.get("id")) or o["id"] in seen or not isinstance(o.get("name"),str) or not 1<=len(o["name"])<=100 or any(type(o.get(k)) is not int or not 100<=o[k]<=8192 for k in ("width","height")):abort(400)
             seen.add(o["id"])
+        version=d.get("player_version",1)
+        reports=d.get("reports",{})
+        if type(version) is not int or not 1<=version<=100 or not isinstance(reports,dict) or len(reports)>MAX_OUTPUTS:abort(400)
+        clean={}
+        for key,value in reports.items():
+            if key not in seen or not isinstance(value,dict):abort(400)
+            state=value.get("state")
+            if not isinstance(state,str) or not re.fullmatch(r"idle|no-program|waiting|downloading|starting|playing|finished|interrupted|watchdog|launch-error|cache-error|invalid-media|unknown|exit-[0-9A-F]{8}",state):abort(400)
+            media=value.get("media")
+            if media is not None and not valid_id(media):abort(400)
+            clean[key]={"state":state,"media":media}
         digest=hashlib.sha256(secret.encode()).hexdigest()
         clock=int(time.time())
         with closing(db()) as con,con:
@@ -99,17 +116,26 @@ def register_fleet(app,db,authorized,csrf):
             elif not hmac.compare_digest(r["secret"],digest) or r["kind"]!=kind:abort(403)
             else:
                 con.execute("UPDATE fleet_devices SET last_seen=?,hostname=?,outputs=? WHERE id=?",(clock,host,json.dumps(outputs),ident))
+            con.execute("UPDATE fleet_devices SET reports=?,player_version=? WHERE id=?",(json.dumps(clean),version,ident))
             manifests={}
             if r["approved"]:
                 for output in (["wall"] if kind=="wall" else sorted(seen)):
                     m=resolved(con,r,output,clock)
                     if m is not None:manifests[output]=m
-        return jsonify(approved=bool(r["approved"]),manifests=manifests)
+        return jsonify(approved=bool(r["approved"]),manifests=manifests,server_time=clock)
     @app.get("/api/fleet")
     def fleet_list():
         authorized()
         with closing(db()) as con:
-            return jsonify(devices=[public_device(r) for r in get_devices(con)],rules=[{**dict(r),"normal":json.loads(r["normal"]),"ads":json.loads(r["ads"])} for r in con.execute("SELECT * FROM fleet_rules ORDER BY target")])
+            devices=[]
+            for r in get_devices(con):
+                device=public_device(r)
+                device["effective"]={}
+                if r["approved"]:
+                    for output in (["wall"] if r["kind"]=="wall" else [o["id"] for o in device["outputs"]]):
+                        device["effective"][output]=resolved(con,r,output,int(time.time()))
+                devices.append(device)
+            return jsonify(devices=devices,rules=[{**dict(r),"normal":json.loads(r["normal"]),"ads":json.loads(r["ads"])} for r in con.execute("SELECT * FROM fleet_rules ORDER BY target")])
     @app.put("/api/fleet/devices/<ident>")
     def fleet_edit(ident):
         authorized();csrf()
@@ -158,7 +184,8 @@ def register_fleet(app,db,authorized,csrf):
         with closing(db()) as con:
             r=con.execute("SELECT * FROM fleet_devices WHERE id=?",(ident,)).fetchone()
             if not r or not r["approved"] or r["kind"]!="standalone" or output not in {o["id"] for o in json.loads(r["outputs"])}:abort(404)
-            return jsonify(manifest=resolved(con,r,output,int(time.time())) or {"active":None,"next":None})
+            clock=int(time.time())
+            return jsonify(manifest=resolved(con,r,output,clock) or {"active":None,"next":None},server_time=clock)
 
     @app.get("/fleet-display/<ident>/<output>")
     def fleet_display(ident,output):

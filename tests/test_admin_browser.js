@@ -103,7 +103,26 @@ const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),asse
   await page.frameLocator("#preview").locator(".wall-logo").waitFor({state:"visible"});
   assert.equal(await page.frameLocator("#preview").locator("video").count(),0);
   await page.unroute("**/api/state");
+  // A registered portrait output has an embedded preview and a separate player report.
+  const device="a".repeat(32),output="c".repeat(32);
+  const enroll={id:device,secret:"b".repeat(64),hostname:"CORREDOR",kind:"standalone",outputs:[{id:output,name:"DISPLAY1",width:1080,height:1920}]};
+  assert.ok((await page.request.post(url+"/api/fleet/checkin",{data:enroll})).ok());
+  const csrf=(await page.request.get(url+"/api/session").then(r=>r.json())).csrf;
+  const headers={"X-CSRF-Token":csrf};
+  assert.ok((await page.request.put(url+"/api/fleet/devices/"+device,{headers,data:{name:"Corredor",site:"",approved:true}})).ok());
+  assert.ok((await page.request.put(url+"/api/fleet/rules",{headers,data:{target:device,normal:[item.id],ads:[],interval_seconds:900}})).ok());
+  await page.locator('[data-nav="fleet"]').click();
+  await page.locator("#fleet-target option[value="+device+"]").waitFor({state:"attached"});
+  await page.locator("#fleet-target").selectOption(device);
+  await wait("#fleet-preview-wrap");
+  assert.equal(await page.locator("#fleet-preview").getAttribute("src"),"/fleet-display/"+device+"/"+output);
+  assert.ok((await page.locator("#fleet-player-state").textContent()).includes("Player antigo"));
+  await page.locator('[data-nav="screens"]').click();
+  await page.locator("#live-destination").selectOption(device+"/"+output);
+  await wait("#live-single-frame");
+  assert.equal(await page.locator("#live-single-frame").getAttribute("src"),"/fleet-display/"+device+"/"+output);
   await page.locator('[data-nav="campaigns"]').click();
+  await page.locator(".legacy-program summary").click();
   await page.locator("#campaign-interval").fill("20");
   await page.locator('[data-nav="integration"]').click();
   await wait("#ixc-mode");

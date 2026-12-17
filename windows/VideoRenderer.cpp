@@ -154,6 +154,7 @@ static int run(){
     ComPtr<IDXGIFactory2> factory;check(adapter->GetParent(IID_PPV_ARGS(factory.GetAddressOf())));
     ComPtr<IDCompositionDevice> composition;check(DCompositionCreateDevice(dxgi.Get(),IID_PPV_ARGS(composition.GetAddressOf())));
     const bool single=screens[0].panel==0;
+    const bool loop=single&&env(L"MEGA_LOOP")==L"1";
     const bool portrait=single&&(screens[0].bounds.bottom-screens[0].bounds.top>screens[0].bounds.right-screens[0].bounds.left);
     const UINT width=portrait?1080:1920,height=portrait?1920:1080;
     DXGI_SWAP_CHAIN_DESC1 desc{};
@@ -189,6 +190,7 @@ static int run(){
     check(CoCreateInstance(CLSID_MFMediaEngineClassFactory,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(mediaFactory.GetAddressOf())));
     Media media;check(mediaFactory->CreateInstance(0,attrs.Get(),media.engine.GetAddressOf()));
     check(media.engine->SetMuted(TRUE));
+    if(loop)check(media.engine->SetLoop(TRUE));
     check(media.engine->SetPreload(MF_MEDIA_ENGINE_PRELOAD_AUTOMATIC));
     wchar_t url[32768];DWORD length=32768;
     check(UrlCreateFromPathW(clip.c_str(),url,&length,0));
@@ -232,7 +234,7 @@ static int run(){
     unsigned frames=0,skipped=0,windowFrames=0,badSeconds=0;bool shown=false;
     double lastFrame=utc(),lastReport=lastFrame,first=lastFrame;
     LONGLONG lastPts=-1;
-    while(parent.alive()&&!quit&&!notify->failed&&!notify->ended&&utc()<end){
+    while(parent.alive()&&!quit&&!notify->failed&&(loop||!notify->ended)&&(loop||utc()<end)){
         pump();
         const double now=utc();
         // Global physical-memory guard; do not fight paging during a commercial.
