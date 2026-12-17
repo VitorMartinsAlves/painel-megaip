@@ -164,3 +164,11 @@ def register_fleet(app,db,authorized,csrf):
             r=con.execute("SELECT * FROM fleet_devices WHERE id=?",(ident,)).fetchone()
             if not r or not r["approved"] or r["kind"]!="standalone" or output not in {o["id"] for o in json.loads(r["outputs"])}:abort(404)
         return send_from_directory(app.static_folder,"fleet-display.html")
+
+    def wall_manifest(ident):
+        authorized()
+        with closing(db()) as con:
+            r=con.execute("SELECT * FROM fleet_devices WHERE id=?",(ident,)).fetchone()
+            if not r or not r["approved"] or r["kind"]!="wall":abort(404)
+            return resolved(con,r,"wall",int(time.time()))
+    return wall_manifest

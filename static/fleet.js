@@ -28,7 +28,7 @@ const FleetUI=(()=>{
    name.value=d.name;name.maxLength=100;name.setAttribute("aria-label","Nome do dispositivo");site.value=d.site;site.maxLength=60;site.placeholder="Local / grupo";site.setAttribute("aria-label","Local ou grupo");
    async function save(approved){try{await api("/api/fleet/devices/"+d.id,"PUT",{name:name.value,site:site.value,approved});await refresh(true);}catch(e){tell(e.message);}}
    form.append(name,site,button("Salvar nome e local",()=>save(d.approved)),button(d.approved?"Bloquear":"Aprovar",()=>{if(!d.approved||confirm("Bloquear este player para programação central?"))save(!d.approved);}));
-   if(d.approved)form.append(button("Programar dispositivo",()=>choose(d.id)));
+   if(d.approved){form.append(button("Programar dispositivo",()=>choose(d.id)));if(d.kind==="wall"){const link=node("a","Prévia do videowall");link.href="/display/0?device="+d.id;link.target="_blank";link.rel="noopener";form.append(link);}}
    card.append(form);root.append(card);
   }
  }

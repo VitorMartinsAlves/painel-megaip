@@ -1,4 +1,8 @@
-import json
+import io
+import shutil
+import subprocess
+import time
+from pathlib import Path
 import tempfile
 import unittest
 from contextlib import closing
@@ -39,3 +43,26 @@ class FleetTests(unittest.TestCase):
             self.assertEqual(c.delete("/api/fleet/rules",json={"target":specific["target"]},headers=h).status_code,200)
             self.assertEqual(c.get("/fleet-display/"+"a"*32+"/"+"c"*32).status_code,200)
             self.assertEqual(c.get("/api/fleet/preview/"+"a"*32+"/"+"c"*32).json["manifest"]["next"]["id"],"e"*32)
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"),"FFmpeg not installed")
+    def test_portrait_and_image_conversion(self):
+        with tempfile.TemporaryDirectory() as folder:
+            p=Path(folder)
+            subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","testsrc2=size=180x320:rate=24","-t","2","-threads","1","-c:v","libx264","-pix_fmt","yuv420p",str(p/"portrait.mp4")],check=True,timeout=30)
+            subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","color=red:size=180x320","-frames:v","1","-threads","1",str(p/"poster.png")],check=True,timeout=30)
+            c=create_app(folder,"test-fleet-password").test_client()
+            csrf=c.get("/api/session").json["csrf"]
+            csrf=c.post("/api/login",json={"password":"test-fleet-password"},headers={"X-CSRF-Token":csrf}).json["csrf"]
+            for filename,kind in (("portrait.mp4","video"),("poster.png","image")):
+                r=c.post("/api/commercials",data={"video":(io.BytesIO((p/filename).read_bytes()),filename)},headers={"X-CSRF-Token":csrf})
+                self.assertEqual(r.status_code,202)
+                ident=r.json["id"]
+                for _ in range(300):
+                    item=next(i for i in c.get("/api/commercials").json["items"] if i["id"]==ident)
+                    if item["status"] in ("ready","error"):break
+                    time.sleep(.1)
+                self.assertEqual(item["status"],"ready",item)
+                self.assertEqual(item["kind"],kind)
+                self.assertEqual(item["duration"],10 if kind=="image" else 2)
+                probe=subprocess.check_output(["ffprobe","-v","error","-select_streams","v:0","-show_entries","stream=width,height","-of","csv=p=0",str(p/"commercials"/(ident+".mp4"))],text=True).strip()
+                self.assertEqual(probe,"180,320")

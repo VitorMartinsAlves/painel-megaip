@@ -39,6 +39,7 @@ namespace MegaIP {
     }
     sealed class CommercialPlayer : IDisposable {
         readonly string server,cache;
+        readonly bool standalone;
         readonly BackgroundWorker worker=new BackgroundWorker();
         readonly Dictionary<string,string> verified=new Dictionary<string,string>();
         Process child;
@@ -53,7 +54,7 @@ namespace MegaIP {
         bool disposed;
         public bool Running {get{return child!=null;}}
         public CommercialPlayer(string server,string output=null){
-            this.server=server;LastResult="idle";
+            this.server=server;standalone=output!=null;LastResult="idle";
             cache=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MegaIP","commercials"+(output==null?"":("-"+output)));
             worker.DoWork+=(s,e)=>{var clip=(Commercial)e.Argument;e.Result=new KeyValuePair<string,string>(clip.sha256,Download(clip));};
             worker.RunWorkerCompleted+=(s,e)=>{
@@ -129,7 +130,7 @@ namespace MegaIP {
                     try{Start(active,path,screens);}catch(Exception e){failed=active.Key;LastResult="launch-error";Stop();Log.Write("Comercial: "+e.GetType().Name);}
                 }else Prepare(active);
             }
-            if(next!=null&&next.Valid()&&next.started_at-now<=180&&next.started_at>=now)Prepare(next);
+            if((standalone||child==null)&&next!=null&&next.Valid()&&next.started_at-now<=180&&next.started_at>=now)Prepare(next);
         }
         void Start(Commercial c,string path,CommercialScreen[] screens){
             heartbeat=Path.Combine(cache,Guid.NewGuid().ToString("N")+".heartbeat");

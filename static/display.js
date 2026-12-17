@@ -213,7 +213,8 @@ setInterval(tick,500);
 async function refresh(){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),5000);
  try{
-  const response=await fetch("/api/state",{cache:"no-store",signal:controller.signal});if(!response.ok)throw Error("Servidor indisponível");
+  const target=new URLSearchParams(location.search).get("device");
+  const response=await fetch("/api/state"+(target?"?wall_device="+encodeURIComponent(target):""),{cache:"no-store",signal:controller.signal});if(!response.ok)throw Error("Servidor indisponível");
   const state=await response.json();if(panel!==0&&panel!==1&&!state.mapping[panel])throw Error("Tela inválida");
   const next=JSON.stringify([state.data,state.mapping]);
   lastState=state;connected=true;
