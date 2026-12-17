@@ -100,7 +100,8 @@ def create_app(data_dir=None, password=None, start_worker=False):
     lock = threading.Lock()
     @app.after_request
     def headers(response):
-        response.headers["Cache-Control"] = "no-store"
+        if request.endpoint != "media" or not response.status_code in (200,206,304):
+            response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "SAMEORIGIN"
         response.headers["Referrer-Policy"] = "no-referrer"
@@ -117,17 +118,15 @@ def create_app(data_dir=None, password=None, start_worker=False):
         if panel != 1 and panel not in PANEL_MONTHS:
             abort(404)
         return send_from_directory(app.static_folder, "display.html")
-    from campaigns import register_campaigns
-    campaign_state = register_campaigns(app, db, authorized, csrf)
-    from campaign_media import register_media
-    campaign_media = register_media(app)
+    from commercials import register_commercials
+    commercial_state = register_commercials(app, db, folder, authorized, csrf)
     @app.get("/healthz")
     def health():
         read()
         return jsonify(ok=True)
     @app.get("/api/state")
     def state():
-        return jsonify({**read(), 'mapping': PANEL_MONTHS, 'campaign': campaign_state(), 'campaign_media': campaign_media, 'campaign_prefetch': app.extensions['campaign_prefetch']()})
+        return jsonify({**read(), 'mapping': PANEL_MONTHS, 'campaign': {'kind':'indicators','started_at':0,'ends_at':0}, 'commercials': commercial_state()})
     @app.get("/api/session")
     def session_info():
         session.setdefault("csrf", secrets.token_hex(32))
