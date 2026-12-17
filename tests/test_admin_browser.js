@@ -42,6 +42,7 @@ const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),asse
   assert.equal(await page.locator("#preview").getAttribute("src"),"/display/4");
   await page.locator('[data-nav="campaigns"]').click();
   await wait("#campaign-preview");
+  assert.ok(await page.locator("#commercial-files").isVisible());
   assert.equal(await page.locator("#preview").getAttribute("src"),null);
   await page.locator("#campaign-interval").fill("20");
   await page.locator('[data-nav="integration"]').click();
