@@ -117,7 +117,7 @@ def create_app(data_dir=None, password=None, start_worker=False):
     def display(panel):
         if panel not in (0, 1) and panel not in PANEL_MONTHS:
             abort(404)
-        return send_from_directory(app.static_folder, "display.html")
+        return send_from_directory(app.static_folder, "display-wall.html" if panel == 0 else "display.html")
     from commercials import register_commercials
     commercial_state = register_commercials(app, db, folder, authorized, csrf)
     @app.get("/healthz")
