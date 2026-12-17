@@ -1,0 +1,43 @@
+export type Media={id:string;title:string;kind:'image'|'video';purpose:'normal'|'commercial';status:'queued'|'processing'|'ready'|'error';duration:number;size:number;sha256:string;enabled:boolean;error?:string;conversion?:{phase:string;percent:number|null;eta_seconds:number|null}};
+export type Clip={id:string;title:string;started_at:number;ends_at:number;loop?:boolean};
+export type Manifest={active:Clip|null;next:Clip|null};
+export type Output={id:string;name:string;width:number;height:number};
+export type Device={id:string;name:string;hostname:string;kind:'wall'|'standalone';site:string;approved:boolean;online:boolean;last_seen:number;outputs:Output[];player_version:number;reports:Record<string,{state:string;media:string|null}>;effective:Record<string,Manifest|null>};
+export type Rule={target:string;normal:string[];ads:string[];interval_seconds:number;include_common:boolean|number;anchor:number};
+export type Fleet={devices:Device[];rules:Rule[]};
+export type Library={items:Media[];settings:{enabled:boolean;interval_seconds:number};playback:Manifest};
+export type Month={installed:number|null;cancelled:number|null;additional:number|null};
+export type Indicators={year:number;goal:number|null;slogan:string;footer:string;compare:number[];months:Month[];published?:Record<string,boolean>};
+export type Snapshot={version:number;revision:string;data:Indicators};
+export type IXC={mode:'manual'|'ixc';configured:boolean;running:boolean;interval_minutes:number;last_success:string|null;last_error:string|null};
+export type Destination={key:string;name:string;detail:string;device?:Device;output?:Output};
+export const months=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+export const panels=[4,8,9,6,5,10,7,12,3,2,11,13];
+export const duration=(s:number)=>!Number.isFinite(s)?'—':s>=60?Math.floor(s/60)+' min '+Math.floor(s%60)+' s':Math.floor(s)+' s';
+export const fmt=(n:number|null|undefined)=>n==null?'—':n.toLocaleString('pt-BR');
+export const mediaURL=(m:Media)=>'/api/commercials/media/'+m.id+'/'+m.sha256;
+export function destinations(fleet:Fleet):Destination[]{
+ const list:Destination[]=[{key:'common',name:'Todas as telas',detail:'Programação compartilhada'}];
+ for(const site of [...new Set(fleet.devices.map(d=>d.site).filter(Boolean))].sort())list.push({key:'site:'+site,name:site,detail:'Grupo de telas'});
+ for(const d of fleet.devices.filter(x=>x.approved)){
+  list.push({key:d.id,name:d.name,detail:d.kind==='wall'?'Videowall · 13 painéis':d.outputs.length+' tela(s)',device:d});
+  if(d.kind==='standalone')for(const o of d.outputs)if(d.outputs.length>1||fleet.rules.some(r=>r.target===d.id+'/'+o.id))list.push({key:d.id+'/'+o.id,name:d.name+' · '+o.name,detail:o.width+' × '+o.height,device:d,output:o});
+ }
+ return list;
+}
+export function inheritedRule(fleet:Fleet,key:string):Rule|undefined{
+ const d=fleet.devices.find(d=>d.id===key.split('/')[0]);
+ const candidates=[key,...(key.includes('/')&&d?[d.id]:[]),...(d?.site?['site:'+d.site]:[]),'common'];
+ return candidates.map(k=>fleet.rules.find(r=>r.target===k)).find(Boolean);
+}
+export function playerState(d:Device,o:string,items:Media[]):{label:string;tone:string}{
+ if(!d.approved)return {label:'Aguardando aprovação',tone:'warn'};
+ if(!d.online)return {label:'Desconectado',tone:'bad'};
+ const r=d.reports?.[o],m=d.effective?.[o],title=items.find(x=>x.id===r?.media)?.title;
+ if(d.kind==='wall')return {label:m?.active?'Publicado: '+m.active.title:'Conectado · indicadores / programação',tone:'neutral'};
+ if(d.player_version<3)return {label:'Atualização do player necessária',tone:'warn'};
+ const names:Record<string,string>={playing:'Reproduzindo',downloading:'Baixando mídia',starting:'Iniciando',waiting:'Aguardando horário','no-program':'Sem programação',idle:'Aguardando',finished:'Finalizando','cache-error':'Falha no download','launch-error':'Falha ao iniciar','invalid-media':'Mídia incompatível',watchdog:'Vídeo sem avanço',interrupted:'Interrompido'};
+ const good=r?.state==='playing'&&(!m?.active||m.active.id===r.media);
+ return {label:(r?names[r.state]||r.state:'Aguardando confirmação')+(title?' · '+title:''),tone:good?'good':r?.state.includes('error')||r?.state.startsWith('exit-')||r?.state==='watchdog'||r?.state==='invalid-media'?'bad':'warn'};
+}
+export function previewURL(d:Device,o?:Output,panel=0){return d.kind==='wall'?'/display/'+panel+'?device='+d.id:o?'/fleet-display/'+d.id+'/'+o.id:'';}
