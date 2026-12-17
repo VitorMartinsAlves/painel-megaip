@@ -128,10 +128,11 @@ struct Media{
 static int run(){
     auto clip=env(L"MEGA_VIDEO"),beat=env(L"MEGA_HEARTBEAT");
     const double start=std::stod(env(L"MEGA_START")),end=std::stod(env(L"MEGA_END"));
-    if(!std::isfinite(start)||!std::isfinite(end)||end<=start||end-start>120||utc()>=end)return 2;
+    if(!std::isfinite(start)||!std::isfinite(end)||end<=start||end-start>1800||utc()>=end)return 2;
     Parent parent;parent.handle=OpenProcess(SYNCHRONIZE,FALSE,(DWORD)std::stoul(env(L"MEGA_PARENT")));
     if(!parent.alive())return 2;
     auto screens=readScreens();
+    if(screens[0].panel!=0&&end-start>120)return 2;
     // Keep exact physical screen coordinates, including negative desktop offsets.
     HMODULE user=GetModuleHandleW(L"user32.dll");
     typedef BOOL(WINAPI *Dpi)(HANDLE);

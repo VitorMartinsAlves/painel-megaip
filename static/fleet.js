@@ -68,7 +68,7 @@ const FleetUI=(()=>{
   target=value;select.value=value;loadRule();
  }
  function add(list){
-  const available=items.filter(x=>x.status==="ready"&&!list.includes(x.id));
+  const available=items.filter(x=>x.status==="ready"&&!list.includes(x.id)&&(list===normal||x.purpose!=="normal"&&x.duration<=120));
   if(!available.length){tell("Envie novas mídias na biblioteca ou aguarde a conversão.");return;}
   const box=node("div",null,"fleet-picker"),picker=node("select");
   picker.setAttribute("aria-label","Escolha a mídia");for(const item of available)picker.add(new Option(item.title+" · "+item.duration+" s",item.id));

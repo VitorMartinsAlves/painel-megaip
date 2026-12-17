@@ -7,6 +7,7 @@ import time
 from contextlib import closing
 from flask import abort, jsonify, request, send_from_directory
 from diagnostics import local_address
+from commercials import ad_eligible
 
 HEX32=re.compile(r"[0-9a-f]{32}\Z")
 HEX64=re.compile(r"[0-9a-f]{64}\Z")
@@ -18,7 +19,7 @@ def valid_id(value, pattern=HEX32):
     return isinstance(value,str) and bool(pattern.fullmatch(value))
 
 def playlist(rows, ids, anchor, clock, interval):
-    lookup={r["id"]:r for r in rows if r["status"]=="ready"}
+    lookup={r["id"]:r for r in rows if r["status"]=="ready" and (not interval or ad_eligible(r))}
     items=[lookup[i] for i in ids if i in lookup]
     def clip(row,start):
         return {k:row[k] for k in ("id","title","sha256","size","duration")} | {"started_at":start,"ends_at":start+row["duration"]}
@@ -137,8 +138,10 @@ def register_fleet(app,db,authorized,csrf):
                 targets.add(r["id"])
                 if r["kind"]=="standalone":targets.update(r["id"]+"/"+o["id"] for o in json.loads(r["outputs"]))
             if target not in targets:abort(400)
-            ready={r[0] for r in con.execute("SELECT id FROM commercials WHERE status='ready'")}
-            if not set(normal+ads)<=ready:abort(400)
+            ready={r["id"]:dict(r) for r in con.execute("SELECT * FROM commercials WHERE status='ready'")}
+            if not set(normal+ads)<=ready.keys():abort(400)
+            if any(not ad_eligible(ready[i]) for i in ads):
+                return jsonify(error="A lista de comerciais aceita somente mídias do tipo Comercial, até 120 segundos."),400
             clock=int(time.time())+15
             con.execute("INSERT INTO fleet_rules VALUES(?,?,?,?,?,?) ON CONFLICT(target) DO UPDATE SET normal=excluded.normal,ads=excluded.ads,interval_seconds=excluded.interval_seconds,anchor=excluded.anchor,include_common=excluded.include_common",(target,json.dumps(normal),json.dumps(ads),interval,clock,int(include)))
         return jsonify(ok=True)

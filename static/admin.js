@@ -364,14 +364,15 @@ function renderLibrary(){
   const card=document.createElement("article");card.className="commercial-item";
   const title=document.createElement("strong");title.textContent=item.title;
   const meta=document.createElement("p");meta.className="hint";
-  const ready=item.status==="ready";
-  meta.textContent=({ready:item.enabled?"Na programação":"Pronto · desabilitado",queued:"Na fila",processing:"Convertendo…",error:"Falha na conversão"}[item.status]||item.status)+(ready?" · "+item.duration+" s · "+(item.size/1048576).toFixed(1)+" MB":"");
+  const ready=item.status==="ready",normal=item.purpose==="normal";
+  meta.textContent=(normal?"Programação normal · ":"Comercial · ")+({ready:normal?"Pronto para atribuir":item.enabled?"Na programação":"Pronto · desabilitado",queued:"Na fila",processing:"Convertendo…",error:"Falha na conversão"}[item.status]||item.status)+(ready?" · "+item.duration+" s · "+(item.size/1048576).toFixed(1)+" MB":"");
   card.append(title,meta);
   if(item.error){const p=document.createElement("p");p.textContent=item.error;card.append(p);}
   const actions=document.createElement("div");actions.className="commercial-actions";
   const enable=button(item.enabled?"Desabilitar":"Habilitar",()=>commercialAction("/api/commercials/"+item.id,"PUT",{enabled:!item.enabled}),!ready);
-  actions.append(enable,button("Prévia",()=>{selectedCommercial=item.id;updateCampaignPreview();},!ready),
-   button("Exibir agora",()=>{if(confirm("Exibir este comercial nas 12 telas inferiores e a logo no painel 01?"))commercialAction("/api/commercials/play","POST",{id:item.id});},!ready),
+  if(!normal)actions.append(enable);
+  actions.append(button("Prévia",()=>{selectedCommercial=item.id;updateCampaignPreview();},!ready),
+   button("Exibir agora",()=>{if(confirm("Exibir este comercial nas 12 telas inferiores e a logo no painel 01?"))commercialAction("/api/commercials/play","POST",{id:item.id});},!ready||normal),
    button("↑",()=>commercialAction("/api/commercials/"+item.id,"PUT",{move:-1}),index===0),
    button("↓",()=>commercialAction("/api/commercials/"+item.id,"PUT",{move:1}),index===items.length-1),
    button("Renomear",()=>{const name=prompt("Nome do comercial",item.title);if(name?.trim())commercialAction("/api/commercials/"+item.id,"PUT",{title:name.trim()});}),
@@ -399,9 +400,9 @@ async function commercialAction(path,method,data){
 for(const id of ["campaign-interval","campaign-enabled"])$(id).oninput=()=>{scheduleDirty=true;refreshDraftUI();};
 $("campaign-save").onclick=()=>commercialAction("/api/commercials/settings","PUT",{enabled:$("campaign-enabled").checked,interval_seconds:Number($("campaign-interval").value)*60});
 $("campaign-stop").onclick=()=>{if(confirm("Voltar aos indicadores e desativar a programação?"))commercialAction("/api/commercials/stop","POST",{});};
-function sendVideo(file,progress){
+function sendVideo(file,progress,purpose){
  return new Promise((resolve,reject)=>{
-  const xhr=new XMLHttpRequest(),body=new FormData();body.append("video",file);
+  const xhr=new XMLHttpRequest(),body=new FormData();body.append("video",file);body.append("purpose",purpose);
   xhr.open("POST","/api/commercials");xhr.setRequestHeader("X-CSRF-Token",token);xhr.timeout=15*60*1000;
   xhr.upload.onprogress=e=>{if(e.lengthComputable)progress(e.loaded/e.total);};
   xhr.onload=()=>{if(xhr.status===202)resolve();else{let msg="Falha no envio ("+xhr.status+").";try{msg=JSON.parse(xhr.responseText).error||msg}catch{}reject(Error(msg));}};
@@ -414,17 +415,18 @@ $("commercial-upload").onclick=async()=>{
  const input=$("commercial-files"),files=Array.from(input.files),p=$("commercial-progress"),message=$("commercial-message");
  if(!files.length){message.textContent="Selecione pelo menos um vídeo.";return;}
  uploading=true;input.disabled=$("commercial-upload").disabled=true;p.hidden=false;p.value=0;
- const errors=[];
+ const errors=[],purpose=$("commercial-purpose").value;
+ $("commercial-purpose").disabled=true;
  try{for(let i=0;i<files.length;i++){
   const file=files[i];message.textContent="Enviando "+(i+1)+" de "+files.length+": "+file.name;
-  try{if(file.size>512*1048576)throw Error("Limite de 512 MB.");await sendVideo(file,f=>p.value=100*(i+f)/files.length);}
+  try{if(file.size>512*1048576)throw Error("Limite de 512 MB.");await sendVideo(file,f=>p.value=100*(i+f)/files.length,purpose);}
   catch(e){errors.push(file.name+": "+e.message);}
   p.value=100*(i+1)/files.length;
  }
- await refreshCampaign();message.textContent=errors.length?errors.join(" · "):"Envio concluído. Os vídeos serão convertidos em segundo plano; habilite-os quando estiverem prontos.";
+ await refreshCampaign();message.textContent=errors.length?errors.join(" · "):purpose==="normal"?"Envio concluído. Após a conversão, atribua a mídia em Dispositivos e telas → Programação normal.":"Envio concluído. Após a conversão, atribua os comerciais ao destino desejado.";
  input.value="";
  }catch(e){message.textContent=e.message;}
- finally{uploading=false;input.disabled=$("commercial-upload").disabled=false;p.hidden=true;}
+ finally{uploading=false;input.disabled=$("commercial-upload").disabled=$("commercial-purpose").disabled=false;p.hidden=true;}
 };
 setInterval(async()=>{
  if(busy||checkingIXC||$("editor").hidden)return;
