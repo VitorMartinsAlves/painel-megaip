@@ -502,7 +502,7 @@ namespace MegaIP {
             if(closing){commercials.Dispose();return;}
             // Avoid building a fresh rectangle array and polling the cache when idle.
             var manifest=state==null?null:state.commercials;
-            commercials.Tick(manifest,offline||lowMemory,forms.Values.Select(f=>f.Bounds).ToArray());
+            commercials.Tick(manifest,offline||lowMemory,forms.Values.Select(f=>new CommercialScreen(f.Panel,f.Bounds)).ToArray());
             bool showing=commercials.Showing;foreach(var form in forms.Values)form.SuspendIndicators(showing);
         }
         void Poll(){if(!identify && !worker.IsBusy && !closing)worker.RunWorkerAsync();}

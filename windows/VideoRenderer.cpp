@@ -21,6 +21,7 @@
 #include <string>
 #include <vector>
 #include <sstream>
+#include "WallLayout.h"
 using Microsoft::WRL::ComPtr;
 
 static void check(HRESULT hr){if(FAILED(hr))throw hr;}
@@ -73,13 +74,14 @@ struct Notify final:IMFMediaEngineNotify{
 };
 struct Window{
     RECT bounds{};
+    int panel=0;
     HWND hwnd=nullptr;
     ComPtr<IDCompositionTarget> target;
     ComPtr<IDCompositionVisual> visual;
     Window()=default;
     Window(const Window&)=delete;
     Window& operator=(const Window&)=delete;
-    Window(Window&& other) noexcept:bounds(other.bounds),hwnd(other.hwnd),target(std::move(other.target)),visual(std::move(other.visual)){other.hwnd=nullptr;}
+    Window(Window&& other) noexcept:bounds(other.bounds),panel(other.panel),hwnd(other.hwnd),target(std::move(other.target)),visual(std::move(other.visual)){other.hwnd=nullptr;}
     ~Window(){target.Reset();visual.Reset();if(hwnd)DestroyWindow(hwnd);}
 };
 static std::vector<Window> readScreens(){
@@ -88,13 +90,15 @@ static std::vector<Window> readScreens(){
     std::wstring token;
     while(std::getline(stream,token,L';')){
         if(token.empty())continue;
-        int x,y,w,h;wchar_t extra;
-        if(swscanf(token.c_str(),L"%d,%d,%d,%d%c",&x,&y,&w,&h,&extra)!=4||
+        int id,x,y,w,h;wchar_t extra;
+        WallLayout::Rect physical{};
+        if(swscanf(token.c_str(),L"%d,%d,%d,%d,%d%c",&id,&x,&y,&w,&h,&extra)!=5||
+           !WallLayout::panel(id,physical)||std::any_of(list.begin(),list.end(),[id](const Window& p){return p.panel==id;})||
            w<100||h<100||w>7680||h>4320||std::abs((long long)x)>100000||std::abs((long long)y)>100000||list.size()>=13)throw E_INVALIDARG;
         // The installed wall uses 16:9 outputs. Reject unsupported geometry
         // rather than cover an indicator with a stretched or transparent clip.
         if(std::abs(double(w)/h-16.0/9.0)>.04)throw E_INVALIDARG;
-        Window win;win.bounds={x,y,x+w,y+h};list.push_back(std::move(win));
+        Window win;win.panel=id;win.bounds={x,y,x+w,y+h};list.push_back(std::move(win));
     }
     if(list.empty())throw E_INVALIDARG;
     return list;
@@ -167,10 +171,6 @@ static int run(){
         check(composition->CreateTargetForHwnd(w.hwnd,TRUE,w.target.GetAddressOf()));
         check(composition->CreateVisual(w.visual.GetAddressOf()));
         check(w.visual->SetContent(chain.Get()));
-        ComPtr<IDCompositionScaleTransform> transform;
-        check(composition->CreateScaleTransform(transform.GetAddressOf()));
-        check(transform->SetScaleX(float(ww)/width));check(transform->SetScaleY(float(hh)/height));
-        check(w.visual->SetTransform(transform.Get()));
         check(w.visual->SetBitmapInterpolationMode(DCOMPOSITION_BITMAP_INTERPOLATION_MODE_LINEAR));
         check(w.target->SetRoot(w.visual.Get()));
     }
@@ -201,6 +201,21 @@ static int run(){
     const double scale=std::min(double(width)/vw,double(height)/vh);
     const LONG dw=LONG(vw*scale+.5),dh=LONG(vh*scale+.5);
     RECT dest={LONG(width-dw)/2,LONG(height-dh)/2,LONG(width+dw)/2,LONG(height+dh)/2};
+    // One picture, clipped by the window boundaries. The matrix converts
+    // source coordinates to the screen's physical tile, not desktop position.
+    // No full-wall texture or per-screen decoded/cropped frame is allocated.
+    for(auto& w:screens){
+        WallLayout::Rect physical{};
+        if(!WallLayout::panel(w.panel,physical))throw E_INVALIDARG;
+        auto m=WallLayout::transform(physical,{double(dest.left),double(dest.top),double(dest.right-dest.left),double(dest.bottom-dest.top)},
+            w.bounds.right-w.bounds.left,w.bounds.bottom-w.bounds.top);
+        ComPtr<IDCompositionMatrixTransform> transform;
+        check(composition->CreateMatrixTransform(transform.GetAddressOf()));
+        D2D_MATRIX_3X2_F matrix{};
+        matrix._11=float(m.sx);matrix._22=float(m.sy);matrix._31=float(m.dx);matrix._32=float(m.dy);
+        check(transform->SetMatrix(matrix));check(w.visual->SetTransform(transform.Get()));
+    }
+    check(composition->Commit());
     MFVideoNormalizedRect sourceRect={0,0,1,1};MFARGB black={0,0,0,255};
     // Prewarm before the slot, but never obscure indicators until a frame has
     // actually been decoded and submitted successfully.
@@ -276,7 +291,7 @@ static int probeHardware(){
 }
 int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR args,int){
     // The packaging probe deliberately has no GPU or screen dependency.
-    if(args&&wcscmp(args,L"--self-test")==0)return 0;
+    if(args&&wcscmp(args,L"--self-test")==0)return WallLayout::test()?0:1;
     if(args&&wcscmp(args,L"--probe-hardware")==0)return probeHardware();
     try{return run();}catch(HRESULT hr){return int(hr);}catch(...){return 1;}
 }

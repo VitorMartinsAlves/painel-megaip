@@ -1,7 +1,7 @@
 FROM debian:trixie-slim AS native-build
 RUN apt-get update && apt-get install -y --no-install-recommends g++-mingw-w64-i686-posix && rm -rf /var/lib/apt/lists/*
 WORKDIR /native
-COPY windows/VideoRenderer.cpp ./
+COPY windows/VideoRenderer.cpp windows/WallLayout.h ./
 RUN i686-w64-mingw32-g++ -std=c++17 -O2 -static -s -municode -mwindows -o MegaIP.VideoRenderer.exe VideoRenderer.cpp -ld3d11 -ldxgi -ldcomp -lmfplat -lmfuuid -lole32 -loleaut32 -lshlwapi -luuid -lgdi32
 
 FROM debian:bookworm-slim AS player-build

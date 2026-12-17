@@ -19,7 +19,7 @@ with tempfile.TemporaryDirectory() as temp:
          "MEGA_PARENT":str(os.getpid()),"MEGA_START":str(start),"MEGA_END":str(start+8),
          # Exercise multiple visuals sharing one swap chain, not 13 full-size
          # physical outputs (which cannot be replicated in hosted CI).
-         "MEGA_SCREENS":"0,0,320,180;320,0,320,180"}
+         "MEGA_SCREENS":"4,320,0,320,180;8,0,0,320,180"}
     with subprocess.Popen([str(renderer)],env=env) as proc:
         try:
             proc.wait(timeout=20)

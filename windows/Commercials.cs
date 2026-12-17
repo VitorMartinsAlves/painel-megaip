@@ -32,6 +32,11 @@ namespace MegaIP {
         public Commercial next {get;set;}
     }
     // The native renderer is embedded in the existing self-updating executable.
+    sealed class CommercialScreen {
+        public readonly int Panel;
+        public readonly Rectangle Bounds;
+        public CommercialScreen(int panel,Rectangle bounds){Panel=panel;Bounds=bounds;}
+    }
     sealed class CommercialPlayer : IDisposable {
         readonly string server,cache;
         readonly BackgroundWorker worker=new BackgroundWorker();
@@ -93,7 +98,7 @@ namespace MegaIP {
             if(verified.TryGetValue(c.sha256,out path)&&File.Exists(path))return;
             worker.RunWorkerAsync(c);
         }
-        public void Tick(CommercialManifest manifest,bool offline,Rectangle[] screens){
+        public void Tick(CommercialManifest manifest,bool offline,CommercialScreen[] screens){
             if(disposed)return;
             double now=Commercial.Now();
             var active=manifest==null?null:manifest.active;
@@ -126,7 +131,7 @@ namespace MegaIP {
             }
             if(child==null&&next!=null&&next.Valid()&&next.started_at-now<=180&&next.started_at>=now)Prepare(next);
         }
-        void Start(Commercial c,string path,Rectangle[] screens){
+        void Start(Commercial c,string path,CommercialScreen[] screens){
             heartbeat=Path.Combine(cache,Guid.NewGuid().ToString("N")+".heartbeat");
             string executable=ExtractRenderer(cache);
             var info=new ProcessStartInfo(executable){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=cache,ErrorDialog=false};
@@ -135,7 +140,7 @@ namespace MegaIP {
             info.EnvironmentVariables["MEGA_PARENT"]=Process.GetCurrentProcess().Id.ToString();
             info.EnvironmentVariables["MEGA_START"]=c.started_at.ToString(CultureInfo.InvariantCulture);
             info.EnvironmentVariables["MEGA_END"]=c.ends_at.ToString(CultureInfo.InvariantCulture);
-            info.EnvironmentVariables["MEGA_SCREENS"]=String.Join(";",screens.Select(r=>String.Format(CultureInfo.InvariantCulture,"{0},{1},{2},{3}",r.X,r.Y,r.Width,r.Height)).ToArray());
+            info.EnvironmentVariables["MEGA_SCREENS"]=String.Join(";",screens.Select(r=>String.Format(CultureInfo.InvariantCulture,"{0},{1},{2},{3},{4}",r.Panel,r.Bounds.X,r.Bounds.Y,r.Bounds.Width,r.Bounds.Height)).ToArray());
             child=Process.Start(info);
             if(child==null)throw new IOException("Cannot start media");
             running=c.Key;launched=DateTime.UtcNow;FrameRate=0;Presented=Skipped=0;LastResult="starting";
