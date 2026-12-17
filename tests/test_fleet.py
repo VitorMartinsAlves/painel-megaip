@@ -111,3 +111,30 @@ class FleetTests(unittest.TestCase):
                     self.assertEqual(c.put("/api/fleet/rules",json=rule,headers=h).status_code,400)
                     rule.update(normal=[ident],ads=[])
                     self.assertEqual(c.put("/api/fleet/rules",json=rule,headers=h).status_code,200)
+
+    def test_fixed_wall_without_enrollment_isolated_from_portrait(self):
+        with tempfile.TemporaryDirectory() as folder:
+            c=create_app(folder,"test-fleet-password").test_client()
+            token=c.get("/api/session").json["csrf"]
+            token=c.post("/api/login",json={"password":"test-fleet-password"},headers={"X-CSRF-Token":token}).json["csrf"]
+            h={"X-CSRF-Token":token}
+            ad="e"*32; normal="d"*32
+            with closing(sqlite3.connect(folder+"/state.sqlite3")) as con,con:
+                for ident,purpose in ((ad,"commercial"),(normal,"normal")):
+                    con.execute("INSERT INTO commercials(id,title,status,position,sha256,size,duration,purpose) VALUES(?,?,'ready',1,?,100,10,?)",(ident,ident,"f"*64,purpose))
+            payload=dict(id="a"*32,secret="b"*64,hostname="CORREDOR",kind="standalone",outputs=[dict(id="c"*32,name="DISPLAY1",width=1080,height=1920)])
+            c.post("/api/fleet/checkin",json=payload)
+            c.put("/api/fleet/devices/"+payload["id"],json={"name":"Corredor","site":"RH","approved":True},headers=h)
+            self.assertEqual(c.put("/api/fleet/rules",json={"target":payload["id"],"normal":[normal],"ads":[],"interval_seconds":900},headers=h).status_code,200)
+            rule={"target":"wall-default","normal":[],"ads":[ad],"interval_seconds":900}
+            self.assertEqual(c.put("/api/fleet/rules",json=rule,headers=h).status_code,200)
+            self.assertEqual(c.get("/api/state").json["commercials"]["next"]["id"],ad)
+            self.assertEqual(c.post("/api/fleet/checkin",json=payload).json["manifests"]["c"*32]["next"]["id"],normal)
+            wall={**payload,"id":"1"*32,"kind":"wall","hostname":"WALL"}
+            c.post("/api/fleet/checkin",json=wall)
+            c.put("/api/fleet/devices/"+wall["id"],json={"name":"Sala","site":"","approved":True},headers=h)
+            self.assertEqual(c.post("/api/fleet/checkin",json=wall).json["manifests"]["wall"]["next"]["id"],ad)
+            self.assertEqual(c.put("/api/fleet/rules",json={**rule,"target":wall["id"],"ads":[]},headers=h).status_code,200)
+            self.assertEqual(c.post("/api/fleet/checkin",json=wall).json["manifests"]["wall"],{"active":None,"next":None})
+            self.assertEqual(c.delete("/api/fleet/rules",json={"target":"wall-default"},headers=h).status_code,200)
+            self.assertEqual(c.get("/api/state").json["commercials"],{"active":None,"next":None})

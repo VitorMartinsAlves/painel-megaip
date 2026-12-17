@@ -17,7 +17,7 @@ export const duration=(s:number)=>!Number.isFinite(s)?'—':s>=60?Math.floor(s/6
 export const fmt=(n:number|null|undefined)=>n==null?'—':n.toLocaleString('pt-BR');
 export const mediaURL=(m:Media)=>'/api/commercials/media/'+m.id+'/'+m.sha256;
 export function destinations(fleet:Fleet):Destination[]{
- const list:Destination[]=[{key:'common',name:'Todas as telas',detail:'Programação compartilhada'}];
+ const list:Destination[]=[{key:'wall-default',name:'Telão principal',detail:'13 painéis · sala comercial'},{key:'common',name:'Todas as telas',detail:'Programação compartilhada'}];
  for(const site of [...new Set(fleet.devices.map(d=>d.site).filter(Boolean))].sort())list.push({key:'site:'+site,name:site,detail:'Grupo de telas'});
  for(const d of fleet.devices.filter(x=>x.approved)){
   list.push({key:d.id,name:d.name,detail:d.kind==='wall'?'Videowall · 13 painéis':d.outputs.length+' tela(s)',device:d});
@@ -27,7 +27,7 @@ export function destinations(fleet:Fleet):Destination[]{
 }
 export function inheritedRule(fleet:Fleet,key:string):Rule|undefined{
  const d=fleet.devices.find(d=>d.id===key.split('/')[0]);
- const candidates=[key,...(key.includes('/')&&d?[d.id]:[]),...(d?.site?['site:'+d.site]:[]),'common'];
+ const candidates=key==='wall-default'?[key]:[key,...(key.includes('/')&&d?[d.id]:[]),...(d?.kind==='wall'?['wall-default']:[]),...(d?.site?['site:'+d.site]:[]),'common'];
  return candidates.map(k=>fleet.rules.find(r=>r.target===k)).find(Boolean);
 }
 export function playerState(d:Device,o:string,items:Media[]):{label:string;tone:string}{

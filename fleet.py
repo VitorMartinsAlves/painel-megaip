@@ -64,6 +64,7 @@ def register_fleet(app,db,authorized,csrf):
         # A rule is an explicit override, including an empty playlist.
         rules={r["target"]:dict(r) for r in con.execute("SELECT * FROM fleet_rules")}
         keys=[device["id"]+"/"+output,device["id"]]
+        if device["kind"]=="wall":keys.append("wall-default")
         if device["site"]:keys.append("site:"+device["site"])
         keys.append("common")
         chosen=next((rules[k] for k in keys if k in rules),None)
@@ -158,12 +159,13 @@ def register_fleet(app,db,authorized,csrf):
         with closing(db()) as con,con:
             con.execute("BEGIN IMMEDIATE")
             devices=get_devices(con)
-            targets={"common"}
+            targets={"common","wall-default"}
             for r in devices:
                 if r["site"]:targets.add("site:"+r["site"])
                 targets.add(r["id"])
                 if r["kind"]=="standalone":targets.update(r["id"]+"/"+o["id"] for o in json.loads(r["outputs"]))
             if target not in targets:abort(400)
+            if target=="wall-default" and normal:return jsonify(error="O telão mantém os indicadores como conteúdo padrão."),400
             ready={r["id"]:dict(r) for r in con.execute("SELECT * FROM commercials WHERE status='ready'")}
             if not set(normal+ads)<=ready.keys():abort(400)
             if any(not ad_eligible(ready[i]) for i in ads):
@@ -195,7 +197,13 @@ def register_fleet(app,db,authorized,csrf):
             if not r or not r["approved"] or r["kind"]!="standalone" or output not in {o["id"] for o in json.loads(r["outputs"])}:abort(404)
         return send_from_directory(app.static_folder,"fleet-display.html")
 
-    def wall_manifest(ident):
+    def wall_manifest(ident=None):
+        if ident is None:
+            # Compatibility with the installed wall player and the original /display pages.
+            # Only an explicit wall rule overrides the legacy rotation here.
+            with closing(db()) as con:
+                if not con.execute("SELECT 1 FROM fleet_rules WHERE target='wall-default'").fetchone():return None
+                return resolved(con,{"id":"wall-default","kind":"wall","site":""},"wall",int(time.time()))
         authorized()
         with closing(db()) as con:
             r=con.execute("SELECT * FROM fleet_devices WHERE id=?",(ident,)).fetchone()

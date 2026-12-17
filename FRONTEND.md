@@ -23,3 +23,6 @@ Node 22: cd frontend; npm install; npm run build. Execute Flask normalmente; /ad
 Não foi realizada pesquisa com usuários reais da Mega IP; decisões de design devem ser validadas na operação.
 
 A biblioteca gera miniaturas JPEG no servidor para novas mídias, sem decodificar todos os vídeos no navegador; arquivos antigos continuam com ícone até novo envio. A prévia geral conserva as páginas individuais para os indicadores e, durante comerciais publicados, usa uma única superfície de vídeo sincronizada, sem controles e sem captura. O player Windows não é alterado. Os testes de navegador cobrem cadastro/aprovação, upload, programação, prévia e edição de indicador.
+
+### Destinos de programação
+Seletor visual por categoria: telões, TVs/monitores, grupos e todas as telas. O destino fixo Telão principal usa a regra wall-default, entregue por /api/state mesmo sem registro do PC. Sem essa regra, a rotação antiga permanece. Para videowalls cadastrados, regras individuais prevalecem sobre wall-default, que prevalece sobre grupo/comum. O telão principal pode incluir comerciais comuns explicitamente. TVs independentes nunca herdam wall-default. A prévia não confirma a reprodução física.
