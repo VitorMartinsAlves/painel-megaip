@@ -1,0 +1,25 @@
+# Central de telas — React + TypeScript
+
+A administração em /admin é compilada pelo Vite, com React, TypeScript estrito e componentes separados por domínio. O servidor Flask e o banco SQLite permanecem os mesmos. O Docker compila e serve os assets localmente, sem CDN. Os endpoints /display e /fleet-display continuam leves e independentes do CMS, preservando o player Windows. /admin/legacy é a interface anterior para recuperação durante a migração; não é o fluxo padrão.
+
+## Fluxo diário
+- Visão geral: estado da rede e ações frequentes.
+- Telas: aprovar, editar nome/local, abrir prévia e escolher programação.
+- Programação: escolher destino, selecionar mídias da biblioteca, ordenar, publicar; confirmação reportada pelo player ao lado da prévia. Regras comuns e específicas continuam respeitando o backend.
+- Biblioteca: separar conteúdo padrão de comerciais antes do upload; acompanhar conversão e prévia.
+- Prévia ao vivo: escolher destino, painel individual ou videowall.
+- Indicadores e administração separados da operação de sinalização.
+
+As prévias não capturam a saída física. A confirmação do player é independente. Sem mudança no executável, no mapeamento ou no volume de dados.
+
+## Desenvolvimento
+Node 22: cd frontend; npm install; npm run build. Execute Flask normalmente; /admin usa os assets compilados. Sem build, o servidor usa a interface legada (útil no ambiente de teste Python).
+
+## Referências de UX
+- Nielsen Norman Group: https://www.nngroup.com/articles/ten-usability-heuristics/ (visibilidade, prevenção de erros, reconhecimento).
+- https://www.screenly.io/docs/get-started/first-screen/create-your-first-playlist/ (biblioteca, playlist, destino).
+- https://xibosignage.com/cms (controle central, gestão de telas).
+
+Não foi realizada pesquisa com usuários reais da Mega IP; decisões de design devem ser validadas na operação.
+
+A biblioteca gera miniaturas JPEG no servidor para novas mídias, sem decodificar todos os vídeos no navegador; arquivos antigos continuam com ícone até novo envio. A prévia geral conserva as páginas individuais para os indicadores e, durante comerciais publicados, usa uma única superfície de vídeo sincronizada, sem controles e sem captura. O player Windows não é alterado. Os testes de navegador cobrem cadastro/aprovação, upload, programação, prévia e edição de indicador.

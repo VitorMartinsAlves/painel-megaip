@@ -14,7 +14,7 @@ const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),asse
   const page=await browser.newPage({viewport:{width:1440,height:900}});
   const errors=[];page.on("pageerror",e=>errors.push(e.message));
   const wait=async(id)=>page.locator(id).waitFor({state:"visible"});
-  await page.goto(url+"/admin");
+  await page.goto(url+"/admin/legacy");
   await wait("#login");
   await page.locator("#password").fill("test-admin-password");
   await page.locator("#login button").click();
@@ -46,8 +46,8 @@ const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),asse
   const wall=page.frameLocator("#preview");
   await wall.locator(".display-tile iframe").first().waitFor({state:"visible"});
   assert.equal(await wall.locator(".display-tile iframe").count(),13);
-  assert.deepEqual(await wall.locator(".display-tile iframe").evaluateAll(nodes=>nodes.map(n=>n.getAttribute("src"))),[1,4,8,9,6,5,10,7,12,3,2,11,13].map(n=>"/display/"+n));
-  await wall.frameLocator('iframe[src="/display/9"]').locator("#screen svg").waitFor({state:"visible"});
+  assert.deepEqual(await wall.locator(".display-tile iframe").evaluateAll(nodes=>nodes.map(n=>n.getAttribute("src"))),[1,4,8,9,6,5,10,7,12,3,2,11,13].map(n=>"/display/"+n+"?wall_host=1"));
+  await wall.frameLocator('iframe[src^="/display/9?"]').locator("#screen svg").waitFor({state:"visible"});
   await page.locator('#wall button[data-panel="4"]').click();
   assert.equal(await page.locator("#preview").getAttribute("src"),"/display/4");
   await page.locator("#preview-all").click();
@@ -93,12 +93,12 @@ const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),asse
   const live=page.frameLocator("#preview");
   // iframe navigation is asynchronous; wait for the actual wall DOM before counting.
   await live.locator(".display-tile iframe").last().waitFor({state:"attached"});
-  assert.equal(await live.locator("video").count(),0);
   assert.equal(await live.locator(".display-tile iframe").count(),13);
-  const actual=live.frameLocator('iframe[src="/display/9"]');
-  await actual.locator(".wall-video-region video").waitFor({state:"visible"});
-  assert.equal(await actual.locator("video").evaluate(v=>v.controls),false);
-  await live.frameLocator('iframe[src="/display/1"]').locator(".wall-logo").waitFor({state:"visible"});
+  await live.locator("#shared-commercial video").waitFor({state:"visible"});
+  assert.equal(await live.locator("video").count(),1);
+  assert.equal(await live.locator("video").evaluate(v=>v.controls),false);
+  assert.equal(await live.frameLocator('iframe[src^="/display/9?"]').locator("video").count(),0);
+  await live.locator("#shared-commercial .wall-logo").waitFor({state:"visible"});
   await page.locator('#wall button[data-panel="1"]').click();
   await page.frameLocator("#preview").locator(".wall-logo").waitFor({state:"visible"});
   assert.equal(await page.frameLocator("#preview").locator("video").count(),0);
@@ -139,13 +139,13 @@ const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),asse
   assert.equal(await page.locator("#slogan").inputValue(),"Teste rascunho");
   // Hash routes are same-document navigation: there is no new document load.
   await page.evaluate(()=>history.back());
-  await page.waitForURL(url+"/admin#campaigns");
+  await page.waitForURL(url+"/admin/legacy#campaigns");
   await wait("#page-title-campaigns");
   await page.evaluate(()=>history.forward());
-  await page.waitForURL(url+"/admin#consolidated");
+  await page.waitForURL(url+"/admin/legacy#consolidated");
   await wait("#page-title-consolidated");
   await page.evaluate(()=>history.back());
-  await page.waitForURL(url+"/admin#campaigns");
+  await page.waitForURL(url+"/admin/legacy#campaigns");
   await wait("#page-title-campaigns");
   await page.setViewportSize({width:390,height:844});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),"Mobile overflow");

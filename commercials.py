@@ -117,6 +117,8 @@ def register_commercials(app, db, folder, authorized, csrf):
             progress[ident] = {**sample, 'updated_at': now()}
     def library_rows(con):
         items = rows(con)
+        for item in items:
+            item['thumbnail'] = (root / (item['id'] + '.jpg')).is_file()
         with progress_lock:
             for item in items:
                 if item['status'] == 'processing':
@@ -153,6 +155,24 @@ def register_commercials(app, db, folder, authorized, csrf):
             con.execute("BEGIN")
             s = settings(con)
             return manifest(rows(con), s, now(), s["manual_at"], s["manual_id"])
+
+    def make_thumbnail(ident):
+        # Generated on the server, never by the screen PC. One bounded frame.
+        source = root / (ident + ".mp4")
+        target = root / (ident + ".jpg")
+        temp = root / (ident + ".thumb.jpg")
+        try:
+            subprocess.run(["ffmpeg","-nostdin","-v","error","-y","-threads","1",
+                "-protocol_whitelist","file,pipe","-i",str(source),"-frames:v","1",
+                "-vf","scale=320:320:force_original_aspect_ratio=decrease","-filter_threads","1",
+                "-threads","1","-q:v","4",str(temp)],check=True,timeout=15,
+                stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            if 0 < temp.stat().st_size <= 512*1024:
+                os.replace(temp,target)
+        except (OSError,subprocess.SubprocessError):
+            pass
+        finally:
+            temp.unlink(missing_ok=True)
 
     def process_queue():
         try:
@@ -208,6 +228,7 @@ def register_commercials(app, db, folder, authorized, csrf):
                         digest = hashlib.file_digest(f, "sha256").hexdigest()
                     size = temp.stat().st_size
                     os.replace(temp, output)
+                    make_thumbnail(ident)
                     with closing(db()) as con, con:
                         con.execute("UPDATE commercials SET status='ready',sha256=?,size=?,duration=?,error=NULL WHERE id=?",
                             (digest,size,max(1,min(max_duration,math.ceil(length))),ident))
@@ -333,6 +354,7 @@ def register_commercials(app, db, folder, authorized, csrf):
             con.execute("DELETE FROM commercials WHERE id=?",(ident,))
             con.execute("UPDATE commercial_settings SET manual_id=NULL,manual_at=0 WHERE manual_id=?",(ident,))
         (root / (ident + ".mp4")).unlink(missing_ok=True)
+        (root / (ident + ".jpg")).unlink(missing_ok=True)
         return jsonify(ok=True)
 
     @app.post("/api/commercials/play")
@@ -354,6 +376,16 @@ def register_commercials(app, db, folder, authorized, csrf):
         with closing(db()) as con, con:
             con.execute("UPDATE commercial_settings SET enabled=0,manual_at=0,manual_id=NULL WHERE id=1")
         return jsonify(ok=True)
+
+    @app.get("/api/commercials/thumbnail/<ident>/<digest>")
+    def thumbnail(ident,digest):
+        authorized()
+        with closing(db()) as con:
+            r = con.execute("SELECT sha256 FROM commercials WHERE id=? AND status='ready'",(ident,)).fetchone()
+        if not r or r["sha256"] != digest: abort(404)
+        path = root / (ident + ".jpg")
+        if not path.is_file(): abort(404)
+        return send_file(path,mimetype="image/jpeg",conditional=True)
 
     @app.get("/api/commercials/media/<ident>/<digest>")
     def media(ident,digest):

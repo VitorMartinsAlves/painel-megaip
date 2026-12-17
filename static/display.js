@@ -171,6 +171,7 @@ function commercialTile(id,w,h){return WallView.crop(id,w,h);}
 function commercialView(v){return WallView.mount(v,panel,false);}
 let signature=null;
 const embedded=window.parent!==window;
+const wallHosted=embedded&&new URLSearchParams(location.search).get("wall_host")==="1";
 let lastState=null,connected=false,video=null,preload=null,failed="",lastMotion=0,lastPosition=-1,logoKey="";
 function normalFrame(){
  if(lastState?.data)screen.replaceChildren(panel===0?WallView.indicators(id=>panelFrame(lastState.data,lastState.mapping,id)):panelFrame(lastState.data,lastState.mapping,panel));
@@ -179,6 +180,7 @@ function normalFrame(){
 function mediaURL(item){return "/api/commercials/media/"+encodeURIComponent(item.id)+"/"+encodeURIComponent(item.sha256);}
 function stopVideo(){if(video){video.pause();video.removeAttribute("src");video.load();video=null;normalFrame();}}
 function tick(){
+ if(wallHosted)return;
  const now=Date.now()/1000,a=lastState?.commercials?.active,n=lastState?.commercials?.next;
  const key=a?a.id+":"+a.started_at:"";
  if(panel===1){const nextLogo=connected&&a&&now>=a.started_at&&now<a.ends_at?key:"";if(logoKey!==nextLogo){logoKey=nextLogo;if(logoKey)screen.replaceChildren(WallView.logo());else normalFrame();}return;}
