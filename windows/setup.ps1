@@ -25,8 +25,10 @@ try {
 } catch { Write-Warning 'Não foi possível solicitar coordenadas físicas; as resoluções serão verificadas.' }
 Add-Type -AssemblyName System.Windows.Forms
 $screens = @([System.Windows.Forms.Screen]::AllScreens)
-$mapping = Get-MegaIPMapping -Screens $screens
-if ($old -and !$Remap) {
+$mode = if ($old -and !$Remap -and $old.mode) { $old.mode } elseif ($screens.Count -eq 13) { 'wall' } else { 'standalone' }
+$mapping = @{}
+if ($mode -eq 'wall') { $mapping = Get-MegaIPMapping -Screens $screens }
+if ($mode -eq 'wall' -and $old -and !$Remap) {
     $saved = @{}
     foreach ($property in $old.monitors.PSObject.Properties) { $saved[$property.Name] = [int]$property.Value }
     if ($saved.Count -ne 13 -or @($screens | Where-Object { !$saved.ContainsKey($_.DeviceName) }).Count -or (@($saved.Values | Sort-Object) -join ',') -ne ((1..13) -join ',')) { throw 'Mapeamento salvo não corresponde às saídas atuais. Revise ou execute com -Remap.' }
@@ -39,7 +41,7 @@ $awake = if ($old -and $null -ne $old.keep_display_awake) { [bool]$old.keep_disp
 # Never stop an unrelated process or replace a configuration before validation.
 if (!$NoStart -and @(Get-Process -Name 'MegaIP.Player' -ErrorAction SilentlyContinue).Count) { throw 'Player já está aberto. Pressione ESC nele antes de executar a instalação novamente.' }
 $autoUpdate = if ($old -and $null -ne $old.auto_update) { [bool]$old.auto_update } else { $true }
-$config = [ordered]@{server=$Server;interval_seconds=$interval;monitors=$mapping;keep_display_awake=$awake;auto_update=$autoUpdate}
+$config = [ordered]@{server=$Server;mode=$mode;interval_seconds=$interval;monitors=$mapping;keep_display_awake=$awake;auto_update=$autoUpdate}
 Save-MegaIPConfig -Path $configPath -Config $config
 if (!$NoAutostart) { & (Join-Path $PSScriptRoot 'install-autostart.ps1') }
 if (!$NoStart) { Start-Process -FilePath $exe -WorkingDirectory $PSScriptRoot }

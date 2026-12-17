@@ -93,14 +93,14 @@ static std::vector<Window> readScreens(){
         int id,x,y,w,h;wchar_t extra;
         WallLayout::Rect physical{};
         if(swscanf(token.c_str(),L"%d,%d,%d,%d,%d%c",&id,&x,&y,&w,&h,&extra)!=5||
-           !WallLayout::panel(id,physical)||std::any_of(list.begin(),list.end(),[id](const Window& p){return p.panel==id;})||
+           (id!=0&&!WallLayout::panel(id,physical))||std::any_of(list.begin(),list.end(),[id](const Window& p){return p.panel==id;})||
            w<100||h<100||w>7680||h>4320||std::abs((long long)x)>100000||std::abs((long long)y)>100000||list.size()>=13)throw E_INVALIDARG;
         // The installed wall uses 16:9 outputs. Reject unsupported geometry
         // rather than cover an indicator with a stretched or transparent clip.
-        if(std::abs(double(w)/h-16.0/9.0)>.04)throw E_INVALIDARG;
+        if(id!=0&&std::abs(double(w)/h-16.0/9.0)>.04)throw E_INVALIDARG;
         Window win;win.panel=id;win.bounds={x,y,x+w,y+h};list.push_back(std::move(win));
     }
-    if(list.empty())throw E_INVALIDARG;
+    if(list.empty()||(std::any_of(list.begin(),list.end(),[](const Window& w){return w.panel==0;})&&list.size()!=1))throw E_INVALIDARG;
     return list;
 }
 static void heartbeat(const std::wstring& path,unsigned frames,unsigned skipped,double fps){
@@ -152,7 +152,9 @@ static int run(){
     ComPtr<IDXGIAdapter> adapter;check(dxgi->GetAdapter(adapter.GetAddressOf()));
     ComPtr<IDXGIFactory2> factory;check(adapter->GetParent(IID_PPV_ARGS(factory.GetAddressOf())));
     ComPtr<IDCompositionDevice> composition;check(DCompositionCreateDevice(dxgi.Get(),IID_PPV_ARGS(composition.GetAddressOf())));
-    const UINT width=1920,height=1080;
+    const bool single=screens[0].panel==0;
+    const bool portrait=single&&(screens[0].bounds.bottom-screens[0].bounds.top>screens[0].bounds.right-screens[0].bounds.left);
+    const UINT width=portrait?1080:1920,height=portrait?1920:1080;
     DXGI_SWAP_CHAIN_DESC1 desc{};
     desc.Width=width;desc.Height=height;desc.Format=DXGI_FORMAT_B8G8R8A8_UNORM;
     desc.SampleDesc.Count=1;desc.BufferUsage=DXGI_USAGE_RENDER_TARGET_OUTPUT;
@@ -197,7 +199,7 @@ static int run(){
     }
     if(!notify->ready||notify->failed||!parent.alive()||quit)return 3;
     DWORD vw=0,vh=0;check(media.engine->GetNativeVideoSize(&vw,&vh));
-    if(!vw||!vh||vw>1920||vh>1080)return 3;
+    if(!vw||!vh||vw>1920||vh>1920)return 3;
     const double scale=std::min(double(width)/vw,double(height)/vh);
     const LONG dw=LONG(vw*scale+.5),dh=LONG(vh*scale+.5);
     RECT dest={LONG(width-dw)/2,LONG(height-dh)/2,LONG(width+dw)/2,LONG(height+dh)/2};
@@ -206,8 +208,8 @@ static int run(){
     // No full-wall texture or per-screen decoded/cropped frame is allocated.
     for(auto& w:screens){
         WallLayout::Rect physical{};
-        if(!WallLayout::panel(w.panel,physical))throw E_INVALIDARG;
-        auto m=WallLayout::transform(physical,{double(dest.left),double(dest.top),double(dest.right-dest.left),double(dest.bottom-dest.top)},
+        if(!single&&!WallLayout::panel(w.panel,physical))throw E_INVALIDARG;
+        auto m=single?WallLayout::Matrix{double(w.bounds.right-w.bounds.left)/width,double(w.bounds.bottom-w.bounds.top)/height,0,0}:WallLayout::transform(physical,{double(dest.left),double(dest.top),double(dest.right-dest.left),double(dest.bottom-dest.top)},
             w.bounds.right-w.bounds.left,w.bounds.bottom-w.bounds.top);
         ComPtr<IDCompositionMatrixTransform> transform;
         check(composition->CreateMatrixTransform(transform.GetAddressOf()));

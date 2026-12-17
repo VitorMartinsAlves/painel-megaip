@@ -240,6 +240,8 @@ def create_app(data_dir=None, password=None, start_worker=False):
     register_player_updates(app)
     from diagnostics import register_diagnostics
     register_diagnostics(app, authorized)
+    from fleet import register_fleet
+    register_fleet(app, db, authorized, csrf)
     return app
 
 if __name__ == "__main__":

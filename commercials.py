@@ -66,6 +66,8 @@ def register_commercials(app, db, folder, authorized, csrf):
           interval_seconds INTEGER NOT NULL,anchor INTEGER NOT NULL,
           manual_at INTEGER NOT NULL,manual_id TEXT)""")
         con.execute("INSERT OR IGNORE INTO commercial_settings VALUES(1,0,900,0,0,NULL)")
+        if "kind" not in {r["name"] for r in con.execute("PRAGMA table_info(commercials)")}:
+            con.execute("ALTER TABLE commercials ADD COLUMN kind TEXT NOT NULL DEFAULT 'video'")
         con.execute("UPDATE commercials SET status='queued' WHERE status='processing'")
         # Permanently retire the old automatically scheduled Christmas animation.
         con.execute("UPDATE campaign SET kind='indicators',started_at=0,ends_at=0")
@@ -89,7 +91,7 @@ def register_commercials(app, db, folder, authorized, csrf):
             while True:
                 with closing(db()) as con, con:
                     con.execute("BEGIN IMMEDIATE")
-                    r = con.execute("SELECT id FROM commercials WHERE status='queued' ORDER BY position LIMIT 1").fetchone()
+                    r = con.execute("SELECT id,kind FROM commercials WHERE status='queued' ORDER BY position LIMIT 1").fetchone()
                     if not r:
                         return
                     ident = r["id"]
@@ -102,18 +104,20 @@ def register_commercials(app, db, folder, authorized, csrf):
                         "-show_entries","format=duration:stream=codec_type,width,height","-of","json",str(source)],
                         capture_output=True,check=True,timeout=30)
                     data = json.loads(probe.stdout)
-                    duration = float(data["format"]["duration"])
+                    image = r["kind"] == "image"
+                    duration = 10.0 if image else float(data["format"]["duration"])
                     streams = [v for v in data["streams"] if v["codec_type"] == "video"]
                     if not math.isfinite(duration) or not 1 <= duration <= MAX_DURATION or not streams:
                         raise ValueError("Envie um vídeo com duração de 1 a 120 segundos.")
                     if streams[0]["width"] * streams[0]["height"] > 7680*4320:
                         raise ValueError("Resolução de origem acima de 8K.")
+                    if image and streams[0].get("codec_type")!="video": raise ValueError("Imagem inválida.")
                     subprocess.run(["ffmpeg","-nostdin","-v","error","-y","-threads","2",
-                        "-protocol_whitelist","file,pipe","-i",str(source),"-map","0:v:0","-an","-sn","-dn",
-                        "-map_metadata","-1","-vf","scale=w='min(1920,iw)':h='min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,fps=24,setsar=1",
+                        "-protocol_whitelist","file,pipe",*(["-f","image2","-loop","1"] if image else []),"-i",str(source),"-map","0:v:0","-an","-sn","-dn",
+                        "-map_metadata","-1","-vf","scale=w='min(if(gte(iw,ih),1920,1080),iw)':h='min(if(gte(iw,ih),1080,1920),ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,fps=24,setsar=1",
                         "-filter_threads","1","-c:v","libx264","-threads","2","-preset","veryfast","-crf","22",
                         "-maxrate","5M","-bufsize","5M","-pix_fmt","yuv420p","-profile:v","main",
-                        "-g","48","-movflags","+faststart","-t",str(MAX_DURATION),"-fs",str(MAX_MEDIA),str(temp)],
+                        "-g","48","-movflags","+faststart","-t",str(10 if image else MAX_DURATION),"-fs",str(MAX_MEDIA),str(temp)],
                         stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True,timeout=900)
                     if not 0 < temp.stat().st_size < MAX_MEDIA:
                         raise ValueError("O vídeo convertido excede o limite.")
@@ -165,6 +169,7 @@ def register_commercials(app, db, folder, authorized, csrf):
         if not f or not f.filename:
             return jsonify(error="Selecione um vídeo."),400
         title = Path(f.filename.replace("\\","/")).stem[:100].strip() or "Comercial"
+        kind = "image" if Path(f.filename).suffix.lower() in (".png",".jpg",".jpeg") else "video"
         ident = uuid.uuid4().hex
         source = root / (ident + ".upload")
         try:
@@ -184,7 +189,7 @@ def register_commercials(app, db, folder, authorized, csrf):
                         target.write(chunk)
                 if total == 0: raise ValueError("Arquivo vazio.")
                 position = con.execute("SELECT COALESCE(MAX(position),0)+1 FROM commercials").fetchone()[0]
-                con.execute("INSERT INTO commercials(id,title,status,position) VALUES(?,?,'queued',?)",(ident,title,position))
+                con.execute("INSERT INTO commercials(id,title,status,position,kind) VALUES(?,?,'queued',?,?)",(ident,title,position,kind))
         except (ValueError,OSError) as exc:
             source.unlink(missing_ok=True)
             return jsonify(error=str(exc) if isinstance(exc,ValueError) else "Falha ao gravar arquivo."),400

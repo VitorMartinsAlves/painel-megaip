@@ -37,6 +37,7 @@ namespace MegaIP {
     }
     public sealed class Config {
         public string server {get;set;}
+        public string mode {get;set;}
         public Dictionary<string,int> monitors {get;set;}
         public int interval_seconds {get;set;}
         public bool? keep_display_awake {get;set;}
@@ -69,9 +70,11 @@ namespace MegaIP {
                (u.Scheme!="http" && u.Scheme!="https") || u.UserInfo!="" || u.AbsolutePath!="/" || u.Query!="" || u.Fragment!="")
                 throw new InvalidDataException("Informe o endereço HTTP(S) do servidor, sem caminho.");
             c.server=u.GetLeftPart(UriPartial.Authority);
-            if(c.monitors==null || c.monitors.Count!=13 ||
+            if(c.mode==null)c.mode="wall";
+            if(c.mode!="wall"&&c.mode!="standalone")throw new InvalidDataException("Modo inválido.");
+            if(c.mode=="wall"&&(c.monitors==null || c.monitors.Count!=13 ||
                !c.monitors.Values.OrderBy(x=>x).SequenceEqual(Enumerable.Range(1,13)) ||
-               c.monitors.Keys.Any(x=>String.IsNullOrWhiteSpace(x)))
+               c.monitors.Keys.Any(x=>String.IsNullOrWhiteSpace(x))))
                 throw new InvalidDataException("Mapeie os 13 painéis sem duplicatas.");
             if(c.interval_seconds==0) c.interval_seconds=5;
             if(c.interval_seconds<3 || c.interval_seconds>120) throw new InvalidDataException("Intervalo entre 3 e 120 segundos.");
@@ -438,6 +441,7 @@ namespace MegaIP {
         readonly BackgroundWorker diagnosticsWorker=new BackgroundWorker();
         readonly WallMeter meter=new WallMeter();
         readonly CommercialPlayer commercials;
+        readonly FleetLink fleet;
         DateTime nextDiagnostics=DateTime.UtcNow.AddSeconds(5);bool lowMemory;
         readonly BackgroundWorker updateWorker=new BackgroundWorker();
         DateTime nextUpdate=DateTime.UtcNow.AddSeconds(30);
@@ -450,6 +454,7 @@ namespace MegaIP {
             this.config=config;this.identify=identify;this.cachePath=cachePath;this.fetch=fetch??Protocol.Fetch;this.onPoll=onPoll;
             this.allowUpdates=allowUpdates;this.ready=ready;
             commercials=identify?null:new CommercialPlayer(config.server);
+            fleet=identify||fetch!=null?null:new FleetLink(config.server,"wall");
             diagnosticsWorker.DoWork+=(s,e)=>{try{WallMeter.Send(config.server,(WallReport)e.Argument);}catch{}};
             updateWorker.DoWork+=(s,e)=>e.Result=Updater.Check(config.server);
             updateWorker.RunWorkerCompleted+=(s,e)=>{
@@ -489,6 +494,7 @@ namespace MegaIP {
             timer.Tick+=(s,e)=>{
                 timer.Interval=identify?2000:config.interval_seconds*1000;
                 RefreshScreens();Poll();
+                if(fleet!=null)fleet.Poll(forms.Select(x=>FleetOutput.Make(x.Key,x.Value.Bounds)).ToArray());
                 if(!identify&&DateTime.UtcNow>=nextDiagnostics)ReportPerformance();
                 if(this.ready!=null){var signal=this.ready;this.ready=null;signal();}
                 if(this.allowUpdates&&!offline&&!CampaignRunning()&&DateTime.UtcNow>=nextUpdate&&!updateWorker.IsBusy){
@@ -515,6 +521,8 @@ namespace MegaIP {
             if(closing){commercials.Dispose();return;}
             // Avoid building a fresh rectangle array and polling the cache when idle.
             var manifest=state==null?null:state.commercials;
+            CommercialManifest assigned;
+            if(fleet!=null&&fleet.TryManifest("wall",out assigned))manifest=assigned;
             commercials.Tick(manifest,offline||lowMemory,forms.Values.Where(f=>f.Panel!=1).Select(f=>new CommercialScreen(f.Panel,f.Bounds)).ToArray());
             bool showing=commercials.Showing;foreach(var form in forms.Values)form.SuspendIndicators(showing);
         }
@@ -727,7 +735,7 @@ namespace MegaIP {
                         Log.Write("Windows recusou a solicitação para manter as telas ativas.");
                     Action ready=null;
                     if(args.Length==2&&args[0]=="--update-ready")ready=()=>Updater.Ready(args[1]);
-                    try{Application.Run(new Wall(config,identify,cache,allowUpdates:!identify&&index<0&&(config.auto_update??true),ready:ready));return 0;}
+                    try{if(!identify&&config.mode=="standalone")Application.Run(new StandaloneWall(config,index<0&&(config.auto_update??true),ready));else Application.Run(new Wall(config,identify,cache,allowUpdates:!identify&&index<0&&(config.auto_update??true),ready:ready));return 0;}
                     finally{if(awake)SetThreadExecutionState(ES_CONTINUOUS);}
                 }catch(Exception e){Log.Write("Falha fatal: "+e.GetType().Name+" "+e.Message);MessageBox.Show(e.Message,"Painel Mega IP",MessageBoxButtons.OK,MessageBoxIcon.Error);return 1;}
             }

@@ -1,0 +1,109 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using System.Windows.Forms;
+
+namespace MegaIP {
+    public sealed class FleetOutput {
+        public string id {get;set;} public string name {get;set;}
+        public int width {get;set;} public int height {get;set;}
+        public static FleetOutput Make(string name,Rectangle bounds){
+            using(var sha=SHA256.Create()){
+                var id=BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(name))).Replace("-","").ToLowerInvariant().Substring(0,32);
+                return new FleetOutput{id=id,name=name,width=bounds.Width,height=bounds.Height};
+            }
+        }
+    }
+    public sealed class FleetIdentity {public string id {get;set;} public string secret {get;set;}}
+    public sealed class FleetReply {public bool approved {get;set;} public Dictionary<string,CommercialManifest> manifests {get;set;}}
+    sealed class FleetLink {
+        readonly string server,kind;readonly FleetIdentity identity;
+        readonly BackgroundWorker worker=new BackgroundWorker();
+        DateTime next=DateTime.MinValue,last=DateTime.MinValue;
+        FleetReply reply;
+        public FleetLink(string server,string kind){
+            this.server=server;this.kind=kind;
+            string folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MegaIP");
+            Directory.CreateDirectory(folder);
+            string path=Path.Combine(folder,"identity-"+kind+".json");
+            try{identity=Protocol.Parse<FleetIdentity>(File.ReadAllText(path));if(identity==null||identity.id==null||identity.secret==null||identity.id.Length!=32||identity.secret.Length!=64)throw new IOException();}
+            catch{
+                byte[] bytes=new byte[32];using(var rng=RandomNumberGenerator.Create())rng.GetBytes(bytes);
+                identity=new FleetIdentity{id=Guid.NewGuid().ToString("N"),secret=BitConverter.ToString(bytes).Replace("-","").ToLowerInvariant()};
+                File.WriteAllText(path,Protocol.Json(identity));
+            }
+            worker.DoWork+=(s,e)=>e.Result=Check((FleetOutput[])e.Argument);
+            worker.RunWorkerCompleted+=(s,e)=>{if(e.Error==null){reply=(FleetReply)e.Result;last=DateTime.UtcNow;}};
+        }
+        FleetReply Check(FleetOutput[] outputs){
+            var req=(HttpWebRequest)WebRequest.Create(server+"/api/fleet/checkin");
+            req.Method="POST";req.ContentType="application/json";req.Proxy=null;req.AllowAutoRedirect=false;req.Timeout=5000;req.ReadWriteTimeout=5000;
+            byte[] payload=Encoding.UTF8.GetBytes(Protocol.Json(new{id=identity.id,secret=identity.secret,hostname=Environment.MachineName,kind=kind,outputs=outputs}));
+            req.ContentLength=payload.Length;
+            using(var deadline=new System.Threading.Timer(_=>{try{req.Abort();}catch{}},null,8000,System.Threading.Timeout.Infinite)){
+                using(var stream=req.GetRequestStream())stream.Write(payload,0,payload.Length);
+                using(var response=(HttpWebResponse)req.GetResponse())using(var stream=response.GetResponseStream())using(var buffer=new MemoryStream()){
+                    byte[] chunk=new byte[4096];int n;
+                    while((n=stream.Read(chunk,0,chunk.Length))>0){if(buffer.Length+n>65536)throw new IOException("Fleet response");buffer.Write(chunk,0,n);}
+                    return Protocol.Parse<FleetReply>(Encoding.UTF8.GetString(buffer.ToArray()));
+                }
+            }
+        }
+        public void Poll(FleetOutput[] outputs){
+            if(worker.IsBusy||DateTime.UtcNow<next)return;
+            next=DateTime.UtcNow.AddSeconds(5);worker.RunWorkerAsync(outputs);
+        }
+        public bool TryManifest(string output,out CommercialManifest value){
+            value=null;
+            return reply!=null&&reply.approved&&reply.manifests!=null&&(DateTime.UtcNow-last).TotalSeconds<45&&reply.manifests.TryGetValue(output,out value);
+        }
+    }
+    sealed class StandaloneWall:ApplicationContext {
+        sealed class Output:IDisposable {
+            public FleetOutput Info;public Form Form;public CommercialPlayer Player;public Rectangle Bounds;
+            public void Dispose(){Player.Dispose();Form.Dispose();}
+        }
+        readonly Config config;readonly FleetLink link;readonly Timer timer=new Timer{Interval=500};
+        readonly Dictionary<string,Output> outputs=new Dictionary<string,Output>();
+        readonly BackgroundWorker updater=new BackgroundWorker();readonly bool allowUpdates;
+        DateTime nextScan=DateTime.MinValue,nextUpdate=DateTime.UtcNow.AddSeconds(30);
+        bool closing;Action ready;
+        public StandaloneWall(Config config,bool updates,Action ready){
+            this.config=config;allowUpdates=updates;this.ready=ready;link=new FleetLink(config.server,"standalone");
+            updater.DoWork+=(s,e)=>e.Result=Updater.Check(config.server);
+            updater.RunWorkerCompleted+=(s,e)=>{if(!closing&&e.Error==null&&!outputs.Values.Any(o=>o.Player.Running)){var h=e.Result as string;if(h!=null&&Updater.Begin(h))Quit();}};
+            timer.Tick+=(s,e)=>Tick();timer.Start();
+        }
+        void Scan(){
+            var live=Screen.AllScreens.Take(16).ToDictionary(x=>x.DeviceName);
+            foreach(var key in outputs.Keys.ToArray())if(!live.ContainsKey(key)||outputs[key].Bounds!=live[key].Bounds){outputs[key].Dispose();outputs.Remove(key);}
+            foreach(var s in live.Values){
+                if(outputs.ContainsKey(s.DeviceName))continue;
+                var info=FleetOutput.Make(s.DeviceName,s.Bounds);
+                var form=new Form{FormBorderStyle=FormBorderStyle.None,StartPosition=FormStartPosition.Manual,Bounds=s.Bounds,AutoScaleMode=AutoScaleMode.None,TopMost=true,ShowInTaskbar=false,BackColor=Color.Black,KeyPreview=true};
+                form.Paint+=(sender,e)=>Art.DrawCommercialLogo(e.Graphics,form.ClientSize);
+                form.KeyDown+=(sender,e)=>{if(e.KeyCode==Keys.Escape)Quit();};
+                var output=new Output{Info=info,Form=form,Bounds=s.Bounds,Player=new CommercialPlayer(config.server,info.id)};
+                outputs.Add(s.DeviceName,output);form.Show();form.Bounds=s.Bounds;
+            }
+        }
+        void Tick(){
+            if(closing)return;
+            if(DateTime.UtcNow>=nextScan){nextScan=DateTime.UtcNow.AddSeconds(3);Scan();}
+            link.Poll(outputs.Values.Select(o=>o.Info).ToArray());
+            foreach(var o in outputs.Values){
+                CommercialManifest m;link.TryManifest(o.Info.id,out m);
+                o.Player.Tick(m,false,new[]{new CommercialScreen(0,o.Bounds)});
+            }
+            if(ready!=null){var signal=ready;ready=null;signal();}
+            if(allowUpdates&&!updater.IsBusy&&DateTime.UtcNow>=nextUpdate&&!outputs.Values.Any(o=>o.Player.Running)){nextUpdate=DateTime.UtcNow.AddMinutes(5);updater.RunWorkerAsync();}
+        }
+        void Quit(){if(closing)return;closing=true;timer.Stop();timer.Dispose();foreach(var o in outputs.Values)o.Dispose();outputs.Clear();ExitThread();}
+    }
+}
