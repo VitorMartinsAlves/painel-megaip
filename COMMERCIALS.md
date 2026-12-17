@@ -33,3 +33,5 @@ O mapa físico reutiliza as medidas aproximadas do layout anterior, sem calibra�
 
 ## Prévia administrativa
 Em Prévia dos telões, Todos os painéis abre uma visão atualizada da publicação e programação em uma única página; clicar em um painel mostra somente aquele. Não é captura física da saída Windows. Em Comerciais em vídeo, Prévia abre uma simulação local com reprodução, pausa, busca e seleção de todos ou um painel. A grade inferior é 64:27; o preenchimento proporcional corta as bordas de vídeos de outras proporções. A simulação nunca ativa a programação.
+
+A logo comercial foi reconstruída em vetor a partir do símbolo branco já embutido no projeto, evitando ampliar diretamente o PNG de 195 × 118. O vetor é uma reconstrução, não o arquivo-mestre oficial da empresa.

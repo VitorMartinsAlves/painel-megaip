@@ -312,7 +312,7 @@ function localDate(seconds){
 let selectedCommercial=null,librarySignature="",uploading=false;
 const mediaURL=item=>"/api/commercials/media/"+encodeURIComponent(item.id)+"/"+encodeURIComponent(item.sha256);
 function clearCommercialPreview(){
- const v=$("campaign-preview");v.pause();v.removeAttribute("src");v.load();updateCommercialControls();
+ const v=$("campaign-preview");v.pause();v.removeAttribute("src");v.load();$("commercial-stage").classList.add("preview-empty");updateCommercialControls();
 }
 const previewVideo=$("campaign-preview");
 function clockLabel(s){s=Math.floor(Number.isFinite(s)?s:0);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");}
@@ -326,7 +326,7 @@ function updateCommercialControls(){
 function mountCommercialPreview(){
  const id=Number($("commercial-view").value),root=$("commercial-stage"),v=previewVideo;
  const wasPlaying=!v.paused;
- root.replaceChildren(WallView.mount(v,id,true));
+ root.replaceChildren(WallView.mount(v,id,true));root.classList.toggle("preview-empty",!v.getAttribute("src"));
  // Logo-only mode retains a single attached video so controls and selection
  // remain usable without creating a new decoder or fetching again.
  if(id===1){v.hidden=true;root.append(v);}else v.hidden=false;
@@ -344,7 +344,7 @@ function updateCampaignPreview(){
  if(pageId!=="campaigns"||$("editor").hidden||!item){if(v.hasAttribute("src"))clearCommercialPreview();return;}
  const url=mediaURL(item);
  if(v.getAttribute("src")!==url){v.src=url;v.load();updateCommercialControls();}
- $("commercial-preview-title").textContent=item.title;
+ $("commercial-stage").classList.remove("preview-empty");$("commercial-preview-title").textContent=item.title;
 }
 function showCampaign(){
  const active=campaignOptions?.playback.active,next=campaignOptions?.playback.next;
@@ -356,7 +356,7 @@ function renderLibrary(){
  if(signature===librarySignature)return;
  librarySignature=signature;
  const root=$("commercial-list");root.replaceChildren();
- if(!items.length){const p=document.createElement("p");p.className="commercial-empty";p.textContent="Nenhum comercial enviado. Selecione um ou mais vídeos para começar.";root.append(p);return;}
+ if(!items.length){selectedCommercial=null;clearCommercialPreview();$("commercial-preview-title").textContent="Nenhum vídeo selecionado.";const p=document.createElement("p");p.className="commercial-empty";p.textContent="Nenhum comercial enviado. Selecione um ou mais vídeos para começar.";root.append(p);return;}
  function button(label,action,disabled=false){const b=document.createElement("button");b.type="button";b.textContent=label;b.disabled=disabled;b.onclick=action;return b;}
  items.forEach((item,index)=>{
   const card=document.createElement("article");card.className="commercial-item";
