@@ -130,6 +130,9 @@ namespace MegaIP {
         public int phase {get;set;}
         public bool low_memory {get;set;}
         public string d3d11 {get;set;}
+        public int video_frames {get;set;}
+        public int video_skipped {get;set;}
+        public string video_status {get;set;}
     }
     sealed class WallMeter {
         [StructLayout(LayoutKind.Sequential)]

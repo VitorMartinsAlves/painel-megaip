@@ -110,10 +110,10 @@ def register_commercials(app, db, folder, authorized, csrf):
                         raise ValueError("Resolução de origem acima de 8K.")
                     subprocess.run(["ffmpeg","-nostdin","-v","error","-y","-threads","2",
                         "-protocol_whitelist","file,pipe","-i",str(source),"-map","0:v:0","-an","-sn","-dn",
-                        "-map_metadata","-1","-vf","scale=w='min(1920,iw)':h='min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,fps=30,setsar=1",
+                        "-map_metadata","-1","-vf","scale=w='min(1920,iw)':h='min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,fps=24,setsar=1",
                         "-filter_threads","1","-c:v","libx264","-threads","2","-preset","veryfast","-crf","22",
-                        "-maxrate","5M","-bufsize","10M","-pix_fmt","yuv420p","-profile:v","main",
-                        "-g","60","-movflags","+faststart","-t",str(MAX_DURATION),"-fs",str(MAX_MEDIA),str(temp)],
+                        "-maxrate","5M","-bufsize","5M","-pix_fmt","yuv420p","-profile:v","main",
+                        "-g","48","-movflags","+faststart","-t",str(MAX_DURATION),"-fs",str(MAX_MEDIA),str(temp)],
                         stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True,timeout=900)
                     if not 0 < temp.stat().st_size < MAX_MEDIA:
                         raise ValueError("O vídeo convertido excede o limite.")

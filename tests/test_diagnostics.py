@@ -38,3 +38,12 @@ class DiagnosticsTests(unittest.TestCase):
             self.assertEqual(self.client.post(url,json=body).status_code,400)
         self.assertEqual(self.client.post(url,json=REPORT,environ_overrides={"REMOTE_ADDR":"8.8.8.8"}).status_code,403)
         self.assertEqual(self.client.post(url,json=REPORT,environ_overrides={"REMOTE_ADDR":"192.168.99.150"}).status_code,204)
+
+    def test_native_video_telemetry(self):
+        url="/api/player/diagnostics"
+        native={**REPORT,"renderer":"dcomp-shared","target_fps":0,"video_frames":200,"video_skipped":2,"video_status":"playing"}
+        self.assertEqual(self.client.post(url,json={**native,"video_status":"bad"}).status_code,400)
+        self.assertEqual(self.client.post(url,json={**native,"video_frames":-1}).status_code,400)
+        self.assertEqual(self.client.post(url,json=native).status_code,204)
+        self.login()
+        self.assertEqual(self.client.get(url).json["clients"][0]["report"],native)
