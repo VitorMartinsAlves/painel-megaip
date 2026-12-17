@@ -10,7 +10,7 @@ const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),asse
  let browser;
  try{
   for(let i=0;i<100;i++){try{if((await fetch(url+"/healthz")).ok)break}catch{}await new Promise(r=>setTimeout(r,100))}
-  browser=await chromium.launch({headless:true});
+  browser=await chromium.launch({channel:"chrome",headless:true});
   const page=await browser.newPage({viewport:{width:1440,height:900}});
   const errors=[];page.on("pageerror",e=>errors.push(e.message));
   const wait=async(id)=>page.locator(id).waitFor({state:"visible"});
@@ -64,7 +64,9 @@ const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),asse
   await localPreview.waitFor({state:"visible"});
   await page.waitForFunction(()=>Array.from(document.querySelectorAll("#commercial-list button")).some(b=>b.textContent==="Prévia"&&!b.disabled),{},{timeout:30000});
   await localPreview.click();
-  await page.waitForFunction(()=>!document.getElementById("commercial-play").disabled);
+  await page.waitForFunction(()=>{const v=document.getElementById("campaign-preview");return v.error||!document.getElementById("commercial-play").disabled;});
+  const videoInfo=await page.locator("#campaign-preview").evaluate(v=>({error:v.error?.message,code:v.error?.code,duration:v.duration,support:v.canPlayType("video/mp4; codecs=\"avc1.4d401f\"")}));
+  assert.ok(!videoInfo.error&&videoInfo.duration>0,JSON.stringify(videoInfo));
   await page.locator("#commercial-play").click();
   await page.waitForFunction(()=>document.getElementById("campaign-preview").currentTime>.25);
   await page.locator("#commercial-view").selectOption("4");

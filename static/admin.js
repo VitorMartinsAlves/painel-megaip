@@ -337,6 +337,7 @@ $("commercial-view").onchange=mountCommercialPreview;
 $("commercial-play").onclick=()=>{if(previewVideo.paused)previewVideo.play().catch(()=>{});else previewVideo.pause();};
 $("commercial-seek").oninput=()=>{if(Number.isFinite(previewVideo.duration))previewVideo.currentTime=Number($("commercial-seek").value);};
 for(const event of ["loadedmetadata","durationchange","timeupdate","play","pause","ended","emptied"])previewVideo.addEventListener(event,updateCommercialControls);
+previewVideo.addEventListener("error",()=>{if(!previewVideo.hasAttribute("src"))return;updateCommercialControls();$("commercial-preview-title").textContent="Não foi possível reproduzir neste navegador. Verifique se ele suporta vídeo H.264 ou abra a página no Chrome/Edge.";});
 mountCommercialPreview();
 function updateCampaignPreview(){
  const item=campaignOptions?.items.find(i=>i.id===selectedCommercial&&i.status==="ready");
@@ -344,7 +345,7 @@ function updateCampaignPreview(){
  if(pageId!=="campaigns"||$("editor").hidden||!item){if(v.hasAttribute("src"))clearCommercialPreview();return;}
  const url=mediaURL(item);
  if(v.getAttribute("src")!==url){v.src=url;v.load();updateCommercialControls();}
- $("commercial-stage").classList.remove("preview-empty");$("commercial-preview-title").textContent=item.title;
+ $("commercial-stage").classList.remove("preview-empty");if(!v.error)$("commercial-preview-title").textContent=item.title;
 }
 function showCampaign(){
  const active=campaignOptions?.playback.active,next=campaignOptions?.playback.next;
