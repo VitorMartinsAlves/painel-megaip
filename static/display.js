@@ -166,6 +166,28 @@ function panelFrame(d,mapping,id){
  if(d.published?.[String(id)]===false)return emptyMonthly();
  return id===1?consolidated(d):monthly(d,mapping[id]-1);
 }
+// Same physical layout as windows/WallLayout.h. CSS crops a single video
+// per browser page; the Windows native player uses one shared decoder.
+const physicalOrder=[4,8,9,6,5,10,7,12,3,2,11,13];
+function commercialBounds(id){
+ if(id===1)return [576,0,768,432];
+ const i=physicalOrder.indexOf(id);
+ if(i<0)throw Error("Painel inválido");
+ return [i%4*480,456+Math.floor(i/4)*270,480,270];
+}
+function commercialTile(id,w,h){
+ const [x,y,pw,ph]=commercialBounds(id),scale=Math.max(1920/w,1266/h);
+ return {width:w*scale/pw*100,height:h*scale/ph*100,left:((1920-w*scale)/2-x)/pw*100,top:((1266-h*scale)/2-y)/ph*100};
+}
+function commercialView(v){
+ const frame=document.createElement("div");frame.className="commercial-tile";
+ const resize=()=>{
+  if(!v.videoWidth||!v.videoHeight)return;
+  const t=commercialTile(panel,v.videoWidth,v.videoHeight);
+  for(const k of ["width","height","left","top"])v.style[k]=t[k]+"%";
+ };
+ resize();v.onresize=resize;frame.append(v);return frame;
+}
 let signature=null;
 let lastState=null,connected=false,video=null,preload=null,failed="",lastMotion=0,lastPosition=-1;
 function normalFrame(){
@@ -185,7 +207,7 @@ function tick(){
   v.style.cssText="width:100%;height:100%;object-fit:contain;background:#000";
   const fail=()=>{if(video===v){failed=key;stopVideo();}};
   v.onerror=fail;v.onended=fail;
-  const start=()=>{if(video!==v)return;try{v.currentTime=Math.max(0,Date.now()/1000-a.started_at);v.play().then(()=>{if(video===v){screen.replaceChildren(v);lastMotion=Date.now();lastPosition=-1;}}).catch(fail);}catch{fail();}};
+  const start=()=>{if(video!==v)return;try{v.currentTime=Math.max(0,Date.now()/1000-a.started_at);v.play().then(()=>{if(video===v){screen.replaceChildren(commercialView(v));lastMotion=Date.now();lastPosition=-1;}}).catch(fail);}catch{fail();}};
   lastMotion=Date.now();lastPosition=-1;
   if(v.readyState>=2)start();else v.onloadeddata=start;
   if(!v.src)v.src=mediaURL(a);

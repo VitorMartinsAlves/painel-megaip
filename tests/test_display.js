@@ -59,3 +59,18 @@ for(const id of [1,7]) assert.equal(JSON.stringify(run("panelFrame(sample,{7:7},
 run('sample.published["7"]=true');
 assert.ok(walk(run("panelFrame(sample,{7:7},7)")).some(n=>n.attrs["aria-label"]==="1.055"));
 
+
+const bounds=id=>Array.from(run("commercialBounds("+id+")"));
+assert.deepEqual(bounds(1),[576,0,768,432]);
+assert.deepEqual(bounds(4),[0,456,480,270]);
+assert.deepEqual(bounds(13),[1440,996,480,270]);
+for(const [w,h] of [[1920,1080],[1080,1080],[1920,540]]){
+ const tile=id=>run("commercialTile("+id+","+w+","+h+")");
+ const a=tile(4),b=tile(8);
+ assert.ok(Math.abs((100-a.left)/a.width-(-b.left)/b.width)<1e-9);
+ for(let id=1;id<=13;id++){
+  const t=tile(id);
+  assert.ok(t.left<=1e-6&&t.top<=1e-6&&t.left+t.width>=100-1e-6&&t.top+t.height>=100-1e-6);
+ }
+}
+console.log("Physical wall geometry and shared crop boundaries passed");
