@@ -173,6 +173,7 @@ namespace MegaIP {
         }
         public void Dispose(){disposed=true;Stop();}
         internal static void SelfTest(){
+            TestMetrics();
             TestRendererPackage();
             var c=new Commercial{id=new string('a',32),sha256=new string('b',64),size=100,duration=30,started_at=100,ends_at=130};
             if(!c.Valid())throw new Exception("Commercial validation");
@@ -203,16 +204,30 @@ namespace MegaIP {
             }
         }
         string ExitStatus(){try{return child!=null&&child.HasExited?(child.ExitCode==0?"finished":"exit-"+child.ExitCode.ToString("X8")):"watchdog";}catch{return "unknown";}}
+        // Use the classic Framework overload explicitly. Mono's default runtime
+        // exposes a newer Split(char, StringSplitOptions) which is absent on
+        // Windows .NET Framework, even when the caller omits the optional argument.
+        internal static bool TryMetrics(string raw,out int presented,out int skipped,out double fps){
+            presented=0;skipped=0;fps=0;
+            if(String.IsNullOrWhiteSpace(raw))return false;
+            var fields=raw.Trim().Split(new char[]{' '},StringSplitOptions.RemoveEmptyEntries);
+            return fields.Length==3&&Int32.TryParse(fields[0],out presented)&&Int32.TryParse(fields[1],out skipped)&&presented>=0&&skipped>=0&&
+                Double.TryParse(fields[2],NumberStyles.Float,CultureInfo.InvariantCulture,out fps)&&fps>=0&&fps<=120;
+        }
         void ReadMetrics(){
             try{
-                var fields=File.ReadAllText(heartbeat).Trim().Split(' ');
-                double fps;
-                int presented,skipped;
-                if(fields.Length==3&&Int32.TryParse(fields[0],out presented)&&Int32.TryParse(fields[1],out skipped)&&presented>=0&&skipped>=0&&
-                    Double.TryParse(fields[2],NumberStyles.Float,CultureInfo.InvariantCulture,out fps)&&fps>=0&&fps<=120){
+                double fps;int presented,skipped;
+                if(TryMetrics(File.ReadAllText(heartbeat),out presented,out skipped,out fps)){
                     FrameRate=fps;Presented=presented;Skipped=skipped;LastResult="playing";
                 }
-            }catch{}
+            }catch(Exception e){Log.Write("Falha ao ler heartbeat: "+e.GetType().Name);}
+        }
+        internal static void TestMetrics(){
+            int frames,skips;double fps;
+            if(!TryMetrics("24  1 23.50\r\n",out frames,out skips,out fps)||frames!=24||skips!=1||fps!=23.5)
+                throw new Exception("Framework heartbeat parsing");
+            foreach(var raw in new[]{null,"","24 1","-1 0 24","1 0 NaN","1 0 121"})
+                if(TryMetrics(raw,out frames,out skips,out fps))throw new Exception("Invalid heartbeat accepted");
         }
         internal static void TestRendererPackage(){
             string dir=Path.Combine(Path.GetTempPath(),"megaip-renderer-test-"+Guid.NewGuid().ToString("N"));

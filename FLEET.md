@@ -28,3 +28,6 @@ A biblioteca mostra o percentual calculado pelo tempo de mídia já codificado e
 
 ### Operação e confirmação
 Telas e programação mostra uma prévia integrada da saída escolhida e o estado retornado pelo player (download, início, reprodução ou falha). Prévia ao vivo também permite selecionar a tela vertical. A prévia é conteúdo publicado, não captura. O protocolo 3 reporta estado a cada 5 segundos, corrige diferença de relógio em modo independente e permite atualizar o executável mesmo com playlist contínua (reinício breve). Uma playlist normal de uma única mídia utiliza loop nativo, sem recriar o renderer a cada ciclo; comerciais interrompem o loop. O player registra encerramentos e ignora fechamento acidental de janela. ESC continua sendo saída intencional.
+
+### Compatibilidade do Windows
+O build Docker usa as assemblies de referência do .NET Framework 4.5, em vez das APIs estendidas do runtime Mono. O pré-teste de atualização e o self-test exercitam a leitura do heartbeat do renderer, evitando instalar binários que chamem overloads incompatíveis. O requisito de sistema gráfico continua sendo Windows compatível com Media Foundation e DirectComposition/D3D11; o alvo de compilação gerenciado não implica suporte a versões antigas do Windows.
