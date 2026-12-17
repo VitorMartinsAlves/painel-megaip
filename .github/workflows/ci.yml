@@ -41,7 +41,13 @@ jobs:
         run: |
           npm --prefix frontend install --no-audit --no-fund
           npm --prefix frontend run build
-          node tests/test_react_admin.js
+          UI_SCREENSHOTS=ui-screenshots node tests/test_react_admin.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: react-admin-screenshots
+          path: ui-screenshots/
+          if-no-files-found: ignore
       - run: docker build -t painel-megaip:test .
       - name: Extract Docker-built player
         run: |

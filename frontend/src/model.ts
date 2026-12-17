@@ -37,7 +37,8 @@ export function playerState(d:Device,o:string,items:Media[]):{label:string;tone:
  if(d.kind==='wall')return {label:m?.active?'Publicado: '+m.active.title:'Conectado · indicadores / programação',tone:'neutral'};
  if(d.player_version<3)return {label:'Atualização do player necessária',tone:'warn'};
  const names:Record<string,string>={playing:'Reproduzindo',downloading:'Baixando mídia',starting:'Iniciando',waiting:'Aguardando horário','no-program':'Sem programação',idle:'Aguardando',finished:'Finalizando','cache-error':'Falha no download','launch-error':'Falha ao iniciar','invalid-media':'Mídia incompatível',watchdog:'Vídeo sem avanço',interrupted:'Interrompido'};
- const good=r?.state==='playing'&&(!m?.active||m.active.id===r.media);
+ const good=r?.state==='playing'&&!!m?.active&&m.active.id===r.media;
+ if(r?.state==='playing'&&!good)return {label:'Aguardando confirmação do conteúdo publicado'+(title?' · anterior: '+title:''),tone:'warn'};
  return {label:(r?names[r.state]||r.state:'Aguardando confirmação')+(title?' · '+title:''),tone:good?'good':r?.state.includes('error')||r?.state.startsWith('exit-')||r?.state==='watchdog'||r?.state==='invalid-media'?'bad':'warn'};
 }
 export function previewURL(d:Device,o?:Output,panel=0){return d.kind==='wall'?'/display/'+panel+'?device='+d.id:o?'/fleet-display/'+d.id+'/'+o.id:'';}

@@ -3,6 +3,8 @@ const {chromium}=require("playwright");
 const {spawn,execFileSync}=require("node:child_process");
 const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),assert=require("node:assert/strict");
 (async()=>{
+ const screenshots=process.env.UI_SCREENSHOTS;
+ if(screenshots)fs.mkdirSync(screenshots,{recursive:true});
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"megaip-react-")),url="http://127.0.0.1:18974";
  const server=spawn("python",["-c","from app import create_app; create_app("+JSON.stringify(dir)+",'test-admin-password').run(host='127.0.0.1',port=18974,use_reloader=False)"],{stdio:["ignore","ignore","inherit"]});
  let browser;
@@ -21,6 +23,7 @@ const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),asse
   await page.getByRole("button",{name:"Aprovar",exact:true}).click();
   await page.getByLabel("Nome da tela ou computador").fill("TV do Corredor");await page.getByRole("button",{name:"Aprovar dispositivo"}).click();
   await page.getByRole("heading",{name:"TV do Corredor"}).waitFor();
+  if(screenshots)await page.screenshot({path:path.join(screenshots,"telas.png"),fullPage:true});
   await page.getByRole("link",{name:"Biblioteca",exact:true}).click();
   const clip=path.join(dir,"RH.mp4");
   execFileSync("ffmpeg",["-v","error","-f","lavfi","-i","testsrc2=size=180x320:rate=24","-t","3","-threads","1","-c:v","libx264","-pix_fmt","yuv420p",clip]);
@@ -28,6 +31,8 @@ const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),asse
   await page.locator('input[type="file"]').setInputFiles(clip);
   await page.getByRole("button",{name:"Enviar 1 arquivo(s)"}).click();
   await page.getByText("Disponível",{exact:true}).waitFor({timeout:40000});
+  await page.locator(".asset-cover img").waitFor();
+  if(screenshots)await page.screenshot({path:path.join(screenshots,"biblioteca.png"),fullPage:true});
   await page.getByRole("link",{name:"Telas",exact:true}).click();
   await page.getByRole("button",{name:"Editar programação"}).click();
   await page.getByRole("heading",{name:"Programação",exact:true}).waitFor();
@@ -41,6 +46,7 @@ const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),asse
   await page.locator('iframe[title="Prévia publicada"]').waitFor();
   assert.equal(await page.locator('iframe[title="Prévia publicada"]').getAttribute("src"),"/fleet-display/"+id+"/"+out);
   await page.frameLocator('iframe[title="Prévia publicada"]').locator("video:not([hidden])").waitFor({timeout:35000});
+  if(screenshots)await page.screenshot({path:path.join(screenshots,"programacao.png"),fullPage:true});
   await page.getByRole("link",{name:"Prévia ao vivo",exact:true}).click();
   await page.locator('iframe[title="Prévia publicada"]').waitFor();
   await page.getByRole("link",{name:"Resultados mensais",exact:true}).click();
