@@ -43,12 +43,14 @@ jobs:
           container=$(docker create painel-megaip:test)
           mkdir -p player-build
           docker cp "$container:/opt/megaip/MegaIP.Player.exe" player-build/MegaIP.Player.exe
+          docker cp "$container:/opt/megaip/MegaIP.VideoRenderer.exe" player-build/MegaIP.VideoRenderer.exe
           docker rm "$container"
       - uses: actions/upload-artifact@v4
         with:
           name: docker-built-player
           path: |
             player-build/MegaIP.Player.exe
+            player-build/MegaIP.VideoRenderer.exe
           if-no-files-found: error
   windows-player:
     needs: test
@@ -58,13 +60,16 @@ jobs:
       - name: Automatic setup mapping tests
         shell: powershell
         run: .\tests\test_setup_mapping.ps1
-      - name: Compile native player
-        shell: powershell
-        run: .\windows\install-player.ps1
       - uses: actions/download-artifact@v4
         with:
           name: docker-built-player
           path: windows
+      - name: Compile managed player with native renderer resource
+        shell: powershell
+        run: |
+          Copy-Item .\windows\MegaIP.Player.exe .\windows\Docker.Player.exe
+          .\windows\install-player.ps1
+          Move-Item -Force .\windows\Docker.Player.exe .\windows\MegaIP.Player.exe
       - name: Native rendering and protocol smoke tests
         shell: powershell
         run: |

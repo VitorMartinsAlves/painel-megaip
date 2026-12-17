@@ -1,0 +1,265 @@
+// One Media Engine, one 1080p swap chain, one composition device, N visuals.
+// All resources live in a disposable child process; no frame crosses managed memory.
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#define _WIN32_WINNT 0x0602
+#include <windows.h>
+#include <d3d11.h>
+#include <d3d10.h>
+#include <dxgi1_3.h>
+#include <dcomp.h>
+#include <mfapi.h>
+#include <mfidl.h>
+#include <mfmediaengine.h>
+#include <oleauto.h>
+#include <shlwapi.h>
+#include <wrl/client.h>
+#include <atomic>
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <string>
+#include <vector>
+#include <sstream>
+using Microsoft::WRL::ComPtr;
+
+static void check(HRESULT hr){if(FAILED(hr))throw hr;}
+static std::wstring env(const wchar_t* key){
+    DWORD n=GetEnvironmentVariableW(key,nullptr,0);
+    if(!n||n>32768)throw E_INVALIDARG;
+    std::wstring s(n,L'\0');
+    if(GetEnvironmentVariableW(key,&s[0],n)!=n-1)throw E_INVALIDARG;
+    s.resize(n-1);return s;
+}
+static double utc(){
+    FILETIME t;GetSystemTimeAsFileTime(&t);
+    ULARGE_INTEGER v;v.LowPart=t.dwLowDateTime;v.HighPart=t.dwHighDateTime;
+    return (v.QuadPart-116444736000000000ULL)/10000000.0;
+}
+static bool quit=false;
+static LRESULT CALLBACK windowProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
+    if(msg==WM_CLOSE||(msg==WM_KEYDOWN&&wp==VK_ESCAPE)){quit=true;return 0;}
+    if(msg==WM_ERASEBKGND)return 1;
+    if(msg==WM_PAINT){PAINTSTRUCT p;BeginPaint(hwnd,&p);EndPaint(hwnd,&p);return 0;}
+    return DefWindowProcW(hwnd,msg,wp,lp);
+}
+static void pump(){
+    MSG m;
+    while(PeekMessageW(&m,nullptr,0,0,PM_REMOVE)){
+        if(m.message==WM_QUIT)quit=true;
+        TranslateMessage(&m);DispatchMessageW(&m);
+    }
+}
+struct Notify final:IMFMediaEngineNotify{
+    std::atomic<ULONG> refs{1};
+    std::atomic<bool> ready{false},failed{false},ended{false},seeked{false};
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid,void** out) override{
+        if(!out)return E_POINTER;
+        *out=nullptr;
+        if(iid==__uuidof(IUnknown)||iid==__uuidof(IMFMediaEngineNotify)){
+            *out=static_cast<IMFMediaEngineNotify*>(this);AddRef();return S_OK;
+        }return E_NOINTERFACE;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override{return ++refs;}
+    ULONG STDMETHODCALLTYPE Release() override{ULONG n=--refs;if(!n)delete this;return n;}
+    HRESULT STDMETHODCALLTYPE EventNotify(DWORD event,DWORD_PTR p1,DWORD) override{
+        if(event==MF_MEDIA_ENGINE_EVENT_CANPLAY)ready=true;
+        if(event==MF_MEDIA_ENGINE_EVENT_ERROR)failed=true;
+        if(event==MF_MEDIA_ENGINE_EVENT_ENDED)ended=true;
+        if(event==MF_MEDIA_ENGINE_EVENT_SEEKED)seeked=true;
+        if(event==MF_MEDIA_ENGINE_EVENT_NOTIFYSTABLESTATE)SetEvent(reinterpret_cast<HANDLE>(p1));
+        return S_OK;
+    }
+};
+struct Window{
+    RECT bounds{};
+    HWND hwnd=nullptr;
+    ComPtr<IDCompositionTarget> target;
+    ComPtr<IDCompositionVisual> visual;
+    Window()=default;
+    Window(const Window&)=delete;
+    Window& operator=(const Window&)=delete;
+    Window(Window&& other) noexcept:bounds(other.bounds),hwnd(other.hwnd),target(std::move(other.target)),visual(std::move(other.visual)){other.hwnd=nullptr;}
+    ~Window(){target.Reset();visual.Reset();if(hwnd)DestroyWindow(hwnd);}
+};
+static std::vector<Window> readScreens(){
+    std::vector<Window> list;
+    std::wistringstream stream(env(L"MEGA_SCREENS"));
+    std::wstring token;
+    while(std::getline(stream,token,L';')){
+        if(token.empty())continue;
+        int x,y,w,h;wchar_t extra;
+        if(swscanf(token.c_str(),L"%d,%d,%d,%d%c",&x,&y,&w,&h,&extra)!=4||
+           w<100||h<100||w>7680||h>4320||std::abs((long long)x)>100000||std::abs((long long)y)>100000||list.size()>=13)throw E_INVALIDARG;
+        // The installed wall uses 16:9 outputs. Reject unsupported geometry
+        // rather than cover an indicator with a stretched or transparent clip.
+        if(std::abs(double(w)/h-16.0/9.0)>.04)throw E_INVALIDARG;
+        Window win;win.bounds={x,y,x+w,y+h};list.push_back(std::move(win));
+    }
+    if(list.empty())throw E_INVALIDARG;
+    return list;
+}
+static void heartbeat(const std::wstring& path,unsigned frames,unsigned skipped,double fps){
+    // Parent reads the file only periodically. Atomic replace avoids partial metrics.
+    auto tmp=path+L".tmp";
+    FILE* f=_wfopen(tmp.c_str(),L"wb");
+    if(!f)return;
+    fprintf(f,"%u %u %.2f\n",frames,skipped,fps);
+    fclose(f);
+    MoveFileExW(tmp.c_str(),path.c_str(),MOVEFILE_REPLACE_EXISTING);
+}
+struct Parent{
+    HANDLE handle=nullptr;
+    ~Parent(){if(handle)CloseHandle(handle);}
+    bool alive()const{return handle&&WaitForSingleObject(handle,0)==WAIT_TIMEOUT;}
+};
+struct Runtime{
+    bool com=false,mf=false;
+    ~Runtime(){if(mf)MFShutdown();if(com)CoUninitialize();}
+};
+struct Media{
+    ComPtr<IMFMediaEngine> engine;
+    ~Media(){if(engine)engine->Shutdown();}
+};
+static int run(){
+    auto clip=env(L"MEGA_VIDEO"),beat=env(L"MEGA_HEARTBEAT");
+    const double start=std::stod(env(L"MEGA_START")),end=std::stod(env(L"MEGA_END"));
+    if(!std::isfinite(start)||!std::isfinite(end)||end<=start||end-start>120||utc()>=end)return 2;
+    Parent parent;parent.handle=OpenProcess(SYNCHRONIZE,FALSE,(DWORD)std::stoul(env(L"MEGA_PARENT")));
+    if(!parent.alive())return 2;
+    auto screens=readScreens();
+    // Keep exact physical screen coordinates, including negative desktop offsets.
+    HMODULE user=GetModuleHandleW(L"user32.dll");
+    typedef BOOL(WINAPI *Dpi)(HANDLE);
+    auto dpi=reinterpret_cast<Dpi>(GetProcAddress(user,"SetProcessDpiAwarenessContext"));
+    if(!dpi||!dpi(reinterpret_cast<HANDLE>(-4)))SetProcessDPIAware();
+    Runtime runtime;
+    check(CoInitializeEx(nullptr,COINIT_MULTITHREADED));runtime.com=true;
+    check(MFStartup(MF_VERSION));runtime.mf=true;
+    ComPtr<ID3D11Device> device;ComPtr<ID3D11DeviceContext> context;
+    D3D_FEATURE_LEVEL level;
+    // Never use WARP/software D3D: it is unsuitable for this wall.
+    check(D3D11CreateDevice(nullptr,D3D_DRIVER_TYPE_HARDWARE,nullptr,
+        D3D11_CREATE_DEVICE_BGRA_SUPPORT|D3D11_CREATE_DEVICE_VIDEO_SUPPORT,
+        nullptr,0,D3D11_SDK_VERSION,device.GetAddressOf(),&level,context.GetAddressOf()));
+    ComPtr<ID3D10Multithread> mt;check(device.As(&mt));mt->SetMultithreadProtected(TRUE);
+    ComPtr<IDXGIDevice> dxgi;check(device.As(&dxgi));
+    ComPtr<IDXGIDevice1> dxgi1;if(SUCCEEDED(dxgi.As(&dxgi1)))dxgi1->SetMaximumFrameLatency(1);
+    ComPtr<IDXGIAdapter> adapter;check(dxgi->GetAdapter(adapter.GetAddressOf()));
+    ComPtr<IDXGIFactory2> factory;check(adapter->GetParent(IID_PPV_ARGS(factory.GetAddressOf())));
+    ComPtr<IDCompositionDevice> composition;check(DCompositionCreateDevice(dxgi.Get(),IID_PPV_ARGS(composition.GetAddressOf())));
+    const UINT width=1920,height=1080;
+    DXGI_SWAP_CHAIN_DESC1 desc{};
+    desc.Width=width;desc.Height=height;desc.Format=DXGI_FORMAT_B8G8R8A8_UNORM;
+    desc.SampleDesc.Count=1;desc.BufferUsage=DXGI_USAGE_RENDER_TARGET_OUTPUT;
+    desc.BufferCount=2;desc.Scaling=DXGI_SCALING_STRETCH;
+    desc.SwapEffect=DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;desc.AlphaMode=DXGI_ALPHA_MODE_IGNORE;
+    ComPtr<IDXGISwapChain1> chain;
+    check(factory->CreateSwapChainForComposition(device.Get(),&desc,nullptr,chain.GetAddressOf()));
+    WNDCLASSW cls{};cls.lpfnWndProc=windowProc;cls.hInstance=GetModuleHandleW(nullptr);
+    cls.lpszClassName=L"MegaIPSharedVideo";
+    if(!RegisterClassW(&cls))throw HRESULT_FROM_WIN32(GetLastError());
+    for(auto& w:screens){
+        int ww=w.bounds.right-w.bounds.left,hh=w.bounds.bottom-w.bounds.top;
+        w.hwnd=CreateWindowExW(WS_EX_TOPMOST|WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE|WS_EX_NOREDIRECTIONBITMAP,
+            cls.lpszClassName,L"Mega IP - Video",WS_POPUP,w.bounds.left,w.bounds.top,ww,hh,nullptr,nullptr,cls.hInstance,nullptr);
+        if(!w.hwnd)throw HRESULT_FROM_WIN32(GetLastError());
+        check(composition->CreateTargetForHwnd(w.hwnd,TRUE,w.target.GetAddressOf()));
+        check(composition->CreateVisual(w.visual.GetAddressOf()));
+        check(w.visual->SetContent(chain.Get()));
+        ComPtr<IDCompositionScaleTransform> transform;
+        check(composition->CreateScaleTransform(transform.GetAddressOf()));
+        check(transform->SetScaleX(float(ww)/width));check(transform->SetScaleY(float(hh)/height));
+        check(w.visual->SetTransform(transform.Get()));
+        check(w.visual->SetBitmapInterpolationMode(DCOMPOSITION_BITMAP_INTERPOLATION_MODE_LINEAR));
+        check(w.target->SetRoot(w.visual.Get()));
+    }
+    check(composition->Commit());
+    UINT token=0;ComPtr<IMFDXGIDeviceManager> manager;
+    check(MFCreateDXGIDeviceManager(&token,manager.GetAddressOf()));check(manager->ResetDevice(device.Get(),token));
+    ComPtr<Notify> notify;notify.Attach(new Notify());
+    ComPtr<IMFAttributes> attrs;check(MFCreateAttributes(attrs.GetAddressOf(),4));
+    check(attrs->SetUnknown(MF_MEDIA_ENGINE_CALLBACK,notify.Get()));
+    check(attrs->SetUnknown(MF_MEDIA_ENGINE_DXGI_MANAGER,manager.Get()));
+    check(attrs->SetUINT32(MF_MEDIA_ENGINE_VIDEO_OUTPUT_FORMAT,DXGI_FORMAT_B8G8R8A8_UNORM));
+    ComPtr<IMFMediaEngineClassFactory> mediaFactory;
+    check(CoCreateInstance(CLSID_MFMediaEngineClassFactory,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(mediaFactory.GetAddressOf())));
+    Media media;check(mediaFactory->CreateInstance(0,attrs.Get(),media.engine.GetAddressOf()));
+    check(media.engine->SetMuted(TRUE));
+    wchar_t url[32768];DWORD length=32768;
+    check(UrlCreateFromPathW(clip.c_str(),url,&length,0));
+    BSTR source=SysAllocString(url);if(!source)throw E_OUTOFMEMORY;
+    HRESULT set=media.engine->SetSource(source);SysFreeString(source);check(set);
+    const double init=utc();
+    while(!notify->ready&&!notify->failed&&parent.alive()&&!quit&&utc()<end&&utc()-init<8){
+        pump();MsgWaitForMultipleObjectsEx(1,&parent.handle,15,QS_ALLINPUT,MWMO_INPUTAVAILABLE);
+    }
+    if(!notify->ready||notify->failed||!parent.alive()||quit)return 3;
+    DWORD vw=0,vh=0;check(media.engine->GetNativeVideoSize(&vw,&vh));
+    if(!vw||!vh||vw>1920||vh>1080)return 3;
+    const double scale=std::min(double(width)/vw,double(height)/vh);
+    const LONG dw=LONG(vw*scale+.5),dh=LONG(vh*scale+.5);
+    RECT dest={LONG(width-dw)/2,LONG(height-dh)/2,LONG(width+dw)/2,LONG(height+dh)/2};
+    MFVideoNormalizedRect sourceRect={0,0,1,1};MFARGB black={0,0,0,255};
+    // Prewarm before the slot, but never obscure indicators until a frame has
+    // actually been decoded and submitted successfully.
+    while(parent.alive()&&!quit&&utc()<start){
+        pump();MsgWaitForMultipleObjectsEx(1,&parent.handle,15,QS_ALLINPUT,MWMO_INPUTAVAILABLE);
+    }
+    if(!parent.alive()||quit||utc()>=end)return 3;
+    const double offset=std::max(0.0,utc()-start);
+    if(offset>.20){check(media.engine->SetCurrentTime(offset));}
+    check(media.engine->Play());
+    unsigned frames=0,skipped=0,windowFrames=0;bool shown=false;
+    double lastFrame=utc(),lastReport=lastFrame,first=lastFrame;
+    double lastPts=-1;
+    while(parent.alive()&&!quit&&!notify->failed&&!notify->ended&&utc()<end){
+        pump();
+        const double now=utc();
+        // Global physical-memory guard; do not fight paging during a commercial.
+        MEMORYSTATUSEX mem{};mem.dwLength=sizeof(mem);
+        if(GlobalMemoryStatusEx(&mem)&&mem.ullAvailPhys<128ULL*1024*1024)return 4;
+        LONGLONG pts=0;
+        HRESULT tick=media.engine->OnVideoStreamTick(&pts);
+        if(FAILED(tick))throw tick;
+        if(tick==S_OK&&pts!=lastPts){
+            lastPts=double(pts);
+            ComPtr<ID3D11Texture2D> back;check(chain->GetBuffer(0,IID_PPV_ARGS(back.GetAddressOf())));
+            // TransferVideoFrame is GPU-assisted when the codec/driver support it.
+            // Clear only for non-16:9 sources, to preserve black letterboxes.
+            if(dw!=LONG(width)||dh!=LONG(height)){
+                ComPtr<ID3D11RenderTargetView> rtv;check(device->CreateRenderTargetView(back.Get(),nullptr,rtv.GetAddressOf()));
+                const FLOAT color[]={0,0,0,1};context->ClearRenderTargetView(rtv.Get(),color);
+            }
+            check(media.engine->TransferVideoFrame(back.Get(),&sourceRect,&dest,&black));
+            back.Reset();
+            HRESULT present=chain->Present(0,DXGI_PRESENT_DO_NOT_WAIT);
+            if(present==DXGI_ERROR_WAS_STILL_DRAWING){++skipped;}
+            else{
+                check(present);++frames;++windowFrames;lastFrame=now;
+                if(!shown){
+                    for(auto& w:screens)SetWindowPos(w.hwnd,HWND_TOPMOST,w.bounds.left,w.bounds.top,
+                        w.bounds.right-w.bounds.left,w.bounds.bottom-w.bounds.top,SWP_NOACTIVATE|SWP_SHOWWINDOW);
+                    shown=true;first=now;lastReport=now;
+                    heartbeat(beat,frames,skipped,0);
+                }
+            }
+        }
+        if(now-lastFrame>5)return 5;
+        if(shown&&now-lastReport>=1.0){
+            double fps=windowFrames/(now-lastReport);
+            heartbeat(beat,frames,skipped,fps);
+            // A severe sustained presentation deficit is safer as indicators
+            // than a wall frozen in the middle of an advert. No silent 480p.
+            if(now-first>8&&fps<8&&now-lastFrame>0.5)return 5;
+            lastReport=now;windowFrames=0;
+        }
+        MsgWaitForMultipleObjectsEx(1,&parent.handle,8,QS_ALLINPUT,MWMO_INPUTAVAILABLE);
+    }
+    return shown&&!notify->failed?0:6;
+}
+int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR args,int){
+    // The packaging probe deliberately has no GPU or screen dependency.
+    if(args&&wcscmp(args,L"--self-test")==0)return 0;
+    try{return run();}catch(HRESULT hr){return int(hr);}catch(...){return 1;}
+}

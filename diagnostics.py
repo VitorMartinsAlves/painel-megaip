@@ -41,11 +41,11 @@ def valid_report(data):
     panels=data["panels"]
     if not isinstance(panels,list) or len(panels)!=data["connected"] or any(type(p) is not int or not 1<=p<=13 for p in panels) or len(set(panels))!=len(panels):
         return False
-    if data["mode"] not in ("offline","protected","transition","campaign","indicators") or data["renderer"] not in ("gdi-bitblt","gdi-plus","mixed","idle"):
+    if data["mode"] not in ("offline","protected","transition","campaign","indicators") or data["renderer"] not in ("gdi-bitblt","gdi-plus","mixed","idle","dcomp-shared"):
         return False
     if data["d3d11"] not in ("available","unavailable","unknown"):
         return False
-    if type(data["target_fps"]) is not int or data["target_fps"] not in (0,5,10,20):
+    if type(data["target_fps"]) is not int or data["target_fps"] not in (0,5,10,20,24,30):
         return False
     return (integer("pixels",0,250000000) and integer("ram_mb",0,10000000)
             and integer("available_mb",-1,10000000) and integer("phase",-1,7)

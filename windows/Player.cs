@@ -389,7 +389,8 @@ namespace MegaIP {
     }
     sealed class PanelForm : Form {
         readonly int panel;readonly string identify;readonly Action quit;
-        Snapshot data;bool offline=true;string signature="";bool allowClose;
+        Snapshot data;bool offline=true;string signature="";bool allowClose;bool suspendPaint;
+        public void SuspendIndicators(bool value){if(suspendPaint==value)return;suspendPaint=value;if(!value)Invalidate();}
         public PanelForm(Screen screen,int panel,string identify,Action quit){
             this.panel=panel;this.identify=identify;this.quit=quit;
             FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.Manual;
@@ -409,11 +410,11 @@ namespace MegaIP {
             if(!Visible)Show();
         }
         protected override void OnPaintBackground(PaintEventArgs e){}
-        protected override void OnPaint(PaintEventArgs e){Art.Draw(e.Graphics,ClientSize,data,panel,offline,identify);}
+        protected override void OnPaint(PaintEventArgs e){if(!suspendPaint)Art.Draw(e.Graphics,ClientSize,data,panel,offline,identify);}
         public void Apply(Snapshot next,bool disconnected){
             string sig=Protocol.Signature(next,panel);
             data=next;
-            if(sig!=signature || disconnected!=offline){signature=sig;offline=disconnected;Invalidate();}
+            if(sig!=signature || disconnected!=offline){signature=sig;offline=disconnected;if(!suspendPaint)Invalidate();}
         }
     }
     sealed class Wall : ApplicationContext {
@@ -486,18 +487,22 @@ namespace MegaIP {
         }
         void ReportPerformance(){
             nextDiagnostics=DateTime.UtcNow.AddSeconds(10);meter.Sample();
-            if(meter.Available>=0){if(meter.Available<256)lowMemory=true;else if(meter.Available>=384)lowMemory=false;}
+            if(meter.Available>=0){if(meter.Available<192)lowMemory=true;else if(meter.Available>=384)lowMemory=false;}
             var r=meter.Report();r.configured=config.monitors.Count;r.connected=forms.Count;r.panels=forms.Values.Select(f=>f.Panel).OrderBy(x=>x).ToArray();
             r.pixels=forms.Values.Sum(f=>(long)f.ClientSize.Width*f.ClientSize.Height);
             r.mode=offline?"offline":lowMemory?"protected":CampaignRunning()?"campaign":"indicators";
-            r.target_fps=0;r.phase=-1;r.low_memory=lowMemory;
+            r.target_fps=CampaignRunning()?24:0;r.phase=-1;r.low_memory=lowMemory;
+            if(CampaignRunning()){r.renderer="dcomp-shared";r.batch_fps=commercials.FrameRate;r.ram_mb+=commercials.ChildRam;}
             if(!diagnosticsWorker.IsBusy)diagnosticsWorker.RunWorkerAsync(r);
         }
         bool CampaignRunning(){return commercials!=null&&commercials.Running;}
         void UpdateCampaign(){
             if(commercials==null)return;
             if(closing){commercials.Dispose();return;}
-            commercials.Tick(state==null?null:state.commercials,offline||lowMemory,forms.Values.Select(f=>f.Bounds).ToArray());
+            // Avoid building a fresh rectangle array and polling the cache when idle.
+            var manifest=state==null?null:state.commercials;
+            commercials.Tick(manifest,offline||lowMemory,forms.Values.Select(f=>f.Bounds).ToArray());
+            bool showing=commercials.Showing;foreach(var form in forms.Values)form.SuspendIndicators(showing);
         }
         void Poll(){if(!identify && !worker.IsBusy && !closing)worker.RunWorkerAsync();}
         void RefreshScreens(){
@@ -672,7 +677,7 @@ namespace MegaIP {
         }
         [STAThread]static int Main(string[] args){
             if(args.Length==3&&args[0]=="--apply-update"){int parent;if(!Int32.TryParse(args[1],out parent)||parent<=0)return 1;return Updater.Apply(parent,args[2]);}
-            if(args.Contains("--update-probe")){try{Protocol.LoadConfig(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"player.json"));Updater.SelfTest();return 0;}catch{return 1;}}
+            if(args.Contains("--update-probe")){try{Protocol.LoadConfig(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"player.json"));Updater.SelfTest();CommercialPlayer.TestRendererPackage();return 0;}catch{return 1;}}
             if(args.Contains("--self-test")){try{SelfTest();return 0;}catch(Exception e){Console.Error.WriteLine(e);return 1;}}
             if(args.Contains("--probe-diagnostics")){
                 try{int i=Array.IndexOf(args,"--probe-diagnostics");var meter=new WallMeter();var report=meter.Report();report.configured=13;report.connected=0;report.panels=new int[0];report.mode="indicators";report.phase=-1;WallMeter.Send(args[i+1],report);return 0;}catch{return 1;}

@@ -7,7 +7,8 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Security.Cryptography;
-using System.Text;
+using System.Globalization;
+using System.Reflection;
 using System.Text.RegularExpressions;
 
 namespace MegaIP {
@@ -30,15 +31,16 @@ namespace MegaIP {
         public Commercial active {get;set;}
         public Commercial next {get;set;}
     }
-    // Only one WPF MediaPlayer is opened per wall. A shared DrawingBrush presents
-    // its decoded video on every mapped display. No per-monitor FFmpeg process,
-    // GDI frame copies, browser tabs or dependency on an internet stream.
+    // The native renderer is embedded in the existing self-updating executable.
     sealed class CommercialPlayer : IDisposable {
         readonly string server,cache;
         readonly BackgroundWorker worker=new BackgroundWorker();
         readonly Dictionary<string,string> verified=new Dictionary<string,string>();
         Process child;
         string running,failed,heartbeat;
+        public bool Showing {get{return Running&&heartbeat!=null&&File.Exists(heartbeat);}}
+        public double FrameRate {get;private set;}
+        public long ChildRam {get{try{return child==null?0:child.WorkingSet64/1048576;}catch{return 0;}}}
         DateTime launched,retry=DateTime.MinValue;
         bool disposed;
         public bool Running {get{return child!=null;}}
@@ -101,10 +103,11 @@ namespace MegaIP {
                     bool stalled=false;
                     try{
                         stalled=child.HasExited||
-                            (DateTime.UtcNow-launched).TotalSeconds>15&&
-                            (!File.Exists(heartbeat)||(DateTime.UtcNow-File.GetLastWriteTimeUtc(heartbeat)).TotalSeconds>8);
+                            (DateTime.UtcNow-launched).TotalSeconds>10&&
+                            (!File.Exists(heartbeat)||(DateTime.UtcNow-File.GetLastWriteTimeUtc(heartbeat)).TotalSeconds>5);
                     }catch{stalled=true;}
-                    if(stalled){failed=running;Log.Write("Comercial interrompido: retorno aos indicadores.");Stop();}
+                    if(stalled){failed=running;Log.Write("Comercial interrompido: retorno aos indicadores. "+ExitStatus());Stop();}
+                    else if(Showing)ReadMetrics();
                 }
             }
             if(offline)return;
@@ -114,128 +117,76 @@ namespace MegaIP {
                     try{Start(active,path,screens);}catch(Exception e){failed=active.Key;Stop();Log.Write("Comercial: "+e.GetType().Name);}
                 }else Prepare(active);
             }
-            if(next!=null&&next.Valid()&&next.started_at-now<=180&&next.started_at>=now)Prepare(next);
+            if(child==null&&next!=null&&next.Valid()&&next.started_at-now<=180&&next.started_at>=now)Prepare(next);
         }
         void Start(Commercial c,string path,Rectangle[] screens){
             heartbeat=Path.Combine(cache,Guid.NewGuid().ToString("N")+".heartbeat");
-            // The script is embedded in the signed-off player build, not fetched
-            // as executable code from the media endpoint.
-            var ps=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),"WindowsPowerShell","v1.0","powershell.exe");
-            var args="-NoLogo -NoProfile -NonInteractive -STA -WindowStyle Hidden -EncodedCommand "+Convert.ToBase64String(Encoding.Unicode.GetBytes(Script));
-            var info=new ProcessStartInfo(ps,args){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=cache};
+            string executable=ExtractRenderer(cache);
+            var info=new ProcessStartInfo(executable){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=cache,ErrorDialog=false};
             info.EnvironmentVariables["MEGA_VIDEO"]=path;
             info.EnvironmentVariables["MEGA_HEARTBEAT"]=heartbeat;
             info.EnvironmentVariables["MEGA_PARENT"]=Process.GetCurrentProcess().Id.ToString();
-            info.EnvironmentVariables["MEGA_START"]=c.started_at.ToString();
-            info.EnvironmentVariables["MEGA_END"]=c.ends_at.ToString();
-            info.EnvironmentVariables["MEGA_SCREENS"]=Protocol.Json(screens.Select(r=>new {x=r.X,y=r.Y,w=r.Width,h=r.Height}).ToArray());
+            info.EnvironmentVariables["MEGA_START"]=c.started_at.ToString(CultureInfo.InvariantCulture);
+            info.EnvironmentVariables["MEGA_END"]=c.ends_at.ToString(CultureInfo.InvariantCulture);
+            info.EnvironmentVariables["MEGA_SCREENS"]=String.Join(";",screens.Select(r=>String.Format(CultureInfo.InvariantCulture,"{0},{1},{2},{3}",r.X,r.Y,r.Width,r.Height)).ToArray());
             child=Process.Start(info);
             if(child==null)throw new IOException("Cannot start media");
-            running=c.Key;launched=DateTime.UtcNow;
+            running=c.Key;launched=DateTime.UtcNow;FrameRate=0;
         }
         public void Stop(){
             if(child!=null){
                 try{if(!child.HasExited)child.Kill();}catch{}
                 child.Dispose();child=null;
             }
-            if(heartbeat!=null)try{File.Delete(heartbeat);}catch{}
+            if(heartbeat!=null)try{File.Delete(heartbeat);File.Delete(heartbeat+".tmp");}catch{}
+            FrameRate=0;
             heartbeat=null;running=null;
         }
         public void Dispose(){disposed=true;Stop();}
         internal static void SelfTest(){
+            TestRendererPackage();
             var c=new Commercial{id=new string('a',32),sha256=new string('b',64),size=100,duration=30,started_at=100,ends_at=130};
             if(!c.Valid())throw new Exception("Commercial validation");
             c.id="../file";if(c.Valid())throw new Exception("Commercial path");
             c.id=new string('a',32);c.ends_at=131;if(c.Valid())throw new Exception("Commercial timing");
         }
-        const string Script=@"
-$ErrorActionPreference='Stop'
-Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase
-Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class MegaPlacement { [DllImport(""user32.dll"")] public static extern bool SetWindowPos(IntPtr h,IntPtr after,int x,int y,int cx,int cy,uint flags); [DllImport(""user32.dll"")] public static extern bool SetProcessDPIAware(); }'
-[void][MegaPlacement]::SetProcessDPIAware()
-$app=New-Object System.Windows.Application
-$app.ShutdownMode=[System.Windows.ShutdownMode]::OnExplicitShutdown
-$player=New-Object System.Windows.Media.MediaPlayer
-$player.Volume=0
-$screens=@(ConvertFrom-Json $env:MEGA_SCREENS)
-$script:opened=$false
-$script:prepared=$false
-$script:lastPosition=-1.0
-$script:lastAdvance=[DateTime]::UtcNow
-$script:windows=@()
-$epoch=[DateTime]::SpecifyKind([DateTime]'1970-01-01',[DateTimeKind]::Utc)
-function Clock { ([DateTime]::UtcNow-$epoch).TotalSeconds }
-function Start-Playback {
-    if(!$script:prepared -or $script:opened -or (Clock) -lt [long]$env:MEGA_START){return}
-    foreach($window in $script:windows){
-        $s=$window.Tag
-        $window.Show()
-        $hwnd=(New-Object System.Windows.Interop.WindowInteropHelper($window)).Handle
-        [void][MegaPlacement]::SetWindowPos($hwnd,[IntPtr](-1),$s.x,$s.y,$s.w,$s.h,0x0010)
-    }
-    $player.Position=[TimeSpan]::FromSeconds([Math]::Max(0,(Clock)-[long]$env:MEGA_START))
-    $player.Play()
-    $script:opened=$true
-    $script:lastAdvance=[DateTime]::UtcNow
-}
-$timer=New-Object System.Windows.Threading.DispatcherTimer
-$timer.Interval=[TimeSpan]::FromMilliseconds(500)
-$timer.Add_Tick({
-    try {
-        $parent=Get-Process -Id ([int]$env:MEGA_PARENT) -ErrorAction SilentlyContinue
-        if(!$parent -or (Clock) -ge [long]$env:MEGA_END){$app.Shutdown();return}
-        Start-Playback
-        if($script:opened){
-            $position=$player.Position.TotalSeconds
-            if($position -gt $script:lastPosition+.01){
-                $script:lastPosition=$position
-                $script:lastAdvance=[DateTime]::UtcNow
-                [IO.File]::WriteAllText($env:MEGA_HEARTBEAT,'playing')
+        static string ExtractRenderer(string directory){
+            Directory.CreateDirectory(directory);
+            using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream("MegaIP.VideoRenderer.exe")){
+                if(input==null||input.Length<1024||input.Length>3*1024*1024)throw new InvalidDataException("Native video renderer missing");
+                string hash;
+                using(var sha=SHA256.Create())hash=BitConverter.ToString(sha.ComputeHash(input)).Replace("-","").ToLowerInvariant();
+                string path=Path.Combine(directory,"renderer-"+hash+".exe");
+                if(File.Exists(path)&&Hash(path)==hash)return path;
+                string temp=path+".tmp";
+                try{
+                    input.Position=0;
+                    using(var output=File.Create(temp))input.CopyTo(output);
+                    if(Hash(temp)!=hash)throw new InvalidDataException("Renderer checksum");
+                    if(File.Exists(path))File.Replace(temp,path,null);else File.Move(temp,path);
+                    foreach(var old in Directory.GetFiles(directory,"renderer-*.exe"))if(old!=path)try{File.Delete(old);}catch{}
+                    return path;
+                }finally{if(File.Exists(temp))File.Delete(temp);}
             }
         }
-        if(($script:opened -or !$script:prepared) -and ([DateTime]::UtcNow-$script:lastAdvance).TotalSeconds -gt 8){$app.Shutdown()}
-    } catch {$app.Shutdown()}
-})
-$player.Add_MediaFailed({$app.Shutdown()})
-$player.Add_MediaEnded({$app.Shutdown()})
-$player.Add_MediaOpened({
-    try {
-        $position=[Math]::Max(0,(Clock)-[long]$env:MEGA_START)
-        if((Clock) -ge [long]$env:MEGA_END -or $player.NaturalVideoWidth -le 0){$app.Shutdown();return}
-        $drawing=New-Object System.Windows.Media.VideoDrawing
-        $drawing.Player=$player
-        $drawing.Rect=New-Object System.Windows.Rect(0,0,$player.NaturalVideoWidth,$player.NaturalVideoHeight)
-        $brush=New-Object System.Windows.Media.DrawingBrush($drawing)
-        $brush.Stretch=[System.Windows.Media.Stretch]::Uniform
-        foreach($s in $screens){
-            $window=New-Object System.Windows.Window
-            $window.WindowStyle=[System.Windows.WindowStyle]::None
-            $window.ResizeMode=[System.Windows.ResizeMode]::NoResize
-            $window.ShowInTaskbar=$false
-            $window.ShowActivated=$false
-            $window.Topmost=$true
-            $window.Background=[System.Windows.Media.Brushes]::Black
-            $window.WindowStartupLocation=[System.Windows.WindowStartupLocation]::Manual
-            $window.Left=$s.x;$window.Top=$s.y;$window.Width=$s.w;$window.Height=$s.h
-            $border=New-Object System.Windows.Controls.Border
-            $border.Background=$brush
-            $window.Content=$border
-            $window.Add_KeyDown({if($_.Key -eq [System.Windows.Input.Key]::Escape){$app.Shutdown()}})
-            $window.Tag=$s
-            $script:windows+=,$window
+        string ExitStatus(){try{return child!=null&&child.HasExited?"renderer exit 0x"+child.ExitCode.ToString("X8"):"watchdog";}catch{return "unknown";}}
+        void ReadMetrics(){
+            try{
+                var fields=File.ReadAllText(heartbeat).Trim().Split(' ');
+                double fps;
+                if(fields.Length==3&&Double.TryParse(fields[2],NumberStyles.Float,CultureInfo.InvariantCulture,out fps)&&fps>=0&&fps<=120)FrameRate=fps;
+            }catch{}
         }
-        $script:prepared=$true
-        Start-Playback
-    } catch {$app.Shutdown()}
-})
-try {
-    $player.Open([Uri]$env:MEGA_VIDEO)
-    $timer.Start()
-    [void]$app.Run()
-} finally {
-    $timer.Stop()
-    $player.Close()
-}
-";
+        internal static void TestRendererPackage(){
+            string dir=Path.Combine(Path.GetTempPath(),"megaip-renderer-test-"+Guid.NewGuid().ToString("N"));
+            try{
+                var path=ExtractRenderer(dir);
+                using(var proc=Process.Start(new ProcessStartInfo(path,"--self-test"){UseShellExecute=false,CreateNoWindow=true})){
+                    if(proc==null)throw new Exception("Cannot launch renderer");
+                    if(!proc.WaitForExit(10000)){try{proc.Kill();}catch{}throw new Exception("Renderer probe timeout");}
+                    if(proc.ExitCode!=0)throw new Exception("Renderer probe failed "+proc.ExitCode);
+                }
+            }finally{try{Directory.Delete(dir,true);}catch{}}
+        }
     }
 }
