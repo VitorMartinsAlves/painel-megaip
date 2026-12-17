@@ -66,3 +66,34 @@ class FleetTests(unittest.TestCase):
                 self.assertEqual(item["duration"],10 if kind=="image" else 2)
                 probe=subprocess.check_output(["ffprobe","-v","error","-select_streams","v:0","-show_entries","stream=width,height","-of","csv=p=0",str(p/"commercials"/(ident+".mp4"))],text=True).strip()
                 self.assertEqual(probe,"180,320")
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"),"FFmpeg not installed")
+    def test_long_normal_media_not_ad(self):
+        with tempfile.TemporaryDirectory() as folder:
+            p=Path(folder)
+            source=p/"rh.mp4"
+            subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","color=blue:size=90x160:rate=24","-t","128","-threads","1","-c:v","libx264","-pix_fmt","yuv420p",str(source)],check=True,timeout=30)
+            c=create_app(folder,"test-fleet-password").test_client()
+            csrf=c.get("/api/session").json["csrf"]
+            csrf=c.post("/api/login",json={"password":"test-fleet-password"},headers={"X-CSRF-Token":csrf}).json["csrf"]
+            h={"X-CSRF-Token":csrf}
+            for purpose in ("commercial","normal"):
+                r=c.post("/api/commercials",data={"purpose":purpose,"video":(io.BytesIO(source.read_bytes()),"rh.mp4")},headers=h)
+                self.assertEqual(r.status_code,202)
+                ident=r.json["id"]
+                for _ in range(300):
+                    item=next(i for i in c.get("/api/commercials").json["items"] if i["id"]==ident)
+                    if item["status"] in ("ready","error"):break
+                    time.sleep(.1)
+                if purpose=="commercial":
+                    self.assertEqual(item["status"],"error")
+                else:
+                    self.assertEqual(item["status"],"ready",item)
+                    self.assertEqual(item["duration"],128)
+                    self.assertEqual(item["purpose"],"normal")
+                    self.assertEqual(c.put("/api/commercials/"+ident,json={"enabled":True},headers=h).status_code,400)
+                    self.assertEqual(c.post("/api/commercials/play",json={"id":ident},headers=h).status_code,400)
+                    rule={"target":"common","normal":[],"ads":[ident],"interval_seconds":900}
+                    self.assertEqual(c.put("/api/fleet/rules",json=rule,headers=h).status_code,400)
+                    rule.update(normal=[ident],ads=[])
+                    self.assertEqual(c.put("/api/fleet/rules",json=rule,headers=h).status_code,200)

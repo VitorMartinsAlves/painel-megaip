@@ -17,14 +17,19 @@ MAX_UPLOAD = 512 * 1024 * 1024
 MAX_MEDIA = 100 * 1024 * 1024
 MAX_ITEMS = 30
 MAX_DURATION = 120
+MAX_NORMAL_DURATION = 1800
+MAX_NORMAL_MEDIA = 480 * 1024 * 1024
 DISK_BUDGET = 3 * 1024**3
 
 def now():
     return int(time.time())
 
+def ad_eligible(row):
+    return row.get("purpose","commercial") == "commercial" and 1 <= (row.get("duration") or 0) <= MAX_DURATION and 0 < (row.get("size") or 0) < MAX_MEDIA
+
 def manifest(rows, settings, clock, manual=0, manual_id=None):
     """One complete video per interval, deterministic across all players."""
-    ready = [r for r in rows if r["status"] == "ready" and r["enabled"]]
+    ready = [r for r in rows if r["status"] == "ready" and r["enabled"] and ad_eligible(r)]
     def item(r, start):
         return {"id": r["id"], "title": r["title"], "sha256": r["sha256"],
                 "size": r["size"], "duration": r["duration"],
@@ -43,7 +48,7 @@ def manifest(rows, settings, clock, manual=0, manual_id=None):
             cycle += 1
         upcoming = item(ready[cycle % len(ready)], anchor + cycle * interval)
     if manual_id:
-        chosen = next((r for r in rows if r["id"] == manual_id and r["status"] == "ready"), None)
+        chosen = next((r for r in rows if r["id"] == manual_id and r["status"] == "ready" and ad_eligible(r)), None)
         if chosen:
             candidate = item(chosen, manual)
             if clock < manual:
@@ -68,6 +73,8 @@ def register_commercials(app, db, folder, authorized, csrf):
         con.execute("INSERT OR IGNORE INTO commercial_settings VALUES(1,0,900,0,0,NULL)")
         if "kind" not in {r["name"] for r in con.execute("PRAGMA table_info(commercials)")}:
             con.execute("ALTER TABLE commercials ADD COLUMN kind TEXT NOT NULL DEFAULT 'video'")
+        if "purpose" not in {r["name"] for r in con.execute("PRAGMA table_info(commercials)")}:
+            con.execute("ALTER TABLE commercials ADD COLUMN purpose TEXT NOT NULL DEFAULT 'commercial'")
         con.execute("UPDATE commercials SET status='queued' WHERE status='processing'")
         # Permanently retire the old automatically scheduled Christmas animation.
         con.execute("UPDATE campaign SET kind='indicators',started_at=0,ends_at=0")
@@ -91,7 +98,7 @@ def register_commercials(app, db, folder, authorized, csrf):
             while True:
                 with closing(db()) as con, con:
                     con.execute("BEGIN IMMEDIATE")
-                    r = con.execute("SELECT id,kind FROM commercials WHERE status='queued' ORDER BY position LIMIT 1").fetchone()
+                    r = con.execute("SELECT id,kind,purpose FROM commercials WHERE status='queued' ORDER BY position LIMIT 1").fetchone()
                     if not r:
                         return
                     ident = r["id"]
@@ -107,8 +114,16 @@ def register_commercials(app, db, folder, authorized, csrf):
                     image = r["kind"] == "image"
                     duration = 10.0 if image else float(data["format"]["duration"])
                     streams = [v for v in data["streams"] if v["codec_type"] == "video"]
-                    if not math.isfinite(duration) or not 1 <= duration <= MAX_DURATION or not streams:
-                        raise ValueError("Envie um vídeo com duração de 1 a 120 segundos.")
+                    normal = r["purpose"] == "normal"
+                    max_duration = MAX_NORMAL_DURATION if normal else MAX_DURATION
+                    max_media = MAX_NORMAL_MEDIA if normal else MAX_MEDIA
+                    if not math.isfinite(duration) or not 1 <= duration <= max_duration or not streams:
+                        raise ValueError("Programação normal: vídeo de 1 segundo a 30 minutos." if normal else "Comercial: vídeo de 1 a 120 segundos. Para vídeos mais longos, envie como Programação normal.")
+                    # Reserve space for container overhead without changing playback speed.
+                    rate = min(5000, int(max_media * 8 * .90 / max(duration,1) / 1000))
+                    bitrate = str(rate)+"k"
+                    if shutil.disk_usage(root).free < max_media:
+                        raise ValueError("Espaço insuficiente para conversão.")
                     if streams[0]["width"] * streams[0]["height"] > 7680*4320:
                         raise ValueError("Resolução de origem acima de 8K.")
                     if image and streams[0].get("codec_name") not in ("png","mjpeg"): raise ValueError("Imagem inválida.")
@@ -116,15 +131,15 @@ def register_commercials(app, db, folder, authorized, csrf):
                         "-protocol_whitelist","file,pipe",*(["-f","image2","-c:v",streams[0]["codec_name"],"-loop","1"] if image else []),"-i",str(source),"-map","0:v:0","-an","-sn","-dn",
                         "-map_metadata","-1","-vf","scale=w='min(if(gte(iw,ih),1920,1080),iw)':h='min(if(gte(iw,ih),1080,1920),ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,fps=24,setsar=1",
                         "-filter_threads","1","-c:v","libx264","-threads","2","-preset","veryfast","-crf","22",
-                        "-maxrate","5M","-bufsize","5M","-pix_fmt","yuv420p","-profile:v","main",
-                        "-g","48","-movflags","+faststart","-t",str(10 if image else MAX_DURATION),"-fs",str(MAX_MEDIA),str(temp)],
-                        stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True,timeout=900)
-                    if not 0 < temp.stat().st_size < MAX_MEDIA:
+                        "-maxrate",bitrate,"-bufsize",bitrate,"-pix_fmt","yuv420p","-profile:v","main",
+                        "-g","48","-movflags","+faststart","-t",str(10 if image else max_duration),"-fs",str(max_media),str(temp)],
+                        stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True,timeout=7200 if normal else 900)
+                    if not 0 < temp.stat().st_size < max_media:
                         raise ValueError("O vídeo convertido excede o limite.")
                     p = subprocess.run(["ffprobe","-v","error","-show_entries","format=duration","-of","json",str(temp)],
                         capture_output=True,check=True,timeout=20)
                     length = float(json.loads(p.stdout)["format"]["duration"])
-                    if not math.isfinite(length) or length < duration - 1 or length > MAX_DURATION + 0.1:
+                    if not math.isfinite(length) or length < duration - 1 or length > max_duration + 0.1:
                         raise ValueError("Conversão incompleta.")
                     with temp.open("rb") as f:
                         digest = hashlib.file_digest(f, "sha256").hexdigest()
@@ -132,7 +147,7 @@ def register_commercials(app, db, folder, authorized, csrf):
                     os.replace(temp, output)
                     with closing(db()) as con, con:
                         con.execute("UPDATE commercials SET status='ready',sha256=?,size=?,duration=?,error=NULL WHERE id=?",
-                            (digest,size,max(1,math.ceil(length)),ident))
+                            (digest,size,max(1,min(max_duration,math.ceil(length))),ident))
                 except Exception as exc:
                     app.logger.warning("Commercial %s conversion failed: %s",ident,type(exc).__name__)
                     error = str(exc) if isinstance(exc,ValueError) else "Não foi possível converter o arquivo. Verifique o formato e tente novamente."
@@ -170,6 +185,10 @@ def register_commercials(app, db, folder, authorized, csrf):
             return jsonify(error="Selecione um vídeo."),400
         title = Path(f.filename.replace("\\","/")).stem[:100].strip() or "Comercial"
         kind = "image" if Path(f.filename).suffix.lower() in (".png",".jpg",".jpeg") else "video"
+        purpose = request.form.get("purpose","commercial")
+        if purpose not in ("normal","commercial"):
+            return jsonify(error="Tipo de programação inválido."),400
+        max_media = MAX_NORMAL_MEDIA if purpose == "normal" else MAX_MEDIA
         ident = uuid.uuid4().hex
         source = root / (ident + ".upload")
         try:
@@ -177,7 +196,7 @@ def register_commercials(app, db, folder, authorized, csrf):
                 con.execute("BEGIN IMMEDIATE")
                 count = con.execute("SELECT COUNT(*) FROM commercials").fetchone()[0]
                 occupied = sum(p.stat().st_size for p in root.iterdir() if p.is_file())
-                if count >= MAX_ITEMS or occupied + MAX_UPLOAD > DISK_BUDGET or shutil.disk_usage(root).free < MAX_UPLOAD + MAX_MEDIA:
+                if count >= MAX_ITEMS or occupied + MAX_UPLOAD + max_media > DISK_BUDGET or shutil.disk_usage(root).free < MAX_UPLOAD + max_media:
                     return jsonify(error="Biblioteca cheia ou espaço insuficiente."),409
                 with source.open("xb") as target:
                     total = 0
@@ -189,7 +208,7 @@ def register_commercials(app, db, folder, authorized, csrf):
                         target.write(chunk)
                 if total == 0: raise ValueError("Arquivo vazio.")
                 position = con.execute("SELECT COALESCE(MAX(position),0)+1 FROM commercials").fetchone()[0]
-                con.execute("INSERT INTO commercials(id,title,status,position,kind) VALUES(?,?,'queued',?,?)",(ident,title,position,kind))
+                con.execute("INSERT INTO commercials(id,title,status,position,kind,purpose) VALUES(?,?,'queued',?,?,?)",(ident,title,position,kind,purpose))
         except (ValueError,OSError) as exc:
             source.unlink(missing_ok=True)
             return jsonify(error=str(exc) if isinstance(exc,ValueError) else "Falha ao gravar arquivo."),400
@@ -223,6 +242,8 @@ def register_commercials(app, db, folder, authorized, csrf):
             title, enabled, move = data.get("title",r["title"]),data.get("enabled",bool(r["enabled"])),data.get("move",0)
             if not isinstance(title,str) or not 1 <= len(title.strip()) <= 100 or type(enabled) is not bool or type(move) is not int or move not in (-1,0,1):
                 return jsonify(error="Dados inválidos."),400
+            if enabled and r["purpose"] != "commercial":
+                return jsonify(error="Mídia normal deve ser atribuída em Dispositivos e telas."),400
             if enabled and r["status"] != "ready":
                 return jsonify(error="Aguarde o processamento."),409
             if move:
@@ -256,7 +277,7 @@ def register_commercials(app, db, folder, authorized, csrf):
         data = request.get_json(silent=True) or {}
         ident = data.get("id")
         with closing(db()) as con, con:
-            if not isinstance(ident,str) or not con.execute("SELECT 1 FROM commercials WHERE id=? AND status='ready'",(ident,)).fetchone():
+            if not isinstance(ident,str) or not con.execute("SELECT 1 FROM commercials WHERE id=? AND status='ready' AND purpose='commercial' AND duration<=? AND size<?",(ident,MAX_DURATION,MAX_MEDIA)).fetchone():
                 return jsonify(error="Vídeo indisponível."),400
             con.execute("UPDATE commercial_settings SET manual_at=?,manual_id=? WHERE id=1",(now()+15,ident))
         return jsonify(ok=True)
