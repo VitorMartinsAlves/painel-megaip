@@ -7,7 +7,7 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 from app import create_app
-from commercials import manifest
+from commercials import manifest, encoding_progress, run_encoder
 
 class CommercialTests(unittest.TestCase):
     def test_rotation(self):
@@ -72,3 +72,23 @@ class CommercialTests(unittest.TestCase):
                 self.assertEqual(c.get("/api/state").json["commercials"]["active"]["id"],ident)
             self.assertEqual(c.delete("/api/commercials/"+ident,headers=h).status_code,200)
             self.assertEqual(c.get(media).status_code,404)
+
+    def test_encoding_progress(self):
+        self.assertEqual(encoding_progress({"out_time_us":"50000000","speed":"2x"},100),{"phase":"encoding","percent":50,"eta_seconds":25})
+        self.assertEqual(encoding_progress({"out_time_us":"100000000","speed":"2x"},100)["percent"],99)
+        self.assertIsNone(encoding_progress({"out_time_us":"N/A"},100))
+        self.assertIsNone(encoding_progress({"out_time_us":"1000000","speed":"nan"},100)["eta_seconds"])
+        self.assertEqual(encoding_progress({"out_time_us":"-1","speed":"0x"},100)["percent"],0)
+
+    @unittest.skipUnless(shutil.which("ffmpeg"),"FFmpeg not installed")
+    def test_encoder_reports_actual_progress(self):
+        with tempfile.TemporaryDirectory() as folder:
+            target=Path(folder)/"out.mp4"
+            reports=[]
+            run_encoder(["ffmpeg","-v","error","-f","lavfi","-i","testsrc2=size=160x90:rate=24","-t","2","-c:v","libx264","-threads","1",str(target)],2,30,reports.append)
+            self.assertTrue(target.is_file())
+            self.assertTrue(reports)
+            self.assertGreater(reports[-1]["percent"],90)
+            self.assertLessEqual(max(r["percent"] for r in reports),99)
+            with self.assertRaises(subprocess.CalledProcessError):
+                run_encoder(["ffmpeg","-v","error","-i",str(target)+".missing",str(target)],2,30,reports.append)

@@ -57,10 +57,71 @@ def manifest(rows, settings, clock, manual=0, manual_id=None):
                 active = candidate
     return {"active": active, "next": upcoming}
 
+def encoding_progress(fields, duration):
+    """Use encoded media time, not wall-clock guesses; 100% means validated."""
+    try:
+        seconds = max(0, min(duration, int(fields["out_time_us"]) / 1_000_000))
+    except (KeyError, ValueError, TypeError):
+        return None
+    percent = min(99, int(100 * seconds / duration))
+    eta = None
+    try:
+        speed = float(fields.get("speed", "").strip().removesuffix("x"))
+        if seconds > 0 and percent < 99 and math.isfinite(speed) and speed > 0:
+            estimate = (duration - seconds) / speed
+            if math.isfinite(estimate) and estimate <= 86400:
+                eta = math.ceil(estimate)
+    except (ValueError, TypeError):
+        pass
+    return {"phase":"encoding","percent":percent,"eta_seconds":eta}
+
+def run_encoder(args, duration, timeout, report):
+    # Drain the progress pipe concurrently. A timeout still kills and reaps
+    # FFmpeg even when it produces no output. No accumulating logs or frames.
+    with subprocess.Popen([args[0], "-progress", "pipe:1", "-stats_period", "1", "-nostats", *args[1:]],
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                          text=True, encoding="utf-8", errors="replace") as proc:
+        def read():
+            fields = {}
+            for line in proc.stdout:
+                key, sep, value = line.strip().partition("=")
+                if not sep:
+                    continue
+                if key in ("out_time_us","speed"):
+                    fields[key] = value
+                elif key == "progress":
+                    sample = encoding_progress(fields, duration)
+                    if sample is not None:
+                        report(sample)
+                    fields.clear()
+        reader = threading.Thread(target=read, name="ffmpeg-progress", daemon=True)
+        reader.start()
+        try:
+            result = proc.wait(timeout=timeout)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+            reader.join()
+        if result:
+            raise subprocess.CalledProcessError(result, args)
+
 def register_commercials(app, db, folder, authorized, csrf):
     root = Path(folder) / "commercials"
     root.mkdir(exist_ok=True)
     gate = threading.Lock()
+    progress_lock = threading.Lock()
+    progress = {}
+    def report(ident, sample):
+        with progress_lock:
+            progress[ident] = {**sample, 'updated_at': now()}
+    def library_rows(con):
+        items = rows(con)
+        with progress_lock:
+            for item in items:
+                if item['status'] == 'processing':
+                    item['conversion'] = progress.get(item['id'], {'phase':'preparing','percent':None,'eta_seconds':None})
+        return items
     with closing(db()) as con, con:
         con.execute("""CREATE TABLE IF NOT EXISTS commercials (
           id TEXT PRIMARY KEY,title TEXT NOT NULL,status TEXT NOT NULL,
@@ -107,6 +168,7 @@ def register_commercials(app, db, folder, authorized, csrf):
                 temp = root / (ident + ".tmp.mp4")
                 output = root / (ident + ".mp4")
                 try:
+                    report(ident, {'phase':'preparing','percent':None,'eta_seconds':None})
                     probe = subprocess.run(["ffprobe","-v","error","-protocol_whitelist","file,pipe",
                         "-show_entries","format=duration:stream=codec_type,codec_name,width,height","-of","json",str(source)],
                         capture_output=True,check=True,timeout=30)
@@ -127,13 +189,14 @@ def register_commercials(app, db, folder, authorized, csrf):
                     if streams[0]["width"] * streams[0]["height"] > 7680*4320:
                         raise ValueError("Resolução de origem acima de 8K.")
                     if image and streams[0].get("codec_name") not in ("png","mjpeg"): raise ValueError("Imagem inválida.")
-                    subprocess.run(["ffmpeg","-nostdin","-v","error","-y","-threads","2",
+                    run_encoder(["ffmpeg","-nostdin","-v","error","-y","-threads","2",
                         "-protocol_whitelist","file,pipe",*(["-f","image2","-c:v",streams[0]["codec_name"],"-loop","1"] if image else []),"-i",str(source),"-map","0:v:0","-an","-sn","-dn",
                         "-map_metadata","-1","-vf","scale=w='min(if(gte(iw,ih),1920,1080),iw)':h='min(if(gte(iw,ih),1080,1920),ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,fps=24,setsar=1",
                         "-filter_threads","1","-c:v","libx264","-threads","2","-preset","veryfast","-crf","22",
                         "-maxrate",bitrate,"-bufsize",bitrate,"-pix_fmt","yuv420p","-profile:v","main",
                         "-g","48","-movflags","+faststart","-t",str(10 if image else max_duration),"-fs",str(max_media),str(temp)],
-                        stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True,timeout=7200 if normal else 900)
+                        duration, 7200 if normal else 900, lambda sample: report(ident, sample))
+                    report(ident, {"phase":"finalizing","percent":99,"eta_seconds":None})
                     if not 0 < temp.stat().st_size < max_media:
                         raise ValueError("O vídeo convertido excede o limite.")
                     p = subprocess.run(["ffprobe","-v","error","-show_entries","format=duration","-of","json",str(temp)],
@@ -155,6 +218,8 @@ def register_commercials(app, db, folder, authorized, csrf):
                         con.execute("UPDATE commercials SET status='error',error=? WHERE id=?", (error[:240],ident))
                     output.unlink(missing_ok=True)
                 finally:
+                    with progress_lock:
+                        progress.pop(ident, None)
                     source.unlink(missing_ok=True)
                     temp.unlink(missing_ok=True)
         finally:
@@ -173,7 +238,7 @@ def register_commercials(app, db, folder, authorized, csrf):
     def library():
         authorized()
         with closing(db()) as con:
-            return jsonify(items=rows(con),settings=settings(con),playback=public())
+            return jsonify(items=library_rows(con),settings=settings(con),playback=public())
 
     @app.post("/api/commercials")
     def upload():

@@ -353,9 +353,26 @@ function showCampaign(){
  $("campaign-status").textContent=active?"Exibição: "+active.title:"Modo indicadores";
  $("campaign-schedule-status").textContent=next?"Próximo: "+next.title+" · "+new Date(next.started_at*1000).toLocaleString("pt-BR"):campaignOptions?.settings.enabled?"Nenhum vídeo habilitado.":"Programação desativada.";
 }
+function updateConversionProgress(items){
+ for(const item of items){
+  const root=document.getElementById("conversion-"+item.id);
+  if(!root)continue;
+  const p=root.querySelector("progress"),text=root.querySelector(".conversion-percent"),eta=root.querySelector(".conversion-eta"),c=item.conversion;
+  const known=Number.isFinite(c?.percent);
+  if(known)p.value=Math.max(0,Math.min(99,c.percent));else p.removeAttribute("value");
+  text.textContent=known?Math.floor(c.percent)+"%":"Preparando…";
+  const stale=Number.isFinite(c?.updated_at)&&Date.now()/1000-c.updated_at>15;
+  if(c?.phase==="finalizing")eta.textContent="Finalizando e verificando arquivo…";
+  else if(stale)eta.textContent="Aguardando atualização do conversor…";
+  else if(Number.isFinite(c?.eta_seconds)){
+   const s=Math.max(1,Math.ceil(c.eta_seconds)),m=Math.floor(s/60),h=Math.floor(m/60);
+   eta.textContent="Restam aproximadamente "+(h?h+" h "+m%60+" min":m?m+" min "+s%60+" s":s+" s");
+  }else eta.textContent="Calculando tempo restante…";
+ }
+}
 function renderLibrary(){
- const items=campaignOptions.items, signature=JSON.stringify(items);
- if(signature===librarySignature)return;
+ const items=campaignOptions.items, signature=JSON.stringify(items.map(({conversion,...item})=>item));
+ if(signature===librarySignature){updateConversionProgress(items);return;}
  librarySignature=signature;
  const root=$("commercial-list");root.replaceChildren();
  if(!items.length){selectedCommercial=null;clearCommercialPreview();$("commercial-preview-title").textContent="Nenhum vídeo selecionado.";const p=document.createElement("p");p.className="commercial-empty";p.textContent="Nenhum comercial enviado. Selecione um ou mais vídeos para começar.";root.append(p);return;}
@@ -367,6 +384,15 @@ function renderLibrary(){
   const ready=item.status==="ready",normal=item.purpose==="normal";
   meta.textContent=(normal?"Programação normal · ":"Comercial · ")+({ready:normal?"Pronto para atribuir":item.enabled?"Na programação":"Pronto · desabilitado",queued:"Na fila",processing:"Convertendo…",error:"Falha na conversão"}[item.status]||item.status)+(ready?" · "+item.duration+" s · "+(item.size/1048576).toFixed(1)+" MB":"");
   card.append(title,meta);
+  if(item.status==="processing"){
+   const box=document.createElement("div");box.className="conversion-progress";box.id="conversion-"+item.id;
+   const bar=document.createElement("progress");bar.max=100;bar.setAttribute("aria-label","Conversão de "+item.title);
+   const labels=document.createElement("div");labels.className="conversion-labels";
+   const percent=document.createElement("strong");percent.className="conversion-percent";
+   const eta=document.createElement("span");eta.className="conversion-eta";labels.append(percent,eta);box.append(bar,labels);card.append(box);
+  }else if(item.status==="queued"){
+   const queue=document.createElement("p");queue.className="hint";queue.textContent="Aguardando a conversão anterior terminar.";card.append(queue);
+  }
   if(item.error){const p=document.createElement("p");p.textContent=item.error;card.append(p);}
   const actions=document.createElement("div");actions.className="commercial-actions";
   const enable=button(item.enabled?"Desabilitar":"Habilitar",()=>commercialAction("/api/commercials/"+item.id,"PUT",{enabled:!item.enabled}),!ready);
@@ -379,6 +405,7 @@ function renderLibrary(){
    button("Excluir",()=>{if(confirm("Excluir "+item.title+"?"))commercialAction("/api/commercials/"+item.id,"DELETE");},["queued","processing"].includes(item.status)));
   card.append(actions);root.append(card);
  });
+ updateConversionProgress(items);
  if(!items.some(i=>i.id===selectedCommercial)){selectedCommercial=null;clearCommercialPreview();$("commercial-preview-title").textContent="Nenhum vídeo selecionado.";}
 }
 async function refreshCampaign(reset=false){
