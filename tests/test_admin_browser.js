@@ -87,6 +87,8 @@ const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),asse
   await page.route("**/api/state",r=>r.fulfill({json:snap}));
   await page.locator('[data-nav="screens"]').click();
   const live=page.frameLocator("#preview");
+  // iframe navigation is asynchronous; wait for the actual wall DOM before counting.
+  await live.locator(".display-tile iframe").last().waitFor({state:"attached"});
   assert.equal(await live.locator("video").count(),0);
   assert.equal(await live.locator(".display-tile iframe").count(),13);
   const actual=live.frameLocator('iframe[src="/display/9"]');
