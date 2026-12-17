@@ -6,3 +6,6 @@ __pycache__/
 data/
 windows/player.json
 windows/MegaIP.Player.exe
+
+frontend/node_modules/
+static/console/

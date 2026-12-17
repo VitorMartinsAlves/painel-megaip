@@ -112,6 +112,11 @@ def create_app(data_dir=None, password=None, start_worker=False):
         return redirect("/admin")
     @app.get("/admin")
     def admin():
+        if (Path(app.static_folder) / "console" / "index.html").is_file():
+            return send_from_directory(app.static_folder, "console/index.html")
+        return send_from_directory(app.static_folder, "admin.html")
+    @app.get("/admin/legacy")
+    def legacy_admin():
         return send_from_directory(app.static_folder, "admin.html")
     @app.get("/display/<int:panel>")
     def display(panel):

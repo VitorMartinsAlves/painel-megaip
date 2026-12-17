@@ -5,3 +5,6 @@
 data
 windows/player.json
 __pycache__
+
+frontend/node_modules
+static/console

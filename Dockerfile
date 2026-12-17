@@ -1,3 +1,10 @@
+FROM node:22-bookworm-slim AS frontend-build
+WORKDIR /web/frontend
+COPY frontend/package.json ./
+RUN npm install --no-audit --no-fund
+COPY frontend/ ./
+RUN npm run build
+
 FROM debian:trixie-slim AS native-build
 RUN apt-get update && apt-get install -y --no-install-recommends g++-mingw-w64-i686-posix && rm -rf /var/lib/apt/lists/*
 WORKDIR /native
@@ -21,6 +28,7 @@ COPY --from=player-build /build/MegaIP.Player.exe /opt/megaip/MegaIP.Player.exe
 COPY --from=native-build /native/MegaIP.VideoRenderer.exe /opt/megaip/MegaIP.VideoRenderer.exe
 ENV PLAYER_BINARY=/opt/megaip/MegaIP.Player.exe
 COPY static/ static/
+COPY --from=frontend-build /web/static/console/ static/console/
 USER painel
 EXPOSE 8080
 CMD ["python","app.py"]
