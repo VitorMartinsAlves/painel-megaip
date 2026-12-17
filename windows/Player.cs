@@ -573,6 +573,12 @@ namespace MegaIP {
                 }
             }
             CommercialPlayer.SelfTest();
+            using(var logo=new Bitmap(320,180))using(var graphics=Graphics.FromImage(logo)){
+                Art.DrawCommercialLogo(graphics,logo.Size);
+                if(logo.GetPixel(0,0).ToArgb()!=Color.Black.ToArgb())throw new Exception("Logo background");
+                bool white=false;for(int y=0;y<180&&!white;y++)for(int x=0;x<320&&!white;x++)white=logo.GetPixel(x,y).R>240;
+                if(!white)throw new Exception("Commercial logo missing");
+            }
             var months=Enumerable.Range(1,12).Select(i=>new Month{installed=i*100,cancelled=10,additional=2}).ToArray();
             var snap=new Snapshot{version=1,data=new Data{year=2026,goal=15000,slogan="MEGA IP",footer="12 -10",compare=new[]{9,10},months=months},
                 mapping=Protocol.Panels.Select((p,i)=>new{p,i}).ToDictionary(x=>x.p.ToString(),x=>x.i+1)};

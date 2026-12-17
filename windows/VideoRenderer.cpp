@@ -273,6 +273,11 @@ static int run(){
         }
         MsgWaitForMultipleObjectsEx(1,&parent.handle,8,QS_ALLINPUT,MWMO_INPUTAVAILABLE);
     }
+    if(shown&&frames){
+        const double elapsed=utc()-lastReport;
+        if(elapsed>.25)heartbeat(beat,frames,skipped,windowFrames/elapsed);
+        else heartbeat(beat,frames,skipped,frames/std::max(0.1,utc()-first));
+    }
     return shown&&!notify->failed?0:6;
 }
 static int probeHardware(){
