@@ -186,6 +186,7 @@ static int run(){
     check(CoCreateInstance(CLSID_MFMediaEngineClassFactory,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(mediaFactory.GetAddressOf())));
     Media media;check(mediaFactory->CreateInstance(0,attrs.Get(),media.engine.GetAddressOf()));
     check(media.engine->SetMuted(TRUE));
+    check(media.engine->SetPreload(MF_MEDIA_ENGINE_PRELOAD_AUTOMATIC));
     wchar_t url[32768];DWORD length=32768;
     check(UrlCreateFromPathW(clip.c_str(),url,&length,0));
     BSTR source=SysAllocString(url);if(!source)throw E_OUTOFMEMORY;
@@ -210,9 +211,9 @@ static int run(){
     const double offset=std::max(0.0,utc()-start);
     if(offset>.20){check(media.engine->SetCurrentTime(offset));}
     check(media.engine->Play());
-    unsigned frames=0,skipped=0,windowFrames=0;bool shown=false;
+    unsigned frames=0,skipped=0,windowFrames=0,badSeconds=0;bool shown=false;
     double lastFrame=utc(),lastReport=lastFrame,first=lastFrame;
-    double lastPts=-1;
+    LONGLONG lastPts=-1;
     while(parent.alive()&&!quit&&!notify->failed&&!notify->ended&&utc()<end){
         pump();
         const double now=utc();
@@ -223,7 +224,7 @@ static int run(){
         HRESULT tick=media.engine->OnVideoStreamTick(&pts);
         if(FAILED(tick))throw tick;
         if(tick==S_OK&&pts!=lastPts){
-            lastPts=double(pts);
+            lastPts=pts;
             ComPtr<ID3D11Texture2D> back;check(chain->GetBuffer(0,IID_PPV_ARGS(back.GetAddressOf())));
             // TransferVideoFrame is GPU-assisted when the codec/driver support it.
             // Clear only for non-16:9 sources, to preserve black letterboxes.
@@ -251,15 +252,31 @@ static int run(){
             heartbeat(beat,frames,skipped,fps);
             // A severe sustained presentation deficit is safer as indicators
             // than a wall frozen in the middle of an advert. No silent 480p.
-            if(now-first>8&&fps<8&&now-lastFrame>0.5)return 5;
+            if(now-first>3&&fps<8)++badSeconds;else badSeconds=0;
+            if(badSeconds>=3)return 5;
             lastReport=now;windowFrames=0;
         }
         MsgWaitForMultipleObjectsEx(1,&parent.handle,8,QS_ALLINPUT,MWMO_INPUTAVAILABLE);
     }
     return shown&&!notify->failed?0:6;
 }
+static int probeHardware(){
+    Runtime runtime;
+    if(FAILED(CoInitializeEx(nullptr,COINIT_MULTITHREADED)))return 77;
+    runtime.com=true;
+    if(FAILED(MFStartup(MF_VERSION)))return 77;
+    runtime.mf=true;
+    ComPtr<ID3D11Device> d;ComPtr<ID3D11DeviceContext> ctx;D3D_FEATURE_LEVEL level;
+    if(FAILED(D3D11CreateDevice(nullptr,D3D_DRIVER_TYPE_HARDWARE,nullptr,
+        D3D11_CREATE_DEVICE_BGRA_SUPPORT|D3D11_CREATE_DEVICE_VIDEO_SUPPORT,
+        nullptr,0,D3D11_SDK_VERSION,d.GetAddressOf(),&level,ctx.GetAddressOf())))return 77;
+    ComPtr<IMFMediaEngineClassFactory> f;
+    if(FAILED(CoCreateInstance(CLSID_MFMediaEngineClassFactory,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(f.GetAddressOf()))))return 77;
+    return 0;
+}
 int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR args,int){
     // The packaging probe deliberately has no GPU or screen dependency.
     if(args&&wcscmp(args,L"--self-test")==0)return 0;
+    if(args&&wcscmp(args,L"--probe-hardware")==0)return probeHardware();
     try{return run();}catch(HRESULT hr){return int(hr);}catch(...){return 1;}
 }

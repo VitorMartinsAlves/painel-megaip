@@ -1,6 +1,7 @@
 """Bounded, observational wall telemetry. It cannot change indicators or campaigns."""
 import ipaddress
 import math
+import re
 import threading
 import time
 
@@ -29,7 +30,7 @@ def local_address(value):
     return None
 
 def valid_report(data):
-    if not isinstance(data,dict) or set(data) != FIELDS:
+    if not isinstance(data,dict) or not FIELDS <= set(data) or set(data)-FIELDS-{"video_frames","video_skipped","video_status"}:
         return False
     def integer(key,lo,hi):
         return type(data[key]) is int and lo <= data[key] <= hi
@@ -46,6 +47,11 @@ def valid_report(data):
     if data["d3d11"] not in ("available","unavailable","unknown"):
         return False
     if type(data["target_fps"]) is not int or data["target_fps"] not in (0,5,10,20,24,30):
+        return False
+    for field in ("video_frames","video_skipped"):
+        if field in data and not integer(field,0,1000000): return False
+    status=data.get("video_status")
+    if status is not None and (not isinstance(status,str) or not re.fullmatch(r"idle|starting|playing|finished|interrupted|watchdog|launch-error|exit-[0-9A-F]{8}",status)):
         return False
     return (integer("pixels",0,250000000) and integer("ram_mb",0,10000000)
             and integer("available_mb",-1,10000000) and integer("phase",-1,7)

@@ -490,8 +490,9 @@ namespace MegaIP {
             if(meter.Available>=0){if(meter.Available<192)lowMemory=true;else if(meter.Available>=384)lowMemory=false;}
             var r=meter.Report();r.configured=config.monitors.Count;r.connected=forms.Count;r.panels=forms.Values.Select(f=>f.Panel).OrderBy(x=>x).ToArray();
             r.pixels=forms.Values.Sum(f=>(long)f.ClientSize.Width*f.ClientSize.Height);
-            r.mode=offline?"offline":lowMemory?"protected":CampaignRunning()?"campaign":"indicators";
-            r.target_fps=CampaignRunning()?24:0;r.phase=-1;r.low_memory=lowMemory;
+            r.mode=offline?"offline":lowMemory?"protected":commercials.Showing?"campaign":CampaignRunning()?"transition":"indicators";
+            r.target_fps=0;r.phase=-1;r.low_memory=lowMemory;
+            r.video_frames=commercials.Presented;r.video_skipped=commercials.Skipped;r.video_status=commercials.LastResult;
             if(CampaignRunning()){r.renderer="dcomp-shared";r.batch_fps=commercials.FrameRate;r.ram_mb+=commercials.ChildRam;}
             if(!diagnosticsWorker.IsBusy)diagnosticsWorker.RunWorkerAsync(r);
         }

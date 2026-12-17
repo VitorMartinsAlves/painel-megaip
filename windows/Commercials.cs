@@ -40,12 +40,15 @@ namespace MegaIP {
         string running,failed,heartbeat;
         public bool Showing {get{return Running&&heartbeat!=null&&File.Exists(heartbeat);}}
         public double FrameRate {get;private set;}
+        public int Presented {get;private set;}
+        public int Skipped {get;private set;}
+        public string LastResult {get;private set;}
         public long ChildRam {get{try{return child==null?0:child.WorkingSet64/1048576;}catch{return 0;}}}
         DateTime launched,retry=DateTime.MinValue;
         bool disposed;
         public bool Running {get{return child!=null;}}
         public CommercialPlayer(string server){
-            this.server=server;
+            this.server=server;LastResult="idle";
             cache=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MegaIP","commercials");
             worker.DoWork+=(s,e)=>{var clip=(Commercial)e.Argument;e.Result=new KeyValuePair<string,string>(clip.sha256,Download(clip));};
             worker.RunWorkerCompleted+=(s,e)=>{
@@ -77,7 +80,7 @@ namespace MegaIP {
                 if(Hash(temp)!=clip.sha256)throw new IOException("Video checksum");
                 if(File.Exists(path))File.Replace(temp,path,null);else File.Move(temp,path);
                 // Keep recent files, with a bounded cache. A file currently
-                // opened by WPF cannot be removed; it will be pruned next time.
+                // opened by the renderer cannot be removed; it will be pruned next time.
                 var old=new DirectoryInfo(cache).GetFiles("*.mp4").OrderByDescending(f=>f.LastWriteTimeUtc).ToArray();
                 long totalBytes=0;
                 foreach(var f in old){totalBytes+=f.Length;if(totalBytes>500L*1024*1024&&f.FullName!=path)try{f.Delete();}catch{}}
@@ -98,7 +101,7 @@ namespace MegaIP {
             if((active==null||!active.Valid()||active.ends_at<=now)&&next!=null&&next.Valid()&&next.started_at-now<=5&&now<next.ends_at)active=next;
             bool valid=!offline&&active!=null&&active.Valid()&&active.started_at-now<=5&&now<active.ends_at&&screens.Length>0;
             if(child!=null){
-                if(!valid||running!=active.Key)Stop();
+                if(!valid||running!=active.Key){LastResult=offline?"interrupted":"finished";Stop();}
                 else {
                     bool stalled=false;
                     try{
@@ -106,7 +109,11 @@ namespace MegaIP {
                             (DateTime.UtcNow-launched).TotalSeconds>10&&
                             (!File.Exists(heartbeat)||(DateTime.UtcNow-File.GetLastWriteTimeUtc(heartbeat)).TotalSeconds>5);
                     }catch{stalled=true;}
-                    if(stalled){failed=running;Log.Write("Comercial interrompido: retorno aos indicadores. "+ExitStatus());Stop();}
+                    if(stalled){
+                        failed=running;
+                        LastResult=ExitStatus();
+                        Log.Write("Comercial encerrado: retorno aos indicadores. "+LastResult);Stop();
+                    }
                     else if(Showing)ReadMetrics();
                 }
             }
@@ -114,7 +121,7 @@ namespace MegaIP {
             if(valid&&failed!=active.Key&&child==null){
                 string path;
                 if(verified.TryGetValue(active.sha256,out path)&&File.Exists(path)){
-                    try{Start(active,path,screens);}catch(Exception e){failed=active.Key;Stop();Log.Write("Comercial: "+e.GetType().Name);}
+                    try{Start(active,path,screens);}catch(Exception e){failed=active.Key;LastResult="launch-error";Stop();Log.Write("Comercial: "+e.GetType().Name);}
                 }else Prepare(active);
             }
             if(child==null&&next!=null&&next.Valid()&&next.started_at-now<=180&&next.started_at>=now)Prepare(next);
@@ -131,7 +138,7 @@ namespace MegaIP {
             info.EnvironmentVariables["MEGA_SCREENS"]=String.Join(";",screens.Select(r=>String.Format(CultureInfo.InvariantCulture,"{0},{1},{2},{3}",r.X,r.Y,r.Width,r.Height)).ToArray());
             child=Process.Start(info);
             if(child==null)throw new IOException("Cannot start media");
-            running=c.Key;launched=DateTime.UtcNow;FrameRate=0;
+            running=c.Key;launched=DateTime.UtcNow;FrameRate=0;Presented=Skipped=0;LastResult="starting";
         }
         public void Stop(){
             if(child!=null){
@@ -169,12 +176,16 @@ namespace MegaIP {
                 }finally{if(File.Exists(temp))File.Delete(temp);}
             }
         }
-        string ExitStatus(){try{return child!=null&&child.HasExited?"renderer exit 0x"+child.ExitCode.ToString("X8"):"watchdog";}catch{return "unknown";}}
+        string ExitStatus(){try{return child!=null&&child.HasExited?(child.ExitCode==0?"finished":"exit-"+child.ExitCode.ToString("X8")):"watchdog";}catch{return "unknown";}}
         void ReadMetrics(){
             try{
                 var fields=File.ReadAllText(heartbeat).Trim().Split(' ');
                 double fps;
-                if(fields.Length==3&&Double.TryParse(fields[2],NumberStyles.Float,CultureInfo.InvariantCulture,out fps)&&fps>=0&&fps<=120)FrameRate=fps;
+                int presented,skipped;
+                if(fields.Length==3&&Int32.TryParse(fields[0],out presented)&&Int32.TryParse(fields[1],out skipped)&&presented>=0&&skipped>=0&&
+                    Double.TryParse(fields[2],NumberStyles.Float,CultureInfo.InvariantCulture,out fps)&&fps>=0&&fps<=120){
+                    FrameRate=fps;Presented=presented;Skipped=skipped;LastResult="playing";
+                }
             }catch{}
         }
         internal static void TestRendererPackage(){

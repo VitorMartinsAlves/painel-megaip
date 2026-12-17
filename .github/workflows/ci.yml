@@ -45,12 +45,15 @@ jobs:
           docker cp "$container:/opt/megaip/MegaIP.Player.exe" player-build/MegaIP.Player.exe
           docker cp "$container:/opt/megaip/MegaIP.VideoRenderer.exe" player-build/MegaIP.VideoRenderer.exe
           docker rm "$container"
+          test "$(stat -c%s player-build/MegaIP.Player.exe)" -lt 4194304
+          ffmpeg -v error -f lavfi -i testsrc2=size=320x180:rate=24 -t 8 -c:v libx264 -threads 1 -pix_fmt yuv420p -movflags +faststart player-build/probe.mp4
       - uses: actions/upload-artifact@v4
         with:
           name: docker-built-player
           path: |
             player-build/MegaIP.Player.exe
             player-build/MegaIP.VideoRenderer.exe
+            player-build/probe.mp4
           if-no-files-found: error
   windows-player:
     needs: test
@@ -87,6 +90,8 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -r requirements.txt
+      - name: Native shared-surface playback smoke (hardware-dependent)
+        run: python tests/windows_video_smoke.py
       - name: Real HTTP API and native player integration
         run: python tests/windows_http_integration.py
       - uses: actions/upload-artifact@v4

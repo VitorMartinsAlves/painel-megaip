@@ -26,3 +26,5 @@ Envie vídeos de 15 e 30 segundos, incluindo um arquivo 4K. Verifique a convers�
 
 ## Atualização sem intervenção no PC
 O binário nativo de 32 bits é incorporado em MegaIP.Player.exe, compatível com o limite de 4 MB do atualizador existente. A atualização verifica a presença e inicialização do helper antes da troca. Na primeira exibição, o helper é extraído para a pasta de cache local com SHA-256. Nenhum runtime externo ou instalação de codec é incluído; depende da Media Foundation já presente no Windows. O CI verifica compilação e execução do helper, mas o suporte real da GPU e dos adaptadores do videowall só pode ser medido no PC de destino.
+
+A tela de diagnóstico exibe os quadros submetidos, descartes por fila ocupada e o último resultado do renderer, inclusive após voltar aos indicadores. Não confundir esses contadores com medição de FPS de cada saída física. O smoke test de vídeo executa em GPU compatível quando disponível no CI; caso contrário informa explicitamente que foi ignorado.
