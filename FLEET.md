@@ -22,3 +22,6 @@
 - Referências: https://www.screenly.io/docs/playlists/overview/what-a-playlist-is/ e https://xibosignage.com/training .
 
 O frontend reutiliza o PNG branco anteriormente incorporado ao projeto, sem redesenho da marca. O asset original tem resolução limitada. Backups existentes são de indicadores, não incluem regras e cadastro da frota; faça backup do volume completo.
+
+### Progresso de conversão
+A biblioteca mostra o percentual calculado pelo tempo de mídia já codificado e a estimativa restante pela velocidade informada pelo FFmpeg. A interface consulta a API no ciclo existente de 5 segundos. A fase de validação permanece em 99%; somente após verificar e publicar o arquivo o status muda para pronto. Não há captura nem processamento adicional nos players. Se o servidor reiniciar, a conversão pendente é recolocada na fila e seu progresso reinicia.
