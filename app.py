@@ -132,7 +132,7 @@ def create_app(data_dir=None, password=None, start_worker=False):
     @app.get("/api/state")
     def state():
         target=request.args.get("wall_device")
-        assigned=wall_manifest(target) if target else None
+        assigned=wall_manifest(target)
         return jsonify({**read(), 'mapping': PANEL_MONTHS, 'campaign': {'kind':'indicators','started_at':0,'ends_at':0}, 'commercials': commercial_state() if assigned is None else assigned})
     @app.get("/api/session")
     def session_info():

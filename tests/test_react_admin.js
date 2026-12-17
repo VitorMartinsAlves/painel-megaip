@@ -15,6 +15,13 @@ const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),asse
   page.on("pageerror",e=>errors.push(e.message));
   await page.goto(url+"/admin");await page.getByLabel("Senha").fill("test-admin-password");await page.getByRole("button",{name:"Entrar",exact:true}).click();
   await page.getByRole("heading",{name:"Visão geral",exact:true}).waitFor();
+  await page.getByRole("link",{name:"Programação",exact:true}).click();
+  await page.getByRole("button",{name:"Selecionar Telão principal",exact:true}).waitFor();
+  assert.equal(await page.getByRole("button",{name:"Selecionar Telão principal",exact:true}).getAttribute("aria-pressed"),"true");
+  assert.equal(await page.locator('iframe[title="Prévia publicada"]').getAttribute("src"),"/display/0");
+  await page.getByRole("button",{name:"Publicar programação"}).click();
+  await page.getByText("Programação publicada. Confira o estado do player.").waitFor();
+  assert.ok((await page.request.get(url+"/api/fleet").then(r=>r.json())).rules.some(r=>r.target==="wall-default"));
   const id="a".repeat(32),out="c".repeat(32);
   const payload={id,secret:"b".repeat(64),hostname:"CORREDOR",kind:"standalone",outputs:[{id:out,name:"DISPLAY1",width:1080,height:1920}]};
   assert.ok((await page.request.post(url+"/api/fleet/checkin",{data:payload})).ok());
