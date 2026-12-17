@@ -197,6 +197,15 @@ namespace MegaIP {
         static readonly Color MonthlyRed=Hex("#ff1929"), MonthlyYellow=Hex("#fec430");
         static readonly Bitmap MonthlyLogo=LoadLogo("iVBORw0KGgoAAAANSUhEUgAAAMMAAAB2AgMAAAAIFs//AAAADFBMVEUAAAAAyBz///8AAADMcfcfAAAAAXRSTlMAQObYZgAABKBJREFUeNrtmDGL3EYUx38zJ8FxaVRoXV8VjsVFykCKTMBFIM0Qdo98hnyK/RLpU5rdJciFIZCAJ5B8A2MfuLleMpGLGIPEKsWMtBpJo9UH8DQn7c1f8/7vvfnPmwefx9Ihgv+JNQCHhYht/yU3FxHbwXtznEc4c0KQMWKlJlbtQcQli9yosvbpauCIAICrJ4/uSfqATdDZq8k14h9nIvflg/0bzTiptd36Ih4zH5h05urc4X64CgEOD72Xt2tAvvERPsCLMvDuDoR1V+erdA5AZYBkxHySghtFx721Kv76eg4A+S08eTxbJXQ1D6BozXKIDSszC6AxjoL0UyAIgNIFTwLECvhqHkAFKIcQuu7WzsKJZbrcFZvmb0drFIeBWYmNR8qLNgWPE1u4it2nKktdgjpqgAxyEFt9QaQkHFIMoMgN8YZpJgowCEASCYUCksoQ67Gi2ZFYIpbHs87SMIAIqEEZJHX1DwaKWYB1veORGlUqGgOafF6kjWMe/5FAwc0v5Obn5+v9fsd+v4P1/tc2C8seHUnxw39QGZK0Mlg9vIE1csfNzs579WcXQ5CkZVKQIZTovnQL7K7dw3BI+Ovb15XbtS73d0zPru2cQr9XGUKBJ9G3ANcTTpbwql3i1lPWXcC9Ej6oDKEaM/XNaR4cIKVI3C+n+x0f793DNKIBVGOWrdDaHFs3THpzGHTpQpktPs8tQjXj02cWEVMQ8uhk3pNghr/fs59bwxq1bAkiQDhPBYls+5klgYhyoZ9aTexo3C32VXN5Xu3xUJX3jf0DrHcfkXtOE0oqQSyhUXbKKHuqveOisBuQ3uF5mjs83MwIkovED/1N2A/a4yVk4tbouerTDZx+ks9DAazCifFmdtd2zv10sTYuAelVio8XsrbdtWZhHiZup0aXo9HL3CHz3TyNelQt3beZeLOfpFGGtt0pFD+zXHF6EtWqKCM6jwEaSJJxsf845YTURVr6p4Npg3+aMKqN22q77PrUFiyLmaetmC9FCNUAGpBd5sYasUV8p9CalWKlWG164SucNsouX5KIyO4zmwcq6a+hG0PcvJy0Kjlrx1mVYgrQxVlF24I2g6hEQAMV1EXLQjeGmPSLxFujmJYo66gCdMkLWm0Py6C1SVWGmKROS5A9Dfac2X/RTYbQ8PKb1FXIF0KxobBliM58Xw2Na8vYDZVBKBoa8RQkTReQwU2gO9KqjCQFwQv92q2RtKZrKKEG0d3mtlQZ8TMFVPpfa5Xx7KldodLdWvOMWAuAuDGFW0MAlDV1fzuaEog4GISmAgzvt3ZyrAe3/InDuY6ooypujudKZh4AEDUxR8ujDkb9fGOyhUJ+1hKhwgDlXyNbpQ6aFatONdyNyZ0f8XzTBGG6G5P0dDvc1njabQbpjt50HkBSmX7XIL9tr9I+6e97CfybV8mU/rVzrnHiEFU/ubvAeYDjoBY1o77EoHGSD6vXoud6a9Fm3ALwr4bW5tblwzaIl6jiYjNmeJ++6jUFAiP/fVwh+9RCpdKw7/N2vQzQ68m8u5vvdE1coye6aVO7Wcx0r6Z7DiKYSqEOgpjOv3xpBfV5zI3/AUM2aw/cHpWNAAAAAElFTkSuQmCC");
         static readonly Bitmap MonthlyLogoWhite=LoadLogo("iVBORw0KGgoAAAANSUhEUgAAAMMAAAB2AgMAAAAIFs//AAAADFBMVEUAAAD///////8AAAA4fh26AAAAAXRSTlMAQObYZgAABKBJREFUeNrtmDGL3EYUx38zJ8FxaVRoXV8VjsVFykCKTMBFIM0Qdo98hnyK/RLpU5rdJciFIZCAJ5B8A2MfuLleMpGLGIPEKsWMtBpJo9UH8DQn7c1f8/7vvfnPmwefx9Ihgv+JNQCHhYht/yU3FxHbwXtznEc4c0KQMWKlJlbtQcQli9yosvbpauCIAICrJ4/uSfqATdDZq8k14h9nIvflg/0bzTiptd36Ih4zH5h05urc4X64CgEOD72Xt2tAvvERPsCLMvDuDoR1V+erdA5AZYBkxHySghtFx721Kv76eg4A+S08eTxbJXQ1D6BozXKIDSszC6AxjoL0UyAIgNIFTwLECvhqHkAFKIcQuu7WzsKJZbrcFZvmb0drFIeBWYmNR8qLNgWPE1u4it2nKktdgjpqgAxyEFt9QaQkHFIMoMgN8YZpJgowCEASCYUCksoQ67Gi2ZFYIpbHs87SMIAIqEEZJHX1DwaKWYB1veORGlUqGgOafF6kjWMe/5FAwc0v5Obn5+v9fsd+v4P1/tc2C8seHUnxw39QGZK0Mlg9vIE1csfNzs579WcXQ5CkZVKQIZTovnQL7K7dw3BI+Ovb15XbtS73d0zPru2cQr9XGUKBJ9G3ANcTTpbwql3i1lPWXcC9Ej6oDKEaM/XNaR4cIKVI3C+n+x0f793DNKIBVGOWrdDaHFs3THpzGHTpQpktPs8tQjXj02cWEVMQ8uhk3pNghr/fs59bwxq1bAkiQDhPBYls+5klgYhyoZ9aTexo3C32VXN5Xu3xUJX3jf0DrHcfkXtOE0oqQSyhUXbKKHuqveOisBuQ3uF5mjs83MwIkovED/1N2A/a4yVk4tbouerTDZx+ks9DAazCifFmdtd2zv10sTYuAelVio8XsrbdtWZhHiZup0aXo9HL3CHz3TyNelQt3beZeLOfpFGGtt0pFD+zXHF6EtWqKCM6jwEaSJJxsf845YTURVr6p4Npg3+aMKqN22q77PrUFiyLmaetmC9FCNUAGpBd5sYasUV8p9CalWKlWG164SucNsouX5KIyO4zmwcq6a+hG0PcvJy0Kjlrx1mVYgrQxVlF24I2g6hEQAMV1EXLQjeGmPSLxFujmJYo66gCdMkLWm0Py6C1SVWGmKROS5A9Dfac2X/RTYbQ8PKb1FXIF0KxobBliM58Xw2Na8vYDZVBKBoa8RQkTReQwU2gO9KqjCQFwQv92q2RtKZrKKEG0d3mtlQZ8TMFVPpfa5Xx7KldodLdWvOMWAuAuDGFW0MAlDV1fzuaEog4GISmAgzvt3ZyrAe3/InDuY6ooypujudKZh4AEDUxR8ujDkb9fGOyhUJ+1hKhwgDlXyNbpQ6aFatONdyNyZ0f8XzTBGG6G5P0dDvc1njabQbpjt50HkBSmX7XIL9tr9I+6e97CfybV8mU/rVzrnHiEFU/ubvAeYDjoBY1o77EoHGSD6vXoud6a9Fm3ALwr4bW5tblwzaIl6jiYjNmeJ++6jUFAiP/fVwh+9RCpdKw7/N2vQzQ68m8u5vvdE1coye6aVO7Wcx0r6Z7DiKYSqEOgpjOv3xpBfV5zI3/AUM2aw/cHpWNAAAAAElFTkSuQmCC");
+        public static void DrawCommercialLogo(Graphics g,Size size){
+            g.Clear(Color.Black);
+            if(size.Width<=0||size.Height<=0)return;
+            float scale=Math.Min(size.Width*.56f/MonthlyLogoWhite.Width,size.Height*.65f/MonthlyLogoWhite.Height);
+            float w=MonthlyLogoWhite.Width*scale,h=MonthlyLogoWhite.Height*scale;
+            var previous=g.InterpolationMode;g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+            g.DrawImage(MonthlyLogoWhite,new RectangleF((size.Width-w)/2,(size.Height-h)/2,w,h));
+            g.InterpolationMode=previous;
+        }
         static Bitmap LoadLogo(string encoded){
             using(var ms=new MemoryStream(Convert.FromBase64String(encoded)))
             using(var im=Image.FromStream(ms))return new Bitmap(im);
@@ -390,7 +399,7 @@ namespace MegaIP {
     sealed class PanelForm : Form {
         readonly int panel;readonly string identify;readonly Action quit;
         Snapshot data;bool offline=true;string signature="";bool allowClose;bool suspendPaint;
-        public void SuspendIndicators(bool value){if(suspendPaint==value)return;suspendPaint=value;if(!value)Invalidate();}
+        public void SuspendIndicators(bool value){if(suspendPaint==value)return;suspendPaint=value;if(!value||panel==1)Invalidate();}
         public PanelForm(Screen screen,int panel,string identify,Action quit){
             this.panel=panel;this.identify=identify;this.quit=quit;
             FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.Manual;
@@ -410,7 +419,7 @@ namespace MegaIP {
             if(!Visible)Show();
         }
         protected override void OnPaintBackground(PaintEventArgs e){}
-        protected override void OnPaint(PaintEventArgs e){if(!suspendPaint)Art.Draw(e.Graphics,ClientSize,data,panel,offline,identify);}
+        protected override void OnPaint(PaintEventArgs e){if(suspendPaint){if(panel==1)Art.DrawCommercialLogo(e.Graphics,ClientSize);return;}Art.Draw(e.Graphics,ClientSize,data,panel,offline,identify);}
         public void Apply(Snapshot next,bool disconnected){
             string sig=Protocol.Signature(next,panel);
             data=next;
@@ -502,7 +511,7 @@ namespace MegaIP {
             if(closing){commercials.Dispose();return;}
             // Avoid building a fresh rectangle array and polling the cache when idle.
             var manifest=state==null?null:state.commercials;
-            commercials.Tick(manifest,offline||lowMemory,forms.Values.Select(f=>new CommercialScreen(f.Panel,f.Bounds)).ToArray());
+            commercials.Tick(manifest,offline||lowMemory,forms.Values.Where(f=>f.Panel!=1).Select(f=>new CommercialScreen(f.Panel,f.Bounds)).ToArray());
             bool showing=commercials.Showing;foreach(var form in forms.Values)form.SuspendIndicators(showing);
         }
         void Poll(){if(!identify && !worker.IsBusy && !closing)worker.RunWorkerAsync();}

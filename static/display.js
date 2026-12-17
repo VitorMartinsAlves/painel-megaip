@@ -166,39 +166,21 @@ function panelFrame(d,mapping,id){
  if(d.published?.[String(id)]===false)return emptyMonthly();
  return id===1?consolidated(d):monthly(d,mapping[id]-1);
 }
-// Same physical layout as windows/WallLayout.h. CSS crops a single video
-// per browser page; the Windows native player uses one shared decoder.
-const physicalOrder=[4,8,9,6,5,10,7,12,3,2,11,13];
-function commercialBounds(id){
- if(id===1)return [576,0,768,432];
- const i=physicalOrder.indexOf(id);
- if(i<0)throw Error("Painel inválido");
- return [i%4*480,456+Math.floor(i/4)*270,480,270];
-}
-function commercialTile(id,w,h){
- const [x,y,pw,ph]=commercialBounds(id),scale=Math.max(1920/w,1266/h);
- return {width:w*scale/pw*100,height:h*scale/ph*100,left:((1920-w*scale)/2-x)/pw*100,top:((1266-h*scale)/2-y)/ph*100};
-}
-function commercialView(v){
- const frame=document.createElement("div");frame.className="commercial-tile";
- const resize=()=>{
-  if(!v.videoWidth||!v.videoHeight)return;
-  const t=commercialTile(panel,v.videoWidth,v.videoHeight);
-  for(const k of ["width","height","left","top"])v.style[k]=t[k]+"%";
- };
- resize();v.onresize=resize;frame.append(v);return frame;
-}
+function commercialBounds(id){return WallView.bounds(id);}
+function commercialTile(id,w,h){return WallView.crop(id,w,h);}
+function commercialView(v){return WallView.mount(v,panel,panel===0);}
 let signature=null;
-let lastState=null,connected=false,video=null,preload=null,failed="",lastMotion=0,lastPosition=-1;
+let lastState=null,connected=false,video=null,preload=null,failed="",lastMotion=0,lastPosition=-1,logoKey="";
 function normalFrame(){
- if(lastState?.data)screen.replaceChildren(panelFrame(lastState.data,lastState.mapping,panel));
- else if(panel!==1)screen.replaceChildren(emptyMonthly());
+ if(lastState?.data)screen.replaceChildren(panel===0?WallView.indicators(id=>panelFrame(lastState.data,lastState.mapping,id)):panelFrame(lastState.data,lastState.mapping,panel));
+ else if(panel!==1&&panel!==0)screen.replaceChildren(emptyMonthly());
 }
 function mediaURL(item){return "/api/commercials/media/"+encodeURIComponent(item.id)+"/"+encodeURIComponent(item.sha256);}
 function stopVideo(){if(video){video.pause();video.removeAttribute("src");video.load();video=null;normalFrame();}}
 function tick(){
  const now=Date.now()/1000,a=lastState?.commercials?.active,n=lastState?.commercials?.next;
  const key=a?a.id+":"+a.started_at:"";
+ if(panel===1){const nextLogo=connected&&a&&now>=a.started_at&&now<a.ends_at?key:"";if(logoKey!==nextLogo){logoKey=nextLogo;if(logoKey)screen.replaceChildren(WallView.logo());else normalFrame();}return;}
  if(!connected||!a||now<a.started_at||now>=a.ends_at||key===failed){stopVideo();}
  else if(!video||video.dataset.key!==key){
   stopVideo();
@@ -221,16 +203,16 @@ function tick(){
  }
 }
 if(panel!==1)screen.replaceChildren(emptyMonthly());
-try{const saved=JSON.parse(localStorage.getItem("megaip-display-state")||"null");if(saved&&saved.data&&(panel===1||saved.mapping[panel])){lastState=saved;normalFrame();offline.hidden=false}}catch{}
+try{const saved=JSON.parse(localStorage.getItem("megaip-display-state")||"null");if(saved&&saved.data&&(panel===0||panel===1||saved.mapping[panel])){lastState=saved;normalFrame();offline.hidden=false}}catch{}
 setInterval(tick,500);
 async function refresh(){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),5000);
  try{
   const response=await fetch("/api/state",{cache:"no-store",signal:controller.signal});if(!response.ok)throw Error("Servidor indisponível");
-  const state=await response.json();if(panel!==1&&!state.mapping[panel])throw Error("Tela inválida");
+  const state=await response.json();if(panel!==0&&panel!==1&&!state.mapping[panel])throw Error("Tela inválida");
   const next=JSON.stringify([state.data,state.mapping]);
   lastState=state;connected=true;
-  if(next!==signature){signature=next;if(!video)normalFrame();try{localStorage.setItem("megaip-display-state",JSON.stringify(state))}catch{}}
+  if(next!==signature){signature=next;if(!video&&!logoKey)normalFrame();try{localStorage.setItem("megaip-display-state",JSON.stringify(state))}catch{}}
   tick();offline.hidden=true;
  }catch{connected=false;tick();offline.hidden=false}finally{clearTimeout(timer);setTimeout(refresh,3000)}
 }

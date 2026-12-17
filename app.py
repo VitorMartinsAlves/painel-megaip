@@ -115,7 +115,7 @@ def create_app(data_dir=None, password=None, start_worker=False):
         return send_from_directory(app.static_folder, "admin.html")
     @app.get("/display/<int:panel>")
     def display(panel):
-        if panel != 1 and panel not in PANEL_MONTHS:
+        if panel not in (0, 1) and panel not in PANEL_MONTHS:
             abort(404)
         return send_from_directory(app.static_folder, "display.html")
     from commercials import register_commercials
