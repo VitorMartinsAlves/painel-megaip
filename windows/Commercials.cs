@@ -103,15 +103,15 @@ namespace MegaIP {
             double now=Commercial.Now();
             var active=manifest==null?null:manifest.active;
             var next=manifest==null?null:manifest.next;
-            if((active==null||!active.Valid()||active.ends_at<=now)&&next!=null&&next.Valid()&&next.started_at-now<=5&&now<next.ends_at)active=next;
-            bool valid=!offline&&active!=null&&active.Valid()&&active.started_at-now<=5&&now<active.ends_at&&screens.Length>0;
+            if((active==null||!active.Valid()||active.ends_at<=now)&&next!=null&&next.Valid()&&next.started_at-now<=10&&now<next.ends_at)active=next;
+            bool valid=!offline&&active!=null&&active.Valid()&&active.started_at-now<=10&&now<active.ends_at&&screens.Length>0;
             if(child!=null){
                 if(!valid||running!=active.Key){LastResult=offline?"interrupted":"finished";Stop();}
                 else {
                     bool stalled=false;
                     try{
                         stalled=child.HasExited||
-                            (DateTime.UtcNow-launched).TotalSeconds>10&&
+                            now>active.started_at+5&&(DateTime.UtcNow-launched).TotalSeconds>5&&
                             (!File.Exists(heartbeat)||(DateTime.UtcNow-File.GetLastWriteTimeUtc(heartbeat)).TotalSeconds>5);
                     }catch{stalled=true;}
                     if(stalled){

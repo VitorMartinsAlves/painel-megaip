@@ -1,6 +1,6 @@
 "use strict";
 const {chromium}=require("playwright");
-const {spawn}=require("node:child_process");
+const {spawn,execFileSync}=require("node:child_process");
 const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),assert=require("node:assert/strict");
 (async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"megaip-admin-"));
@@ -10,7 +10,7 @@ const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),asse
  let browser;
  try{
   for(let i=0;i<100;i++){try{if((await fetch(url+"/healthz")).ok)break}catch{}await new Promise(r=>setTimeout(r,100))}
-  browser=await chromium.launch({headless:true});
+  browser=await chromium.launch({channel:"chrome",headless:true});
   const page=await browser.newPage({viewport:{width:1440,height:900}});
   const errors=[];page.on("pageerror",e=>errors.push(e.message));
   const wait=async(id)=>page.locator(id).waitFor({state:"visible"});
@@ -38,12 +38,61 @@ const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),asse
   await page.locator("#month-filter").selectOption("all");
   await page.locator('[data-nav="screens"]').click();
   await wait("#wall");
+  assert.equal(await page.locator("#preview").getAttribute("src"),"/display/0");
+  await page.frameLocator("#preview").locator(".wall-indicator").first().waitFor({state:"visible"});
+  assert.equal(await page.frameLocator("#preview").locator(".wall-indicator").count(),12);
   await page.locator('#wall button[data-panel="4"]').click();
   assert.equal(await page.locator("#preview").getAttribute("src"),"/display/4");
+  await page.locator("#preview-all").click();
+  assert.equal(await page.locator("#preview").getAttribute("src"),"/display/0");
   await page.locator('[data-nav="campaigns"]').click();
-  await wait("#campaign-preview");
+  await wait("#commercial-stage");
+  assert.equal(await page.locator("#commercial-stage .wall-grid-cell").count(),12);
+  await page.locator("#commercial-view").selectOption("1");
+  assert.equal(await page.locator("#commercial-stage .wall-logo").count(),1);
+  await page.locator("#commercial-view").selectOption("4");
+  assert.equal(await page.locator("#commercial-stage .wall-single").count(),1);
+  await page.locator("#commercial-view").selectOption("0");
   assert.ok(await page.locator("#commercial-files").isVisible());
   assert.equal(await page.locator("#preview").getAttribute("src"),null);
+  // Real upload/conversion, preview uses a single media element across both modes.
+  const clip=path.join(dir,"preview-test.mp4");
+  execFileSync("ffmpeg",["-v","error","-f","lavfi","-i","testsrc2=size=320x180:rate=24","-t","8","-c:v","libx264","-threads","1","-pix_fmt","yuv420p",clip]);
+  await page.locator("#commercial-files").setInputFiles(clip);
+  await page.locator("#commercial-upload").click();
+  const localPreview=page.locator("#commercial-list").getByRole("button",{name:"Prévia",exact:true});
+  await localPreview.waitFor({state:"visible"});
+  await page.waitForFunction(()=>Array.from(document.querySelectorAll("#commercial-list button")).some(b=>b.textContent==="Prévia"&&!b.disabled),{},{timeout:30000});
+  await localPreview.click();
+  await page.waitForFunction(()=>{const v=document.getElementById("campaign-preview");return v.error||!document.getElementById("commercial-play").disabled;});
+  const videoInfo=await page.locator("#campaign-preview").evaluate(v=>({error:v.error?.message,code:v.error?.code,duration:v.duration,support:v.canPlayType("video/mp4; codecs=\"avc1.4d401f\"")}));
+  assert.ok(!videoInfo.error&&videoInfo.duration>0,JSON.stringify(videoInfo));
+  await page.locator("#commercial-play").click();
+  await page.waitForFunction(()=>document.getElementById("campaign-preview").currentTime>.25);
+  await page.locator("#commercial-view").selectOption("4");
+  await page.waitForFunction(()=>!document.getElementById("campaign-preview").paused);
+  assert.equal(await page.locator("#commercial-stage video").count(),1);
+  await page.locator("#commercial-view").selectOption("0");
+  await page.locator("#commercial-play").click();
+  assert.equal(await page.locator("#commercial-stage video").count(),1);
+  // Simulate an active server publication for the live page without scheduling
+  // or waiting for the 15-second production pre-cache interval.
+  const snap=await page.evaluate(async()=>await (await fetch("/api/state")).json());
+  const lib=await page.evaluate(async()=>await (await fetch("/api/commercials")).json());
+  const item=lib.items[0],now=Math.floor(Date.now()/1000);
+  snap.commercials={active:{...item,started_at:now,ends_at:now+8},next:null};
+  await page.route("**/api/state",r=>r.fulfill({json:snap}));
+  await page.locator('[data-nav="screens"]').click();
+  const live=page.frameLocator("#preview");
+  await live.locator(".wall-video-region video").waitFor({state:"visible"});
+  assert.equal(await live.locator("video").count(),1);
+  assert.equal(await live.locator(".wall-grid-cell").count(),12);
+  assert.equal(await live.locator(".wall-top .wall-logo").count(),1);
+  await page.locator('#wall button[data-panel="1"]').click();
+  await page.frameLocator("#preview").locator(".wall-logo").waitFor({state:"visible"});
+  assert.equal(await page.frameLocator("#preview").locator("video").count(),0);
+  await page.unroute("**/api/state");
+  await page.locator('[data-nav="campaigns"]').click();
   await page.locator("#campaign-interval").fill("20");
   await page.locator('[data-nav="integration"]').click();
   await wait("#ixc-mode");

@@ -3,6 +3,7 @@ const assert=require("node:assert/strict"),vm=require("node:vm"),fs=require("nod
 function element(tag){return {tag,attrs:{},children:[],textContent:"",setAttribute(k,v){this.attrs[k]=String(v)},append(...nodes){this.children.push(...nodes)},replaceChildren(...nodes){this.children=nodes}}}
 const context=vm.createContext({document:{getElementById:()=>element("div"),createElementNS:(_,tag)=>element(tag)},location:{pathname:"/display/1"},localStorage:{getItem:()=>null},console});
 const script=fs.readFileSync("static/display.js","utf8");
+vm.runInContext(fs.readFileSync("static/wall.js","utf8"),context);
 vm.runInContext(script.slice(0,script.indexOf("let signature=null;")),context);
 const run=src=>vm.runInContext(src,context);
 run('var sample={goal:14400,compare:[11,10],slogan:"EU SOU MEGA, SOU MEGA IP",footer:"12 -11, 12 -11, 12 -11",months:Array.from({length:12},()=>({installed:null,cancelled:null,additional:null}))};sample.months[10]={installed:600,cancelled:57,additional:0};sample.months[9]={installed:7398,cancelled:1821,additional:null};');
@@ -61,14 +62,14 @@ assert.ok(walk(run("panelFrame(sample,{7:7},7)")).some(n=>n.attrs["aria-label"]=
 
 
 const bounds=id=>Array.from(run("commercialBounds("+id+")"));
-assert.deepEqual(bounds(1),[576,0,768,432]);
-assert.deepEqual(bounds(4),[0,456,480,270]);
-assert.deepEqual(bounds(13),[1440,996,480,270]);
+assert.throws(()=>bounds(1));
+assert.deepEqual(bounds(4),[0,0,480,270]);
+assert.deepEqual(bounds(13),[1440,540,480,270]);
 for(const [w,h] of [[1920,1080],[1080,1080],[1920,540]]){
  const tile=id=>run("commercialTile("+id+","+w+","+h+")");
  const a=tile(4),b=tile(8);
  assert.ok(Math.abs((100-a.left)/a.width-(-b.left)/b.width)<1e-9);
- for(let id=1;id<=13;id++){
+ for(let id=2;id<=13;id++){
   const t=tile(id);
   assert.ok(t.left<=1e-6&&t.top<=1e-6&&t.left+t.width>=100-1e-6&&t.top+t.height>=100-1e-6);
  }

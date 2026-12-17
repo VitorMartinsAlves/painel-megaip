@@ -6,7 +6,7 @@ const keys=["installed","cancelled","additional"];
 let token="",version=0,revision=null,dirty=false,busy=false,reauth=false,ixc=null,checkingIXC=false;
 let campaign=null,backupPending=null,campaignOptions=null,scheduleDirty=false;
 const drafts=new Set();
-let pageId="indicators",selectedPanel=1,publishedData=null;
+let pageId="indicators",selectedPanel=0,publishedData=null;
 const pageNames={indicators:"Resultados mensais",consolidated:"Consolidado",screens:"Prévia dos telões",campaigns:"Comerciais em vídeo",integration:"Integração IXC",backup:"Importar e exportar",diagnostics:"Diagnóstico dos telões"};
 const fmt=n=>n===null?"—":n.toLocaleString("pt-BR");
 async function api(path,method="GET",data){
@@ -41,6 +41,7 @@ function renderRoute(focus=false){
  $("status").textContent=changed?"":$("status").textContent;
  document.title="Mega IP | "+pageNames[pageId];
  setPreview("preview",pageId==="screens"&&!$("editor").hidden?"/display/"+selectedPanel:null);
+ $("preview").classList.toggle("wall-full",selectedPanel===0);
  updateCampaignPreview();
  if(pageId==="diagnostics"&&!$("editor").hidden)refreshDiagnostics();
  if(focus&&changed&&!$("editor").hidden){window.scrollTo(0,0);$("page-title-"+pageId).focus({preventScroll:true});}
@@ -121,7 +122,25 @@ function build(){
   keys.forEach(k=>{const td=document.createElement("td"),input=document.createElement("input");input.type="number";input.min=0;input.max=100000000;input.step=1;input.id=k+i;input.placeholder="—";input.setAttribute("aria-label",n+" "+({installed:"instalações",cancelled:"cancelamentos",additional:"cancelamentos adicionais"}[k]));input.addEventListener("input",()=>saldo(i));td.append(input);tr.append(td)});
   const td=document.createElement("td");td.id="balance"+i;td.className="saldo";tr.append(td);const actions=document.createElement("td");actions.append(panelControls(panels[i]));tr.append(actions);$("months").append(tr);
  });
- [1,...panels].forEach((p,i)=>{const b=document.createElement("button");b.type="button";b.dataset.panel=p;b.textContent=i===0?"Painel 01 — Consolidado":names[i-1];const s=document.createElement("small");s.textContent=i===0?"3840 × 2160":"Tela "+p+" · 1080p";b.append(s);b.onclick=()=>{selectedPanel=p;document.querySelectorAll("#wall button").forEach(x=>{x.classList.toggle("active",x===b);x.setAttribute("aria-pressed",String(x===b));});if(pageId==="screens")setPreview("preview","/display/"+p);$("open-preview").href="/display/"+p;$("preview-title").textContent="Painel "+String(p).padStart(2,"0")+" — "+(i===0?"Consolidado":names[i-1]);};$("wall").append(b);b.setAttribute("aria-pressed",String(i===0));if(i===0)b.classList.add("active")});
+ [1,...panels].forEach((p,i)=>{
+  const b=document.createElement("button");b.type="button";b.dataset.panel=p;b.textContent=i===0?"Painel 01 — Consolidado":names[i-1];
+  const s=document.createElement("small");s.textContent=i===0?"3840 × 2160":"Tela "+p+" · 1080p";b.append(s);
+  b.onclick=()=>selectLivePanel(p);$("wall").append(b);b.setAttribute("aria-pressed","false");
+  $("commercial-view").add(new Option("Painel "+String(p).padStart(2,"0")+(p===1?" — Logo":""),String(p)));
+ });
+ $("preview-all").onclick=()=>selectLivePanel(0);
+ selectLivePanel(0);
+
+}
+function selectLivePanel(p){
+ selectedPanel=p;
+ $("preview-all").setAttribute("aria-pressed",String(p===0));
+ $("preview-all").classList.toggle("primary",p===0);
+ document.querySelectorAll("#wall button").forEach(x=>{const active=Number(x.dataset.panel)===p;x.classList.toggle("active",active);x.setAttribute("aria-pressed",String(active));});
+ if(pageId==="screens"&&!$("editor").hidden)setPreview("preview","/display/"+p);
+ $("preview").classList.toggle("wall-full",p===0);
+ $("open-preview").href="/display/"+p;
+ $("preview-title").textContent=p===0?"Videowall completo · 13 telas":"Painel "+String(p).padStart(2,"0")+" — "+(p===1?"Consolidado":names[panels.indexOf(p)]);
 }
 function loadFields(s,preserve=false){
  if(!preserve)drafts.clear();
@@ -293,15 +312,40 @@ function localDate(seconds){
 let selectedCommercial=null,librarySignature="",uploading=false;
 const mediaURL=item=>"/api/commercials/media/"+encodeURIComponent(item.id)+"/"+encodeURIComponent(item.sha256);
 function clearCommercialPreview(){
- const v=$("campaign-preview");v.pause();v.removeAttribute("src");v.load();
+ const v=$("campaign-preview");v.pause();v.removeAttribute("src");v.load();$("commercial-stage").classList.add("preview-empty");updateCommercialControls();
 }
+const previewVideo=$("campaign-preview");
+function clockLabel(s){s=Math.floor(Number.isFinite(s)?s:0);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");}
+function updateCommercialControls(){
+ const v=previewVideo,ready=!!v.getAttribute("src")&&Number.isFinite(v.duration)&&v.duration>0;
+ $("commercial-play").disabled=!ready;$("commercial-seek").disabled=!ready;
+ $("commercial-play").textContent=v.paused?"Reproduzir":"Pausar";
+ $("commercial-seek").max=ready?v.duration:0;$("commercial-seek").value=ready?v.currentTime:0;
+ $("commercial-time").textContent=clockLabel(v.currentTime)+" / "+clockLabel(v.duration);
+}
+function mountCommercialPreview(){
+ const id=Number($("commercial-view").value),root=$("commercial-stage"),v=previewVideo;
+ const wasPlaying=!v.paused;
+ root.replaceChildren(WallView.mount(v,id,true));root.classList.toggle("preview-empty",!v.getAttribute("src"));
+ // Logo-only mode retains a single attached video so controls and selection
+ // remain usable without creating a new decoder or fetching again.
+ if(id===1){v.hidden=true;root.append(v);}else v.hidden=false;
+ if(wasPlaying&&v.paused)v.play().catch(()=>{});
+ updateCommercialControls();
+}
+$("commercial-view").onchange=mountCommercialPreview;
+$("commercial-play").onclick=()=>{if(previewVideo.paused)previewVideo.play().catch(()=>{});else previewVideo.pause();};
+$("commercial-seek").oninput=()=>{if(Number.isFinite(previewVideo.duration))previewVideo.currentTime=Number($("commercial-seek").value);};
+for(const event of ["loadedmetadata","durationchange","timeupdate","play","pause","ended","emptied"])previewVideo.addEventListener(event,updateCommercialControls);
+previewVideo.addEventListener("error",()=>{if(!previewVideo.hasAttribute("src"))return;updateCommercialControls();$("commercial-preview-title").textContent="Não foi possível reproduzir neste navegador. Verifique se ele suporta vídeo H.264 ou abra a página no Chrome/Edge.";});
+mountCommercialPreview();
 function updateCampaignPreview(){
  const item=campaignOptions?.items.find(i=>i.id===selectedCommercial&&i.status==="ready");
  const v=$("campaign-preview");
  if(pageId!=="campaigns"||$("editor").hidden||!item){if(v.hasAttribute("src"))clearCommercialPreview();return;}
  const url=mediaURL(item);
- if(v.getAttribute("src")!==url){v.src=url;v.load();}
- $("commercial-preview-title").textContent=item.title;
+ if(v.getAttribute("src")!==url){v.src=url;v.load();updateCommercialControls();}
+ $("commercial-stage").classList.remove("preview-empty");if(!v.error)$("commercial-preview-title").textContent=item.title;
 }
 function showCampaign(){
  const active=campaignOptions?.playback.active,next=campaignOptions?.playback.next;
@@ -313,7 +357,7 @@ function renderLibrary(){
  if(signature===librarySignature)return;
  librarySignature=signature;
  const root=$("commercial-list");root.replaceChildren();
- if(!items.length){const p=document.createElement("p");p.className="commercial-empty";p.textContent="Nenhum comercial enviado. Selecione um ou mais vídeos para começar.";root.append(p);return;}
+ if(!items.length){selectedCommercial=null;clearCommercialPreview();$("commercial-preview-title").textContent="Nenhum vídeo selecionado.";const p=document.createElement("p");p.className="commercial-empty";p.textContent="Nenhum comercial enviado. Selecione um ou mais vídeos para começar.";root.append(p);return;}
  function button(label,action,disabled=false){const b=document.createElement("button");b.type="button";b.textContent=label;b.disabled=disabled;b.onclick=action;return b;}
  items.forEach((item,index)=>{
   const card=document.createElement("article");card.className="commercial-item";
@@ -326,7 +370,7 @@ function renderLibrary(){
   const actions=document.createElement("div");actions.className="commercial-actions";
   const enable=button(item.enabled?"Desabilitar":"Habilitar",()=>commercialAction("/api/commercials/"+item.id,"PUT",{enabled:!item.enabled}),!ready);
   actions.append(enable,button("Prévia",()=>{selectedCommercial=item.id;updateCampaignPreview();},!ready),
-   button("Exibir agora",()=>{if(confirm("Exibir este comercial em todas as telas?"))commercialAction("/api/commercials/play","POST",{id:item.id});},!ready),
+   button("Exibir agora",()=>{if(confirm("Exibir este comercial nas 12 telas inferiores e a logo no painel 01?"))commercialAction("/api/commercials/play","POST",{id:item.id});},!ready),
    button("↑",()=>commercialAction("/api/commercials/"+item.id,"PUT",{move:-1}),index===0),
    button("↓",()=>commercialAction("/api/commercials/"+item.id,"PUT",{move:1}),index===items.length-1),
    button("Renomear",()=>{const name=prompt("Nome do comercial",item.title);if(name?.trim())commercialAction("/api/commercials/"+item.id,"PUT",{title:name.trim()});}),

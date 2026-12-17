@@ -14,7 +14,7 @@ if probe.returncode==77:
 probe.check_returncode()
 with tempfile.TemporaryDirectory() as temp:
     beat=Path(temp)/"heartbeat"
-    start=int(time.time())+3
+    start=int(time.time())+10
     env={**os.environ,"MEGA_VIDEO":str(windows/"probe.mp4"),"MEGA_HEARTBEAT":str(beat),
          "MEGA_PARENT":str(os.getpid()),"MEGA_START":str(start),"MEGA_END":str(start+8),
          # Exercise multiple visuals sharing one swap chain, not 13 full-size
@@ -22,7 +22,7 @@ with tempfile.TemporaryDirectory() as temp:
          "MEGA_SCREENS":"4,320,0,320,180;8,0,0,320,180"}
     with subprocess.Popen([str(renderer)],env=env) as proc:
         try:
-            proc.wait(timeout=20)
+            proc.wait(timeout=35)
         except subprocess.TimeoutExpired:
             proc.kill()
             proc.wait()
