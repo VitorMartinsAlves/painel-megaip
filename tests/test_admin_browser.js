@@ -39,8 +39,11 @@ const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),asse
   await page.locator('[data-nav="screens"]').click();
   await wait("#wall");
   assert.equal(await page.locator("#preview").getAttribute("src"),"/display/0");
-  await page.frameLocator("#preview").locator(".wall-indicator").first().waitFor({state:"visible"});
-  assert.equal(await page.frameLocator("#preview").locator(".wall-indicator").count(),12);
+  const wall=page.frameLocator("#preview");
+  await wall.locator(".display-tile iframe").first().waitFor({state:"visible"});
+  assert.equal(await wall.locator(".display-tile iframe").count(),13);
+  assert.deepEqual(await wall.locator(".display-tile iframe").evaluateAll(nodes=>nodes.map(n=>n.getAttribute("src"))),[1,4,8,9,6,5,10,7,12,3,2,11,13].map(n=>"/display/"+n));
+  await wall.frameLocator('iframe[src="/display/9"]').locator("#screen svg").waitFor({state:"visible"});
   await page.locator('#wall button[data-panel="4"]').click();
   assert.equal(await page.locator("#preview").getAttribute("src"),"/display/4");
   await page.locator("#preview-all").click();
@@ -57,7 +60,7 @@ const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),asse
   assert.equal(await page.locator("#preview").getAttribute("src"),null);
   // Real upload/conversion, preview uses a single media element across both modes.
   const clip=path.join(dir,"preview-test.mp4");
-  execFileSync("ffmpeg",["-v","error","-f","lavfi","-i","testsrc2=size=320x180:rate=24","-t","8","-c:v","libx264","-threads","1","-pix_fmt","yuv420p",clip]);
+  execFileSync("ffmpeg",["-v","error","-f","lavfi","-i","testsrc2=size=320x180:rate=24","-t","20","-c:v","libx264","-threads","1","-pix_fmt","yuv420p",clip]);
   await page.locator("#commercial-files").setInputFiles(clip);
   await page.locator("#commercial-upload").click();
   const localPreview=page.locator("#commercial-list").getByRole("button",{name:"Prévia",exact:true});
@@ -80,14 +83,16 @@ const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),asse
   const snap=await page.evaluate(async()=>await (await fetch("/api/state")).json());
   const lib=await page.evaluate(async()=>await (await fetch("/api/commercials")).json());
   const item=lib.items[0],now=Math.floor(Date.now()/1000);
-  snap.commercials={active:{...item,started_at:now,ends_at:now+8},next:null};
+  snap.commercials={active:{...item,started_at:now,ends_at:now+20},next:null};
   await page.route("**/api/state",r=>r.fulfill({json:snap}));
   await page.locator('[data-nav="screens"]').click();
   const live=page.frameLocator("#preview");
-  await live.locator(".wall-video-region video").waitFor({state:"visible"});
-  assert.equal(await live.locator("video").count(),1);
-  assert.equal(await live.locator(".wall-grid-cell").count(),12);
-  assert.equal(await live.locator(".wall-top .wall-logo").count(),1);
+  assert.equal(await live.locator("video").count(),0);
+  assert.equal(await live.locator(".display-tile iframe").count(),13);
+  const actual=live.frameLocator('iframe[src="/display/9"]');
+  await actual.locator(".wall-video-region video").waitFor({state:"visible"});
+  assert.equal(await actual.locator("video").evaluate(v=>v.controls),false);
+  await live.frameLocator('iframe[src="/display/1"]').locator(".wall-logo").waitFor({state:"visible"});
   await page.locator('#wall button[data-panel="1"]').click();
   await page.frameLocator("#preview").locator(".wall-logo").waitFor({state:"visible"});
   assert.equal(await page.frameLocator("#preview").locator("video").count(),0);

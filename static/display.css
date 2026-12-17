@@ -2,3 +2,5 @@
 .commercial-tile{position:relative;width:100%;height:100%;overflow:hidden;background:#000}.commercial-tile video{position:absolute;display:block;max-width:none;max-height:none;object-fit:fill}
 
 #screen>.wall-stage{max-width:min(100vw,151.6588vh);max-height:100vh}#screen>.wall-single{width:100%;height:100%;aspect-ratio:auto}
+/* A display is signage, never an interactive media player. */
+#screen video{pointer-events:none;user-select:none}#screen video::-webkit-media-controls{display:none!important}

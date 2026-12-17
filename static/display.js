@@ -168,8 +168,9 @@ function panelFrame(d,mapping,id){
 }
 function commercialBounds(id){return WallView.bounds(id);}
 function commercialTile(id,w,h){return WallView.crop(id,w,h);}
-function commercialView(v){return WallView.mount(v,panel,panel===0);}
+function commercialView(v){return WallView.mount(v,panel,false);}
 let signature=null;
+const embedded=window.parent!==window;
 let lastState=null,connected=false,video=null,preload=null,failed="",lastMotion=0,lastPosition=-1,logoKey="";
 function normalFrame(){
  if(lastState?.data)screen.replaceChildren(panel===0?WallView.indicators(id=>panelFrame(lastState.data,lastState.mapping,id)):panelFrame(lastState.data,lastState.mapping,panel));
@@ -185,7 +186,7 @@ function tick(){
  else if(!video||video.dataset.key!==key){
   stopVideo();
   const v=preload?.dataset.id===a.id?preload:document.createElement("video");preload=null;
-  video=v;v.dataset.key=key;v.muted=true;v.playsInline=true;v.preload="auto";
+  video=v;v.dataset.key=key;v.muted=true;v.playsInline=true;v.controls=false;v.removeAttribute("controls");v.disablePictureInPicture=true;v.disableRemotePlayback=true;v.preload="auto";
   v.style.cssText="width:100%;height:100%;object-fit:contain;background:#000";
   const fail=()=>{if(video===v){failed=key;stopVideo();}};
   v.onerror=fail;v.onended=fail;
@@ -194,10 +195,14 @@ function tick(){
   if(v.readyState>=2)start();else v.onloadeddata=start;
   if(!v.src)v.src=mediaURL(a);
  }else{
+  // All independent display pages follow the same published wall clock.
+  // Correct drift only when significant; avoid constantly seeking the decoder.
+  const expected=Math.max(0,now-a.started_at);
+  if(video.readyState>=2&&!video.seeking&&!video.paused&&Math.abs(video.currentTime-expected)>1.25&&expected<video.duration){try{video.currentTime=expected;}catch{}}
   if(video.currentTime>lastPosition+.01){lastPosition=video.currentTime;lastMotion=Date.now();}
   if(Date.now()-lastMotion>8000){failed=key;stopVideo();}
  }
- if(connected&&n&&n.started_at-now<=120&&n.id!==a?.id&&preload?.dataset.id!==n.id){
+ if(!embedded&&connected&&n&&n.started_at-now<=120&&n.id!==a?.id&&preload?.dataset.id!==n.id){
   if(preload){preload.removeAttribute("src");preload.load();}
   preload=document.createElement("video");preload.dataset.id=n.id;preload.preload="auto";preload.muted=true;preload.src=mediaURL(n);
  }
