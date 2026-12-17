@@ -113,7 +113,7 @@ const FleetUI=(()=>{
   normal=effectiveRule?[...effectiveRule.normal]:[];ads=effectiveRule?[...effectiveRule.ads]:[];
   $("fleet-interval").value=effectiveRule?effectiveRule.interval_seconds/60:15;
   $("fleet-common-ads").checked=rule?!!rule.include_common:target!=="common";$("fleet-common-ads").disabled=target==="common";
-  $("fleet-inheritance").textContent=rule?"Regra própria publicada.":inherited?"Programação herdada de "+inherited.target.split("/")[0]+". Publicar cria uma regra própria.":"Sem programação própria ou herdada.";
+  $("fleet-inheritance").textContent=rule?"Regra própria publicada.":inherited?"Programação herdada. Publicar cria uma regra própria para este destino.":"Sem programação própria ou herdada.";
   $("fleet-inherit").disabled=!rule;
   dirty=false;renderTracks();preview();
  }

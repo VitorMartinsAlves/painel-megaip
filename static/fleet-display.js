@@ -14,7 +14,7 @@ function tick(){
  if(id===failed){stop();return;}if(failed&&id!==failed){failed="";status.hidden=true;}
  if(key!==id){
   stop();key=id;v.controls=false;v.muted=true;v.loop=!!item.loop;
-  v.onloadeddata=()=>{if(key!==id)return;v.currentTime=Math.min(Math.max(0,v.duration-.1),position());v.play().then(()=>{if(key===id){v.hidden=false;brand.hidden=true;}}).catch(()=>{failed=id;stop();});};
+  v.onloadeddata=()=>{if(key!==id)return;const elapsed=position();v.currentTime=Number.isFinite(v.duration)&&v.duration>0?(item.loop?elapsed%v.duration:Math.min(Math.max(0,v.duration-.1),elapsed)):0;v.play().then(()=>{if(key===id){v.hidden=false;brand.hidden=true;}}).catch(()=>{failed=id;stop();});};
   v.onerror=()=>{if(key===id){failed=id;stop();status.textContent="Falha ao reproduzir a mídia";status.hidden=false;}};
   v.preload="auto";v.src="/api/commercials/media/"+encodeURIComponent(item.id)+"/"+encodeURIComponent(item.sha256);v.load();
  }else if(!item.loop&&v.readyState>=2&&!v.seeking&&!v.paused&&Math.abs(v.currentTime-(now-item.started_at))>1.25){v.currentTime=Math.max(0,now-item.started_at);}

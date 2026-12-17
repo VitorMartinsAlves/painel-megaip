@@ -178,6 +178,7 @@ namespace MegaIP {
             if(!c.Valid())throw new Exception("Commercial validation");
             var normal=new Commercial{id=new string('a',32),sha256=new string('b',64),size=150*1024*1024,duration=128,started_at=100,ends_at=228};
             if(normal.Valid()||!normal.Valid(true))throw new Exception("Normal media limit");
+            normal.loop=true;if(normal.Key!=normal.id+":loop"||normal.Valid())throw new Exception("Loop scope");
             normal.duration=1801;normal.ends_at=1901;if(normal.Valid(true))throw new Exception("Normal media duration");
             c.id="../file";if(c.Valid())throw new Exception("Commercial path");
             c.id=new string('a',32);c.ends_at=131;if(c.Valid())throw new Exception("Commercial timing");
