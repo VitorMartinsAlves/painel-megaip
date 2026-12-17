@@ -93,12 +93,12 @@ const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),asse
   const live=page.frameLocator("#preview");
   // iframe navigation is asynchronous; wait for the actual wall DOM before counting.
   await live.locator(".display-tile iframe").last().waitFor({state:"attached"});
-  assert.equal(await live.locator("video").count(),0);
   assert.equal(await live.locator(".display-tile iframe").count(),13);
-  const actual=live.frameLocator('iframe[src="/display/9"]');
-  await actual.locator(".wall-video-region video").waitFor({state:"visible"});
-  assert.equal(await actual.locator("video").evaluate(v=>v.controls),false);
-  await live.frameLocator('iframe[src^="/display/1?"]').locator(".wall-logo").waitFor({state:"visible"});
+  await live.locator("#shared-commercial video").waitFor({state:"visible"});
+  assert.equal(await live.locator("video").count(),1);
+  assert.equal(await live.locator("video").evaluate(v=>v.controls),false);
+  assert.equal(await live.frameLocator('iframe[src^="/display/9?"]').locator("video").count(),0);
+  await live.locator("#shared-commercial .wall-logo").waitFor({state:"visible"});
   await page.locator('#wall button[data-panel="1"]').click();
   await page.frameLocator("#preview").locator(".wall-logo").waitFor({state:"visible"});
   assert.equal(await page.frameLocator("#preview").locator("video").count(),0);

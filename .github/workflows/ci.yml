@@ -19,7 +19,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --check static/admin.js && node --check static/display.js
+      - run: node --check static/admin.js && node --check static/display.js && node --check static/display-wall.js
       - run: node tests/test_display.js
       - name: Admin browser tests
         run: |
@@ -36,12 +36,13 @@ jobs:
             if [ "$attempt" = 3 ]; then exit 1; fi
             sleep "$((attempt * 5))"
           done
-          node tests/test_admin_browser.js
       - name: TypeScript build and React browser tests
         run: |
           npm --prefix frontend install --no-audit --no-fund
           npm --prefix frontend run build
           UI_SCREENSHOTS=ui-screenshots node tests/test_react_admin.js
+      - name: Legacy recovery browser tests
+        run: node tests/test_admin_browser.js
       - uses: actions/upload-artifact@v4
         if: always()
         with:
