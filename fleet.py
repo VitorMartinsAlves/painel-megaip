@@ -5,7 +5,7 @@ import json
 import re
 import time
 from contextlib import closing
-from flask import abort, jsonify, request
+from flask import abort, jsonify, request, send_from_directory
 from diagnostics import local_address
 
 HEX32=re.compile(r"[0-9a-f]{32}\Z")
@@ -46,6 +46,9 @@ def register_fleet(app,db,authorized,csrf):
         CREATE TABLE IF NOT EXISTS fleet_devices(id TEXT PRIMARY KEY,secret TEXT NOT NULL,hostname TEXT NOT NULL,name TEXT NOT NULL,kind TEXT NOT NULL,approved INTEGER NOT NULL DEFAULT 0,last_seen INTEGER NOT NULL,outputs TEXT NOT NULL,site TEXT NOT NULL DEFAULT '');
         CREATE TABLE IF NOT EXISTS fleet_rules(target TEXT PRIMARY KEY,normal TEXT NOT NULL,ads TEXT NOT NULL,interval_seconds INTEGER NOT NULL,anchor INTEGER NOT NULL);
         """)
+    with closing(db()) as con,con:
+        if "include_common" not in {r["name"] for r in con.execute("PRAGMA table_info(fleet_rules)")}:
+            con.execute("ALTER TABLE fleet_rules ADD COLUMN include_common INTEGER NOT NULL DEFAULT 0")
     def get_devices(con):
         return [dict(r) for r in con.execute("SELECT * FROM fleet_devices ORDER BY name,id")]
     def public_device(r):
@@ -59,12 +62,15 @@ def register_fleet(app,db,authorized,csrf):
         chosen=next((rules[k] for k in keys if k in rules),None)
         if not chosen:return None
         rows=[dict(r) for r in con.execute("SELECT * FROM commercials WHERE status='ready'")]
-        ads=playlist(rows,json.loads(chosen["ads"]),chosen["anchor"],clock,chosen["interval_seconds"])
+        ad_ids=json.loads(chosen["ads"])
+        if chosen["target"]!="common" and chosen["include_common"] and "common" in rules:
+            ad_ids=list(dict.fromkeys(json.loads(rules["common"]["ads"])+ad_ids))
+        ads=playlist(rows,ad_ids,chosen["anchor"],clock,chosen["interval_seconds"])
         normal=playlist(rows,json.loads(chosen["normal"]) if device["kind"]!="wall" else [],chosen["anchor"],clock,0)
         # Ads take precedence. Normal playback uses its independent wall clock;
         # after the interruption it resumes the current scheduled position.
         if ads["active"]:return ads
-        if ads["next"] and ads["next"]["started_at"]-clock<=10:return {"active":None,"next":ads["next"]}
+        if not normal["active"] and ads["next"] and (not normal["next"] or ads["next"]["started_at"]<=normal["next"]["started_at"]):return {"active":None,"next":ads["next"]}
         if normal["active"] and ads["next"] and normal["active"]["ends_at"]>ads["next"]["started_at"]:
             normal["next"]=ads["next"]
         return normal
@@ -119,6 +125,8 @@ def register_fleet(app,db,authorized,csrf):
         d=request.get_json(silent=True)
         if not isinstance(d,dict):abort(400)
         target=d.get("target");normal=d.get("normal");ads=d.get("ads");interval=d.get("interval_seconds")
+        include=d.get("include_common",False)
+        if type(include) is not bool:abort(400)
         if not isinstance(target,str) or len(target)>100 or type(interval) is not int or not 180<=interval<=14400 or any(not isinstance(x,list) or len(x)>30 or any(not valid_id(i) for i in x) or len(set(x))!=len(x) for x in (normal,ads)):abort(400)
         with closing(db()) as con,con:
             con.execute("BEGIN IMMEDIATE")
@@ -132,7 +140,7 @@ def register_fleet(app,db,authorized,csrf):
             ready={r[0] for r in con.execute("SELECT id FROM commercials WHERE status='ready'")}
             if not set(normal+ads)<=ready:abort(400)
             clock=int(time.time())+15
-            con.execute("INSERT INTO fleet_rules VALUES(?,?,?,?,?) ON CONFLICT(target) DO UPDATE SET normal=excluded.normal,ads=excluded.ads,interval_seconds=excluded.interval_seconds,anchor=excluded.anchor",(target,json.dumps(normal),json.dumps(ads),interval,clock))
+            con.execute("INSERT INTO fleet_rules VALUES(?,?,?,?,?,?) ON CONFLICT(target) DO UPDATE SET normal=excluded.normal,ads=excluded.ads,interval_seconds=excluded.interval_seconds,anchor=excluded.anchor,include_common=excluded.include_common",(target,json.dumps(normal),json.dumps(ads),interval,clock,int(include)))
         return jsonify(ok=True)
     @app.delete("/api/fleet/rules")
     def fleet_rule_delete():
@@ -148,3 +156,11 @@ def register_fleet(app,db,authorized,csrf):
             r=con.execute("SELECT * FROM fleet_devices WHERE id=?",(ident,)).fetchone()
             if not r or not r["approved"] or r["kind"]!="standalone" or output not in {o["id"] for o in json.loads(r["outputs"])}:abort(404)
             return jsonify(manifest=resolved(con,r,output,int(time.time())) or {"active":None,"next":None})
+
+    @app.get("/fleet-display/<ident>/<output>")
+    def fleet_display(ident,output):
+        authorized()
+        with closing(db()) as con:
+            r=con.execute("SELECT * FROM fleet_devices WHERE id=?",(ident,)).fetchone()
+            if not r or not r["approved"] or r["kind"]!="standalone" or output not in {o["id"] for o in json.loads(r["outputs"])}:abort(404)
+        return send_from_directory(app.static_folder,"fleet-display.html")

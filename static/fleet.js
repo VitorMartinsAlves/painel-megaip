@@ -20,7 +20,7 @@ const FleetUI=(()=>{
    for(const o of d.outputs){
     const row=node("div",null,"fleet-screen");
     row.append(node("span",o.height>o.width?"▯":"▭","fleet-screen-icon"),node("span",o.name+" · "+o.width+" × "+o.height+(o.height>o.width?" · Vertical":" · Horizontal")));
-    if(d.approved&&d.kind==="standalone")row.append(button("Programar",()=>choose(d.id+"/"+o.id)));
+    if(d.approved&&d.kind==="standalone"){const link=node("a","Prévia");link.href="/fleet-display/"+d.id+"/"+o.id;link.target="_blank";link.rel="noopener";row.append(button("Programar",()=>choose(d.id+"/"+o.id)),link);}
     meta.append(row);
    }
    card.append(meta);
@@ -58,6 +58,7 @@ const FleetUI=(()=>{
   const rule=data.rules.find(r=>r.target===target);
   normal=rule?[...rule.normal]:[];ads=rule?[...rule.ads]:[];
   $("fleet-interval").value=rule?rule.interval_seconds/60:15;
+  $("fleet-common-ads").checked=rule?!!rule.include_common:target!=="common";$("fleet-common-ads").disabled=target==="common";
   $("fleet-inheritance").textContent=rule?"Regra própria publicada.":"Sem regra própria. Herda a programação do dispositivo, grupo ou comum; sem nenhuma regra, mantém o comportamento anterior.";
   $("fleet-inherit").disabled=!rule;
   dirty=false;renderTracks();
@@ -84,15 +85,15 @@ const FleetUI=(()=>{
  $("fleet-refresh").onclick=()=>refresh();
  $("fleet-add-normal").onclick=()=>add(normal);
  $("fleet-add-ads").onclick=()=>add(ads);
- $("fleet-interval").oninput=()=>{dirty=true;};
+ $("fleet-interval").oninput=$("fleet-common-ads").oninput=()=>{dirty=true;};
  $("fleet-save").onclick=async()=>{try{
-  await api("/api/fleet/rules","PUT",{target,normal,ads,interval_seconds:Number($("fleet-interval").value)*60});
+  await api("/api/fleet/rules","PUT",{target,normal,ads,include_common:target!=="common"&&$("fleet-common-ads").checked,interval_seconds:Number($("fleet-interval").value)*60});
   dirty=false;await refresh(true);tell("Programação publicada. Os players recebem a nova regra na próxima conexão.");
  }catch(e){tell(e.message);}};
  $("fleet-inherit").onclick=async()=>{if(!confirm("Remover esta regra e voltar a herdar a programação?"))return;try{await api("/api/fleet/rules","DELETE",{target});dirty=false;await refresh(true);tell("Regra removida.");}catch(e){tell(e.message);}};
  window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.returnValue="";}});
  function route(){if(pageId==="fleet"&&!$("editor").hidden)refresh();}
- setInterval(()=>{if(pageId==="fleet"&&!dirty)refresh();},10000);
+ setInterval(()=>{if(pageId==="fleet"&&!dirty&&!root.contains(document.activeElement))refresh();},10000);
  route();
  return {route};
 })();

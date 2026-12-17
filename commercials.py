@@ -101,7 +101,7 @@ def register_commercials(app, db, folder, authorized, csrf):
                 output = root / (ident + ".mp4")
                 try:
                     probe = subprocess.run(["ffprobe","-v","error","-protocol_whitelist","file,pipe",
-                        "-show_entries","format=duration:stream=codec_type,width,height","-of","json",str(source)],
+                        "-show_entries","format=duration:stream=codec_type,codec_name,width,height","-of","json",str(source)],
                         capture_output=True,check=True,timeout=30)
                     data = json.loads(probe.stdout)
                     image = r["kind"] == "image"
@@ -111,9 +111,9 @@ def register_commercials(app, db, folder, authorized, csrf):
                         raise ValueError("Envie um vídeo com duração de 1 a 120 segundos.")
                     if streams[0]["width"] * streams[0]["height"] > 7680*4320:
                         raise ValueError("Resolução de origem acima de 8K.")
-                    if image and streams[0].get("codec_type")!="video": raise ValueError("Imagem inválida.")
+                    if image and streams[0].get("codec_name") not in ("png","mjpeg"): raise ValueError("Imagem inválida.")
                     subprocess.run(["ffmpeg","-nostdin","-v","error","-y","-threads","2",
-                        "-protocol_whitelist","file,pipe",*(["-f","image2","-loop","1"] if image else []),"-i",str(source),"-map","0:v:0","-an","-sn","-dn",
+                        "-protocol_whitelist","file,pipe",*(["-f","image2","-c:v",streams[0]["codec_name"],"-loop","1"] if image else []),"-i",str(source),"-map","0:v:0","-an","-sn","-dn",
                         "-map_metadata","-1","-vf","scale=w='min(if(gte(iw,ih),1920,1080),iw)':h='min(if(gte(iw,ih),1080,1920),ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,fps=24,setsar=1",
                         "-filter_threads","1","-c:v","libx264","-threads","2","-preset","veryfast","-crf","22",
                         "-maxrate","5M","-bufsize","5M","-pix_fmt","yuv420p","-profile:v","main",

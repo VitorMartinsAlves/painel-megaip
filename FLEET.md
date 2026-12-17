@@ -3,7 +3,7 @@
 ## Arquitetura
 - Um CMS Flask/SQLite na intranet; um executável Windows por computador.
 - Identidade persistente por instalação e descoberta de saídas Windows. Aprovação administrativa antes de programação central.
-- Destinos: comum, grupo/local, dispositivo, tela individual. A regra mais específica substitui integralmente as herdadas. O videowall é um destino atômico para preservar sincronismo e os indicadores do IXC.
+- Destinos: comum, grupo/local, dispositivo, tela individual. A regra mais específica substitui as herdadas; opcionalmente inclui os comerciais comuns na sua lista. O videowall é um destino atômico para preservar sincronismo e os indicadores do IXC.
 - A biblioteca existente é reutilizada. Imagens PNG/JPEG são convertidas em clipes silenciosos de 10 segundos; vídeos verticais mantêm até 1080 × 1920. H.264 24 FPS. Nenhum streaming de tela.
 - Loop normal em monitores independentes; comerciais periódicos têm prioridade. Sem programação, logo. O videowall preserva os indicadores entre comerciais; sem regra central, usa a programação legada.
 - Identidade local em %LOCALAPPDATA%\MegaIP; não copiar esse arquivo entre PCs. Segredo armazenado como hash no servidor. HTTP da rede interna não oferece confidencialidade; usar HTTPS em redes não confiáveis.
@@ -16,7 +16,9 @@
 5. Remover regra própria restaura herança. Para não reproduzir conteúdo herdado, publicar uma regra vazia.
 
 ## Limitações e validação
-- Não são capturas físicas. O videowall permanece com sua prévia existente.
+- Não são capturas físicas. O videowall permanece com sua prévia existente. Cada saída independente tem uma página de prévia autenticada, proporcional ao conteúdo publicado.
 - A reprodução de mídias independentes usa um renderer por saída, com cache separado e sem exigir WebView2. Não usar muitas saídas independentes no PC fraco do videowall.
 - Os clipes ficam limitados a 120 segundos; imagens a 10 segundos. A troca de clipes pode mostrar a logo durante inicialização. Sem rede, a programação permanece válida por até 45 segundos desde o último check-in; após isso, logo ou programação legada. Ainda não há calendário por dia/horário ou reprodução offline prolongada. 
 - Referências: https://www.screenly.io/docs/playlists/overview/what-a-playlist-is/ e https://xibosignage.com/training .
+
+O frontend reutiliza o PNG branco anteriormente incorporado ao projeto, sem redesenho da marca. O asset original tem resolução limitada. Backups existentes são de indicadores, não incluem regras e cadastro da frota; faça backup do volume completo.
