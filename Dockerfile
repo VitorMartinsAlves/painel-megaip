@@ -5,11 +5,11 @@ COPY windows/VideoRenderer.cpp windows/WallLayout.h ./
 RUN i686-w64-mingw32-g++ -std=c++17 -O2 -static -s -municode -mwindows -o MegaIP.VideoRenderer.exe VideoRenderer.cpp -ld3d11 -ldxgi -ldcomp -lmfplat -lmfuuid -lole32 -loleaut32 -lshlwapi -luuid -lgdi32
 
 FROM debian:bookworm-slim AS player-build
-RUN apt-get update && apt-get install -y --no-install-recommends mono-mcs libmono-system-windows-forms4.0-cil libmono-system-web-extensions4.0-cil && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends mono-devel && rm -rf /var/lib/apt/lists/*
 WORKDIR /build
 COPY windows/Player.cs windows/Updater.cs windows/Commercials.cs windows/Performance.cs windows/Fleet.cs ./
 COPY --from=native-build /native/MegaIP.VideoRenderer.exe ./
-RUN mcs -resource:MegaIP.VideoRenderer.exe,MegaIP.VideoRenderer.exe -target:winexe -optimize+ -platform:anycpu -out:MegaIP.Player.exe -r:System.dll -r:System.Core.dll -r:System.Drawing.dll -r:System.Windows.Forms.dll -r:System.Web.Extensions.dll Player.cs Updater.cs Commercials.cs Performance.cs Fleet.cs
+RUN test -f /usr/lib/mono/4.5-api/mscorlib.dll && mcs -sdk:4.5 -warnaserror:8001 -resource:MegaIP.VideoRenderer.exe,MegaIP.VideoRenderer.exe -target:winexe -optimize+ -platform:anycpu -out:MegaIP.Player.exe -r:System.dll -r:System.Core.dll -r:System.Drawing.dll -r:System.Windows.Forms.dll -r:System.Web.Extensions.dll Player.cs Updater.cs Commercials.cs Performance.cs Fleet.cs
 
 FROM python:3.12-slim
 WORKDIR /app
