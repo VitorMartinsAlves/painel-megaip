@@ -95,3 +95,64 @@ def register_diagnostics(app, authorized):
                     for entry in sorted(reports.values(),key=lambda entry:entry["received_at"],reverse=True)
                     if now-entry["received_at"]<=EXPIRE]
         return jsonify(clients=result,stale_after_seconds=STALE)
+
+# Persistent, bounded event history, separate from indicators and live metrics.
+def register_events(app, db, authorized):
+    from contextlib import closing
+    max_events = 3000
+    ttl = 7 * 86400
+    levels = ("info", "warn", "error")
+    components = ("player", "installer", "network", "schedule", "renderer", "download", "updater", "topology")
+    rates = {}
+    lock = threading.Lock()
+    with closing(db()) as con, con:
+        con.execute("""CREATE TABLE IF NOT EXISTS player_events (
+            seq INTEGER PRIMARY KEY, id TEXT UNIQUE NOT NULL, received_at INTEGER NOT NULL,
+            at INTEGER NOT NULL, client TEXT NOT NULL, source TEXT NOT NULL,
+            level TEXT NOT NULL, component TEXT NOT NULL, message TEXT NOT NULL)""")
+
+    def prune(con, now):
+        con.execute("DELETE FROM player_events WHERE received_at < ?", (now-ttl,))
+        con.execute("DELETE FROM player_events WHERE seq <= (SELECT seq FROM player_events ORDER BY seq DESC LIMIT 1 OFFSET ?)", (max_events,))
+
+    @app.post("/api/player/events")
+    def post_player_events():
+        source = local_address(request.remote_addr)
+        if not source:
+            abort(403)
+        if request.content_length is None or not 0 < request.content_length <= 24576:
+            abort(413)
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or set(data) != {"client", "events"}:
+            abort(400)
+        client, events = data["client"], data["events"]
+        if not isinstance(client, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", client) or not isinstance(events, list) or not 1 <= len(events) <= 20:
+            abort(400)
+        now = int(clock())
+        rows = []
+        for event in events:
+            if not isinstance(event, dict) or set(event) != {"id", "at", "level", "component", "message"}:
+                abort(400)
+            uid, at, level, component, message = (event[k] for k in ("id","at","level","component","message"))
+            if not isinstance(uid, str) or not re.fullmatch(r"[0-9a-f]{32}", uid) or type(at) is not int or not 0 <= at <= 4102444800 or level not in levels or component not in components or not isinstance(message, str) or not 1 <= len(message) <= 500:
+                abort(400)
+            message = re.sub(r"[\x00-\x1f\x7f]", " ", message)
+            rows.append((uid, now, at, client, source, level, component, message))
+        with lock:
+            if now-rates.get(source, -100) < 2:
+                return "", 429
+            if len(rates) >= 64:
+                rates.pop(min(rates, key=rates.get))
+            rates[source] = now
+        with closing(db()) as con, con:
+            con.executemany("INSERT OR IGNORE INTO player_events(id,received_at,at,client,source,level,component,message) VALUES (?,?,?,?,?,?,?,?)", rows)
+            prune(con, now)
+        return "", 204
+
+    @app.get("/api/player/events")
+    def get_player_events():
+        authorized()
+        now = int(clock())
+        with closing(db()) as con:
+            events = con.execute("SELECT * FROM player_events WHERE received_at >= ? ORDER BY seq DESC LIMIT 300", (now-ttl,)).fetchall()
+        return jsonify(events=[dict(row) for row in events], retention_days=7, max_events=max_events)

@@ -93,7 +93,7 @@ namespace MegaIP {
                     if(probe.ExitCode!=0){MarkFailed(m.sha256);throw new IOException("Pré-teste recusou a atualização.");}
                 }
                 return m.sha256;
-            }catch(Exception e){Log.Write("Atualização ignorada: "+e.GetType().Name+" "+e.Message);return null;}
+            }catch(Exception e){Log.Write("Atualização ignorada: "+e.GetType().Name,"warn","updater");return null;}
         }
         // Run the current, trusted binary as a short-lived helper. It waits for the
         // current player to exit before atomically exchanging the executable.
@@ -103,7 +103,7 @@ namespace MegaIP {
                 File.Copy(Exe,Helper,true);
                 using(var process=Launch(Helper,"--apply-update "+Process.GetCurrentProcess().Id.ToString(CultureInfo.InvariantCulture)+" "+hash)){}
                 return true;
-            }catch(Exception e){Log.Write("Não foi possível iniciar atualização: "+e.GetType().Name);return false;}
+            }catch(Exception e){Log.Write("Não foi possível iniciar atualização: "+e.GetType().Name,"error","updater");return false;}
         }
         public static int Apply(int parent,string hash){
             if(!IsHex(hash,64)||!String.Equals(Application.ExecutablePath,Helper,StringComparison.OrdinalIgnoreCase))return 1;
@@ -118,14 +118,14 @@ namespace MegaIP {
                 var deadline=DateTime.UtcNow.AddSeconds(30);
                 while(DateTime.UtcNow<deadline){
                     if(File.Exists(ReadyFile)&&Equal(File.ReadAllText(ReadyFile).Trim(),hash)){
-                        Delete(ReadyFile);Delete(Failed);Log.Write("Player atualizado: "+hash.Substring(0,12));return 0;
+                        Delete(ReadyFile);Delete(Failed);Log.Write("Player atualizado: "+hash.Substring(0,12),"info","updater");return 0;
                     }
                     if(child.HasExited)break;
                     Thread.Sleep(250);
                 }
                 throw new IOException("Novo player não confirmou inicialização.");
             }catch(Exception e){
-                Log.Write("Atualização não concluída: "+e.GetType().Name+" "+e.Message);
+                Log.Write("Atualização não concluída: "+e.GetType().Name,"error","updater");
                 MarkFailed(hash);
                 try{
                     if(child!=null&&!child.HasExited){child.Kill();if(!child.WaitForExit(10000))throw new IOException("Novo processo não encerrou.");}
@@ -135,7 +135,7 @@ namespace MegaIP {
                     try{using(var old=Process.GetProcessById(parent))running=!old.HasExited;}catch(ArgumentException){}
                     if(!running)using(var old=Launch(Exe,"")){}
                     Log.Write("Versão anterior preservada.");
-                }catch(Exception rollback){Log.Write("Falha de recuperação: "+rollback.GetType().Name);}
+                }catch(Exception rollback){Log.Write("Falha de recuperação: "+rollback.GetType().Name,"error","updater");}
                 return 1;
             }finally{if(child!=null)child.Dispose();try{Delete(ReadyFile);}catch{}}
         }

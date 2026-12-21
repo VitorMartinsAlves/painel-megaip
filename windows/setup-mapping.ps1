@@ -1,4 +1,4 @@
-# Pure geometry mapping. No display configuration is changed.
+﻿# Pure geometry mapping. No display configuration is changed.
 function Get-MegaIPMapping {
     param([Parameter(Mandatory=$true)][object[]]$Screens)
     if ($Screens.Count -ne 13) { throw "Esperadas 13 saídas independentes; detectadas $($Screens.Count). Nenhuma configuração de vídeo será modificada." }
@@ -28,7 +28,12 @@ function Get-MegaIPMapping {
         }
     }
     $right = ($small | ForEach-Object { $_.Bounds.Right } | Measure-Object -Maximum).Maximum
-    if ($large[0].Bounds.X -lt $right-10) { throw 'Tela 4K não está à direita da grade.' }
+    $left = ($small | ForEach-Object { $_.Bounds.X } | Measure-Object -Minimum).Minimum
+    $top = ($small | ForEach-Object { $_.Bounds.Y } | Measure-Object -Minimum).Minimum
+    $big = $large[0].Bounds
+    $above = ([Math]::Abs($big.Bottom-$top) -le 216) -and ([Math]::Abs(($big.X+$big.Width/2)-(($left+$right)/2)) -le 192)
+    $legacy = $big.X -ge ($right-10)
+    if (!$above -and !$legacy) { throw 'Tela 4K deve estar centralizada acima da grade ou na disposicao legada a direita.' }
     return $mapping
 }
 

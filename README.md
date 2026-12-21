@@ -140,3 +140,22 @@ A interface /admin possui seis áreas acessíveis pelo menu lateral (menu horizo
 ## Diagnóstico dos telões
 
 A administração exibe telemetria de CPU, memória, conexões e estado do player. A reprodução de vídeo tem watchdog e retorna aos indicadores se falhar. Consulte [COMMERCIALS.md](COMMERCIALS.md) para validar o desempenho real.
+
+### Diagnóstico do telão e novo layout
+
+O instalador reconhece a disposição de 13 saídas: painel 01 (4K) centralizado acima da grade, ou a disposição legada à direita. Mantém as resoluções e coordenadas do Windows; a grade é mapeada de cima para baixo:
+
+```
+       [       01       ]
+[04] [08] [09] [06]
+[05] [10] [07] [12]
+[03] [02] [11] [13]
+```
+
+Para recalcular o mapeamento salvo ao trocar a disposição, feche o player com ESC e execute na pasta do pacote atualizado:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1 -Remap
+```
+
+Em **Diagnóstico > Eventos e logs**, a TI pode filtrar por computador, gravidade ou texto, e exportar o histórico exibido. O player envia até 10 eventos por lote a cada 15 segundos, somente quando há eventos pendentes; não transmite quadros, mídias ou credenciais. O servidor guarda até 3.000 eventos recentes por até 7 dias. A janela mostra os 300 últimos. Com a rede indisponível, os eventos pendentes ficam em memória (até 128) e os arquivos locais são limitados em `%LOCALAPPDATA%\MegaIP\player.log` e `setup.log`. Se o computador ou processo parar abruptamente, consulte esses arquivos locais também. Instale o pacote atualizado completo e atualize o servidor antes de testar a coleta de eventos.

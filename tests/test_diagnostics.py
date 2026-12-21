@@ -53,3 +53,26 @@ class DiagnosticsTests(unittest.TestCase):
         for i,status in enumerate(("no-program","waiting","downloading","cache-error","invalid-media","unknown","playing")):
             with patch("diagnostics.clock",return_value=1800000000+i*3):
                 self.assertEqual(self.client.post(url,json={**REPORT,"video_status":status,"video_frames":1500000}).status_code,204)
+
+    def test_event_history(self):
+        url="/api/player/events"
+        event={"id":"a"*32,"at":1800000000,"level":"error","component":"renderer","message":"exit-80004005"}
+        body={"client":"WALL-PC","events":[event]}
+        self.assertEqual(self.client.get(url).status_code,401)
+        self.assertEqual(self.client.post(url,json=body,environ_overrides={"REMOTE_ADDR":"8.8.8.8"}).status_code,403)
+        with patch("diagnostics.clock",return_value=1800000000):
+            self.assertEqual(self.client.post(url,json={"client":"WALL-PC","events":[{**event,"message":"a"*501}]}).status_code,400)
+            self.assertEqual(self.client.post(url,json=body).status_code,204)
+            self.assertEqual(self.client.post(url,json=body).status_code,429)
+        with patch("diagnostics.clock",return_value=1800000003):
+            self.assertEqual(self.client.post(url,json=body).status_code,204)
+            self.login()
+            result=self.client.get(url).json["events"]
+            self.assertEqual(len(result),1)
+            self.assertEqual(result[0]["message"],event["message"])
+            recreated=create_app(self.tmp.name,"diagnostics-test-password").test_client()
+            token=recreated.get("/api/session").json["csrf"]
+            recreated.post("/api/login",json={"password":"diagnostics-test-password"},headers={"X-CSRF-Token":token})
+            self.assertEqual(len(recreated.get(url).json["events"]),1)
+        with patch("diagnostics.clock",return_value=1800000000+8*86400):
+            self.assertEqual(self.client.get(url).json["events"],[])
