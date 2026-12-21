@@ -21,6 +21,11 @@ $bad[0].Bounds = New-Object System.Drawing.Rectangle -ArgumentList -12000,0,3840
 $failed = $false
 try { Get-MegaIPMapping -Screens $bad | Out-Null } catch { $failed = $true }
 if (!$failed) { throw 'Accepted unexpected layout' }
+$above = @($screens | Where-Object { $_.DeviceName -ne 'BIG' })
+$above += Make-Screen 'BIG' -5760 -4320 3840 2160
+$m = Get-MegaIPMapping -Screens $above
+if ($m.Count -ne 13 -or $m['BIG'] -ne 1) { throw 'Centered 4K mapping failed' }
+for ($i=0;$i -lt 12;$i++) { if ($m["OUTPUT-$i"] -ne $ids[$i]) { throw "Wrong centered layout position $i" } }
 Write-Host 'Automatic mapping tests passed'
 
 $dir = Join-Path ([System.IO.Path]::GetTempPath()) ("megaip-config-" + [Guid]::NewGuid().ToString("N"))

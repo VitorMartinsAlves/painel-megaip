@@ -28,3 +28,12 @@
 .playlist-summary{justify-content:space-between;border-top:1px solid var(--border);padding-top:12px}
 .playlist-summary span{display:flex;align-items:center;gap:6px}
 .sequence-example>span{background:#eff4f0;padding:6px 9px;border-radius:5px;color:#395a45;font-weight:600}
+.event-actions{display:flex;flex-wrap:wrap;gap:8px}
+.event-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) minmax(0,2fr);gap:12px}
+.event-filters label{display:flex;flex-direction:column;gap:6px}
+.event-list{max-height:420px;overflow:auto;border:1px solid var(--line,#d9e0db);border-radius:8px}
+.event-row{display:grid;grid-template-columns:145px minmax(0,1fr);gap:12px;padding:12px 14px;border-bottom:1px solid var(--line,#d9e0db)}
+.event-row:last-child{border-bottom:0}
+.event-row small{display:block;color:var(--muted,#647067);margin-top:5px;font-size:12px}
+.event-row p{margin:5px 0;overflow-wrap:anywhere}
+@media(max-width:720px){.event-filters{grid-template-columns:1fr}.event-row{grid-template-columns:1fr}}

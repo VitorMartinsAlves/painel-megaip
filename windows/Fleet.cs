@@ -42,7 +42,7 @@ namespace MegaIP {
                 File.WriteAllText(path,Protocol.Json(identity));
             }
             worker.DoWork+=(s,e)=>e.Result=Check((Checkin)e.Argument);
-            worker.RunWorkerCompleted+=(s,e)=>{if(e.Error==null&&e.Result!=null){reply=(FleetReply)e.Result;last=DateTime.UtcNow;}else if(e.Error!=null)Log.Write("Fleet check-in: "+e.Error.GetType().Name);};
+            worker.RunWorkerCompleted+=(s,e)=>{if(e.Error==null&&e.Result!=null){reply=(FleetReply)e.Result;last=DateTime.UtcNow;}else if(e.Error!=null)Log.Write("Fleet check-in: "+e.Error.GetType().Name,"warn","network");};
         }
         FleetReply Check(Checkin check){
             var req=(HttpWebRequest)WebRequest.Create(server+"/api/fleet/checkin");
@@ -90,7 +90,7 @@ namespace MegaIP {
             this.config=config;allowUpdates=updates;this.ready=ready;link=new FleetLink(config.server,"standalone");
             updater.DoWork+=(s,e)=>e.Result=Updater.Check(config.server);
             updater.RunWorkerCompleted+=(s,e)=>{if(!closing&&e.Error==null)pendingUpdate=e.Result as string;};
-            timer.Tick+=(s,e)=>{try{Tick();}catch(Exception ex){Log.Write("Falha no ciclo independente: "+ex.GetType().Name+" "+ex.Message);}};timer.Start();
+            timer.Tick+=(s,e)=>{try{Tick();}catch(Exception ex){Log.Write("Falha no ciclo independente: "+ex.GetType().Name,"error","player");}};timer.Start();
         }
         void Scan(){
             var live=Screen.AllScreens.Take(16).ToDictionary(x=>x.DeviceName);
@@ -108,11 +108,12 @@ namespace MegaIP {
         }
         void Tick(){
             if(closing)return;
+            Log.Flush(config.server);
             if(DateTime.UtcNow>=nextScan){nextScan=DateTime.UtcNow.AddSeconds(3);Scan();}
             link.Poll(outputs.Values.Select(o=>o.Info).ToArray(),outputs.Values.ToDictionary(o=>o.Info.id,o=>o.Player.Report()));
             foreach(var o in outputs.Values){
                 CommercialManifest m;link.TryManifest(o.Info.id,out m);
-                try{o.Player.Tick(m,false,new[]{new CommercialScreen(0,o.Bounds)});}catch(Exception ex){Log.Write("Falha na saída "+o.Info.name+": "+ex.GetType().Name+" "+ex.Message);o.Player.Stop();}
+                try{o.Player.Tick(m,false,new[]{new CommercialScreen(0,o.Bounds)});}catch(Exception ex){Log.Write("Falha na saída "+o.Info.name+": "+ex.GetType().Name,"error","renderer");o.Player.Stop();}
             }
             if(ready!=null){var signal=ready;ready=null;signal();}
             if(pendingUpdate!=null){var h=pendingUpdate;pendingUpdate=null;if(Updater.Begin(h)){Quit("atualização automática");return;}}

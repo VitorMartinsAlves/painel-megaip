@@ -48,14 +48,61 @@ namespace MegaIP {
         public string json {get;set;}
     }
     static class Log {
+        sealed class Event {
+            public string id {get;set;} public long at {get;set;} public string level {get;set;}
+            public string component {get;set;} public string message {get;set;}
+        }
         static readonly object Gate=new object();
-        public static void Write(string message) {
+        static readonly List<Event> Pending=new List<Event>();
+        static readonly Dictionary<string,DateTime> Recent=new Dictionary<string,DateTime>();
+        static DateTime nextFlush=DateTime.MinValue;
+        static bool sending;
+        public static void Write(string message,string level="info",string component="player") {
             try { lock(Gate) {
+                message=(message??"").Replace('\r',' ').Replace('\n',' ').Replace('\t',' ');
+                if(message.Length>500)message=message.Substring(0,500);
+                if(message.Length==0)return;
+                var now=DateTime.UtcNow;
+                string key=level+component+message;
+                DateTime last;
+                if(Recent.TryGetValue(key,out last)&&(now-last).TotalSeconds<30)return;
+                if(Recent.Count>=128)Recent.Clear();
+                Recent[key]=now;
+                if(Pending.Count>=128)Pending.RemoveAt(0);
+                Pending.Add(new Event{id=Guid.NewGuid().ToString("N"),at=(long)Commercial.Now(),level=level,component=component,message=message});
                 string dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MegaIP");
                 Directory.CreateDirectory(dir);string path=Path.Combine(dir,"player.log");
                 if(File.Exists(path)&&new FileInfo(path).Length>131072)File.Delete(path);
-                File.AppendAllText(path,DateTime.Now.ToString("s")+" "+message+Environment.NewLine,Encoding.UTF8);
+                File.AppendAllText(path,DateTime.Now.ToString("s")+" ["+level+"/"+component+"] "+message+Environment.NewLine,Encoding.UTF8);
             }}catch{}
+        }
+        // No networking on the display thread; at most one small batch every 15 seconds.
+        public static void Flush(string server) {
+            Event[] batch;
+            lock(Gate){
+                if(sending||Pending.Count==0||DateTime.UtcNow<nextFlush)return;
+                nextFlush=DateTime.UtcNow.AddSeconds(15);sending=true;
+                batch=Pending.Take(10).ToArray();
+            }
+            System.Threading.ThreadPool.QueueUserWorkItem(_=>{
+                bool sent=false;
+                try{
+                    var req=(HttpWebRequest)WebRequest.Create(server+"/api/player/events");
+                    req.Method="POST";req.ContentType="application/json";req.Proxy=null;req.AllowAutoRedirect=false;
+                    req.Timeout=2000;req.ReadWriteTimeout=2000;
+                    byte[] bytes=Encoding.UTF8.GetBytes(Protocol.Json(new {client=Environment.MachineName,events=batch}));
+                    req.ContentLength=bytes.Length;
+                    using(var deadline=new System.Threading.Timer(x=>{try{req.Abort();}catch{}},null,3000,System.Threading.Timeout.Infinite)){
+                        using(var stream=req.GetRequestStream())stream.Write(bytes,0,bytes.Length);
+                        using(var res=(HttpWebResponse)req.GetResponse())sent=res.StatusCode==HttpStatusCode.NoContent;
+                    }
+                }catch{}finally{
+                    lock(Gate){
+                        if(sent)foreach(var item in batch)Pending.Remove(item);
+                        sending=false;
+                    }
+                }
+            });
         }
     }
     static class Protocol {
@@ -468,7 +515,7 @@ namespace MegaIP {
                 var next=this.fetch(config.server);
                 // Avoid JSON parsing, disk writes and per-panel signatures on identical responses.
                 Snapshot snapshot=next==raw?null:Protocol.Decode(next);
-                if(next!=cachedRaw)try{Protocol.SaveCache(cachePath,config.server,next);cachedRaw=next;}catch(Exception ex){Log.Write("Cache: "+ex.GetType().Name);}
+                if(next!=cachedRaw)try{Protocol.SaveCache(cachePath,config.server,next);cachedRaw=next;}catch(Exception ex){Log.Write("Cache: "+ex.GetType().Name,"warn","download");}
                 e.Result=new Tuple<string,Snapshot>(next,snapshot);
             };
             worker.RunWorkerCompleted+=(s,e)=>{
@@ -476,12 +523,12 @@ namespace MegaIP {
                 bool wasOffline=offline,changed=false;
                 if(e.Error!=null){
                     offline=true;
-                    if(!reportedNetwork||!wasOffline)Log.Write("Servidor indisponível: "+e.Error.GetType().Name);
+                    if(!reportedNetwork||!wasOffline)Log.Write("Servidor indisponível: "+e.Error.GetType().Name,"error","network");
                 }else{
                     var result=(Tuple<string,Snapshot>)e.Result;
                     if(result.Item2!=null){raw=result.Item1;state=result.Item2;changed=true;}
                     offline=false;
-                    if(!reportedNetwork||wasOffline)Log.Write("Servidor conectado.");
+                    if(!reportedNetwork||wasOffline)Log.Write("Servidor conectado.","info","network");
                 }
                 reportedNetwork=true;
                 if(changed||offline!=wasOffline)foreach(var f in forms.Values)f.Apply(state,offline);
@@ -500,6 +547,7 @@ namespace MegaIP {
                 bool continuous=manifest!=null&&(manifest.queue!=null||(manifest.active!=null&&manifest.active.loop)||(manifest.next!=null&&manifest.next.loop));
                 timer.Interval=identify?2000:(continuous?Math.Min(config.interval_seconds,5):config.interval_seconds)*1000;
                 RefreshScreens();Poll();
+                if(!identify&&fleet!=null)Log.Flush(config.server);
                 if(fleet!=null)fleet.Poll(forms.Select(x=>FleetOutput.Make(x.Key,x.Value.Bounds)).ToArray(),new Dictionary<string,FleetReport>{{"wall",commercials.Report()}});
                 if(!identify&&DateTime.UtcNow>=nextDiagnostics)ReportPerformance();
                 if(this.ready!=null){var signal=this.ready;this.ready=null;signal();}
@@ -512,7 +560,9 @@ namespace MegaIP {
         }
         void ReportPerformance(){
             nextDiagnostics=DateTime.UtcNow.AddSeconds(10);meter.Sample();
+            bool wasLowMemory=lowMemory;
             if(meter.Available>=0){if(meter.Available<192)lowMemory=true;else if(meter.Available>=384)lowMemory=false;}
+            if(wasLowMemory!=lowMemory)Log.Write("Proteção de memória "+(lowMemory?"ativada":"desativada")+"; RAM disponível="+meter.Available+" MB",lowMemory?"warn":"info","player");
             var r=meter.Report();r.configured=config.monitors.Count;r.connected=forms.Count;r.panels=forms.Values.Select(f=>f.Panel).OrderBy(x=>x).ToArray();
             r.pixels=forms.Values.Sum(f=>(long)f.ClientSize.Width*f.ClientSize.Height);
             r.mode=offline?"offline":lowMemory?"protected":commercials.Showing?"campaign":CampaignRunning()?"transition":"indicators";
@@ -540,7 +590,7 @@ namespace MegaIP {
             if(changed){
                 if(commercials!=null)commercials.Stop();
                 topology=signature;
-                Log.Write("Topologia: "+signature);
+                Log.Write("Topologia: "+signature,"info","topology");
             }
             // Preserve existing windows whose monitor and bounds are unchanged.
             var live=screens.ToDictionary(s=>s.DeviceName);
@@ -560,7 +610,7 @@ namespace MegaIP {
             }
             if(changed&&!identify){
                 var missing=config.monitors.Keys.Where(name=>!forms.ContainsKey(name)).ToArray();
-                if(missing.Length>0)Log.Write("Saídas mapeadas ausentes: "+String.Join(", ",missing));
+                if(missing.Length>0)Log.Write("Saídas mapeadas ausentes: "+String.Join(", ",missing),"warn","topology");
             }
         }
         internal PanelForm TestWindow(string name){return forms[name];}
@@ -743,7 +793,7 @@ namespace MegaIP {
                     if(args.Length==2&&args[0]=="--update-ready")ready=()=>Updater.Ready(args[1]);
                     try{if(!identify&&config.mode=="standalone")Application.Run(new StandaloneWall(config,index<0&&(config.auto_update??true),ready));else Application.Run(new Wall(config,identify,cache,allowUpdates:!identify&&index<0&&(config.auto_update??true),ready:ready));Log.Write("Player encerrado normalmente.");return 0;}
                     finally{if(awake)SetThreadExecutionState(ES_CONTINUOUS);}
-                }catch(Exception e){Log.Write("Falha fatal: "+e);MessageBox.Show(e.Message,"Painel Mega IP",MessageBoxButtons.OK,MessageBoxIcon.Error);return 1;}
+                }catch(Exception e){Log.Write("Falha fatal: "+e.GetType().Name,"error","player");MessageBox.Show(e.Message,"Painel Mega IP",MessageBoxButtons.OK,MessageBoxIcon.Error);return 1;}
             }
         }
     }

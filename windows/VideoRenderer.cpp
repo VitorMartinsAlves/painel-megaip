@@ -125,6 +125,7 @@ struct Media{
     ComPtr<IMFMediaEngine> engine;
     ~Media(){if(engine)engine->Shutdown();}
 };
+static const char* stage="configuration";
 static int run(){
     auto clip=env(L"MEGA_VIDEO"),beat=env(L"MEGA_HEARTBEAT");
     // Older callers (and the ordinary wall playback smoke test) may omit
@@ -141,12 +142,14 @@ static int run(){
     typedef BOOL(WINAPI *Dpi)(HANDLE);
     auto dpi=reinterpret_cast<Dpi>(GetProcAddress(user,"SetProcessDpiAwarenessContext"));
     if(!dpi||!dpi(reinterpret_cast<HANDLE>(-4)))SetProcessDPIAware();
+    stage="media-foundation";
     Runtime runtime;
     check(CoInitializeEx(nullptr,COINIT_MULTITHREADED));runtime.com=true;
     check(MFStartup(MF_VERSION));runtime.mf=true;
     ComPtr<ID3D11Device> device;ComPtr<ID3D11DeviceContext> context;
     D3D_FEATURE_LEVEL level;
     // Never use WARP/software D3D: it is unsuitable for this wall.
+    stage="hardware-d3d11";
     check(D3D11CreateDevice(nullptr,D3D_DRIVER_TYPE_HARDWARE,nullptr,
         D3D11_CREATE_DEVICE_BGRA_SUPPORT|D3D11_CREATE_DEVICE_VIDEO_SUPPORT,
         nullptr,0,D3D11_SDK_VERSION,device.GetAddressOf(),&level,context.GetAddressOf()));
@@ -155,6 +158,7 @@ static int run(){
     ComPtr<IDXGIDevice1> dxgi1;if(SUCCEEDED(dxgi.As(&dxgi1)))dxgi1->SetMaximumFrameLatency(1);
     ComPtr<IDXGIAdapter> adapter;check(dxgi->GetAdapter(adapter.GetAddressOf()));
     ComPtr<IDXGIFactory2> factory;check(adapter->GetParent(IID_PPV_ARGS(factory.GetAddressOf())));
+    stage="direct-composition";
     ComPtr<IDCompositionDevice> composition;check(DCompositionCreateDevice(dxgi.Get(),IID_PPV_ARGS(composition.GetAddressOf())));
     const bool single=screens[0].panel==0;
     const bool portrait=single&&(screens[0].bounds.bottom-screens[0].bounds.top>screens[0].bounds.right-screens[0].bounds.left);
@@ -166,6 +170,7 @@ static int run(){
     desc.SwapEffect=DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;desc.AlphaMode=DXGI_ALPHA_MODE_IGNORE;
     ComPtr<IDXGISwapChain1> chain;
     check(factory->CreateSwapChainForComposition(device.Get(),&desc,nullptr,chain.GetAddressOf()));
+    stage="screen-windows";
     WNDCLASSW cls{};cls.lpfnWndProc=windowProc;cls.hInstance=GetModuleHandleW(nullptr);
     cls.lpszClassName=L"MegaIPSharedVideo";
     if(!RegisterClassW(&cls))throw HRESULT_FROM_WIN32(GetLastError());
@@ -181,6 +186,7 @@ static int run(){
         check(w.target->SetRoot(w.visual.Get()));
     }
     check(composition->Commit());
+    stage="media-engine";
     UINT token=0;ComPtr<IMFDXGIDeviceManager> manager;
     check(MFCreateDXGIDeviceManager(&token,manager.GetAddressOf()));check(manager->ResetDevice(device.Get(),token));
     ComPtr<Notify> notify;notify.Attach(new Notify());
@@ -198,6 +204,7 @@ static int run(){
     check(UrlCreateFromPathW(clip.c_str(),url,&length,0));
     BSTR source=SysAllocString(url);if(!source)throw E_OUTOFMEMORY;
     HRESULT set=media.engine->SetSource(source);SysFreeString(source);check(set);
+    stage="media-source-ready";
     const double init=utc();
     while(!notify->ready&&!notify->failed&&parent.alive()&&!quit&&(loop||utc()<end)&&utc()-init<8){
         pump();MsgWaitForMultipleObjectsEx(1,&parent.handle,15,QS_ALLINPUT,MWMO_INPUTAVAILABLE);
@@ -205,6 +212,7 @@ static int run(){
     if(!notify->ready||notify->failed||!parent.alive()||quit)return 3;
     DWORD vw=0,vh=0;check(media.engine->GetNativeVideoSize(&vw,&vh));
     if(!vw||!vh||vw>1920||vh>1920)return 3;
+    stage="screen-transform";
     const double scale=std::min(double(width)/vw,double(height)/vh);
     const LONG dw=LONG(vw*scale+.5),dh=LONG(vh*scale+.5);
     RECT dest={LONG(width-dw)/2,LONG(height-dh)/2,LONG(width+dw)/2,LONG(height+dh)/2};
@@ -226,6 +234,7 @@ static int run(){
     MFVideoNormalizedRect sourceRect={0,0,1,1};MFARGB black={0,0,0,255};
     // Prewarm before the slot, but never obscure indicators until a frame has
     // actually been decoded and submitted successfully.
+    stage="waiting-for-slot";
     while(parent.alive()&&!quit&&utc()<start){
         pump();MsgWaitForMultipleObjectsEx(1,&parent.handle,15,QS_ALLINPUT,MWMO_INPUTAVAILABLE);
     }
@@ -238,8 +247,10 @@ static int run(){
         if(!std::isfinite(duration)||duration<=0)duration=end-start;
         offset=std::fmod(offset,duration);
     }
+    stage="seek-and-play";
     if(offset>.20){check(media.engine->SetCurrentTime(offset));}
     check(media.engine->Play());
+    stage="playback";
     unsigned frames=0,skipped=0,windowFrames=0,badSeconds=0;bool shown=false;
     double lastFrame=utc(),lastReport=lastFrame,first=lastFrame;
     LONGLONG lastPts=-1;
@@ -248,7 +259,7 @@ static int run(){
         const double now=utc();
         // Global physical-memory guard; do not fight paging during a commercial.
         MEMORYSTATUSEX mem{};mem.dwLength=sizeof(mem);
-        if(GlobalMemoryStatusEx(&mem)&&mem.ullAvailPhys<128ULL*1024*1024)return 4;
+        if(GlobalMemoryStatusEx(&mem)&&mem.ullAvailPhys<128ULL*1024*1024){stage="low-physical-memory";return 4;}
         LONGLONG pts=0;
         HRESULT tick=media.engine->OnVideoStreamTick(&pts);
         if(FAILED(tick))throw tick;
@@ -275,14 +286,14 @@ static int run(){
                 }
             }
         }
-        if(now-lastFrame>5)return 5;
+        if(now-lastFrame>5){stage="no-frames-for-5s";return 5;}
         if(shown&&now-lastReport>=1.0){
             double fps=windowFrames/(now-lastReport);
             heartbeat(beat,frames,skipped,fps);
             // A severe sustained presentation deficit is safer as indicators
             // than a wall frozen in the middle of an advert. No silent 480p.
             if(now-first>3&&fps<8)++badSeconds;else badSeconds=0;
-            if(badSeconds>=3)return 5;
+            if(badSeconds>=3){stage="fps-below-8";return 5;}
             lastReport=now;windowFrames=0;
         }
         MsgWaitForMultipleObjectsEx(1,&parent.handle,8,QS_ALLINPUT,MWMO_INPUTAVAILABLE);
@@ -292,6 +303,8 @@ static int run(){
         if(elapsed>.25)heartbeat(beat,frames,skipped,windowFrames/elapsed);
         else heartbeat(beat,frames,skipped,frames/std::max(0.1,utc()-first));
     }
+    if(notify->failed)stage="media-engine-error";
+    else if(!shown)stage="no-first-frame";
     return shown&&!notify->failed?0:6;
 }
 static int probeHardware(){
@@ -312,5 +325,15 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR args,int){
     // The packaging probe deliberately has no GPU or screen dependency.
     if(args&&wcscmp(args,L"--self-test")==0)return WallLayout::test()?0:1;
     if(args&&wcscmp(args,L"--probe-hardware")==0)return probeHardware();
-    try{return run();}catch(HRESULT hr){return int(hr);}catch(...){return 1;}
+    int result=1;
+    try{result=run();}catch(HRESULT hr){result=int(hr);}catch(...){}
+    if(result!=0)try{
+        auto path=env(L"MEGA_HEARTBEAT")+L".error";
+        FILE* file=_wfopen(path.c_str(),L"wb");
+        if(file){
+            fprintf(file,"stage=%s; code=0x%08X",stage,(unsigned)result);
+            fclose(file);
+        }
+    }catch(...){}
+    return result;
 }

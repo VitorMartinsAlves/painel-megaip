@@ -59,7 +59,7 @@ namespace MegaIP {
         string desiredMedia;
         DateTime retryPlayback=DateTime.MinValue;
         int attempts;
-        string attemptKey;
+        string attemptKey, lastBlockReason;
         public FleetReport Report(){return new FleetReport{state=LastResult??"unknown",media=desiredMedia};}
         public bool Running {get{return child!=null;}}
         public CommercialPlayer(string server,string output=null){
@@ -68,8 +68,8 @@ namespace MegaIP {
             worker.DoWork+=(s,e)=>{var clip=(Commercial)e.Argument;e.Result=new KeyValuePair<string,string>(clip.sha256,Download(clip));};
             worker.RunWorkerCompleted+=(s,e)=>{
                 if(disposed)return;
-                if(e.Error!=null){LastResult="cache-error";Log.Write("Comercial cache: "+e.Error.GetType().Name);retry=DateTime.UtcNow.AddSeconds(10);return;}
-                var result=(KeyValuePair<string,string>)e.Result;verified[result.Key]=result.Value;
+                if(e.Error!=null){LastResult="cache-error";Log.Write("Falha no cache do vídeo: "+e.Error.GetType().Name+" (0x"+e.Error.HResult.ToString("X8")+")","error","download");retry=DateTime.UtcNow.AddSeconds(10);return;}
+                var result=(KeyValuePair<string,string>)e.Result;verified[result.Key]=result.Value;Log.Write("Vídeo verificado no cache: "+result.Key.Substring(0,12),"info","download");
             };
         }
         static string Hash(string path){using(var sha=SHA256.Create())using(var f=File.OpenRead(path))return BitConverter.ToString(sha.ComputeHash(f)).Replace("-","").ToLowerInvariant();}
@@ -107,6 +107,7 @@ namespace MegaIP {
             string path;
             if(verified.TryGetValue(c.sha256,out path)&&File.Exists(path))return;
             if(child==null)LastResult="downloading";
+            Log.Write("Preparando vídeo "+c.id+"; bytes="+c.size,"info","download");
             worker.RunWorkerAsync(c);
         }
         public void Tick(CommercialManifest manifest,bool offline,CommercialScreen[] screens){
@@ -123,11 +124,16 @@ namespace MegaIP {
             {
                 desiredMedia=active==null?null:active.id;
                 var key=active==null?null:active.Key;
-                if(key!=attemptKey){attemptKey=key;attempts=0;retryPlayback=DateTime.MinValue;}
+                if(key!=attemptKey){attemptKey=key;attempts=0;retryPlayback=DateTime.MinValue;Log.Write(active==null?"Nenhum vídeo ativo; aguardando programação.":"Programação: mídia "+(active.Valid(standalone)?active.id:"invalida")+"; loop="+active.loop+"; telas="+screens.Length+"; início="+active.started_at+"; fim="+active.ends_at,"info","schedule");}
                 if(active==null&&child==null)LastResult=next==null?"no-program":"waiting";
                 else if(active!=null&&!active.Valid(true))LastResult="invalid-media";
             }
             bool valid=!offline&&active!=null&&active.Valid(standalone)&&active.started_at-now<=10&&(now<active.ends_at||active.loop)&&screens.Length>0;
+            string blockReason=offline?"offline/protecao":active==null?(next==null?"sem-programacao":"aguardando-horario"):!active.Valid(standalone)?"midia-invalida":screens.Length==0?"sem-telas":active.started_at-now>10?"aguardando-horario":!valid?"horario-expirado":null;
+            if(blockReason!=lastBlockReason){
+                lastBlockReason=blockReason;
+                if(blockReason!=null)Log.Write("Reprodução não iniciada: "+blockReason,blockReason=="midia-invalida"||blockReason=="sem-telas"?"warn":"info","schedule");
+            }
             if(child!=null){
                 if(!valid||running!=active.Key){LastResult=offline?"interrupted":"finished";Stop();}
                 else {
@@ -141,7 +147,8 @@ namespace MegaIP {
                         failed=running;
                         attempts++;retryPlayback=DateTime.UtcNow.AddSeconds(attempts>=3?30:5);
                         LastResult=ExitStatus();
-                        Log.Write("Comercial encerrado: retorno aos indicadores. "+LastResult);Stop();
+                        string detail=RendererError();
+                        Log.Write("Renderer encerrou: "+LastResult+"; mídia="+(active.Valid(standalone)?active.id:"invalida")+"; loop="+active.loop+"; quadros="+Presented+"; tentativa="+attempts+detail,LastResult=="finished"&&!active.loop?"info":"error","renderer");Stop();
                     }
                     else if(Showing)ReadMetrics();
                 }
@@ -150,7 +157,7 @@ namespace MegaIP {
             if(valid&&(failed!=active.Key||(active.loop||attempts<3)&&DateTime.UtcNow>=retryPlayback)&&child==null){
                 string path;
                 if(verified.TryGetValue(active.sha256,out path)&&File.Exists(path)){
-                    try{Start(active,path,screens);}catch(Exception e){failed=active.Key;attempts++;retryPlayback=DateTime.UtcNow.AddSeconds(attempts>=3?30:5);LastResult="launch-error";Stop();Log.Write("Comercial: "+e.GetType().Name);}
+                    try{Start(active,path,screens);}catch(Exception e){failed=active.Key;attempts++;retryPlayback=DateTime.UtcNow.AddSeconds(attempts>=3?30:5);LastResult="launch-error";Stop();Log.Write("Falha ao iniciar vídeo "+active.id+": "+e.GetType().Name+" (0x"+e.HResult.ToString("X8")+")","error","renderer");}
                 }else Prepare(active);
             }
             if(next!=null&&next.Valid(standalone)&&next.started_at-now<=180&&next.started_at>=now)Prepare(next);
@@ -169,13 +176,14 @@ namespace MegaIP {
             child=Process.Start(info);
             if(child==null)throw new IOException("Cannot start media");
             running=c.Key;launchStart=c.started_at;launched=DateTime.UtcNow;FrameRate=0;Presented=Skipped=0;LastResult="starting";
+            Log.Write("Renderer iniciado: mídia="+c.id+"; loop="+c.loop+"; telas="+screens.Length,"info","renderer");
         }
         public void Stop(){
             if(child!=null){
                 try{if(!child.HasExited)child.Kill();}catch{}
                 child.Dispose();child=null;
             }
-            if(heartbeat!=null)try{File.Delete(heartbeat);File.Delete(heartbeat+".tmp");}catch{}
+            if(heartbeat!=null)try{File.Delete(heartbeat);File.Delete(heartbeat+".tmp");File.Delete(heartbeat+".error");}catch{}
             FrameRate=0;
             heartbeat=null;running=null;
         }
@@ -211,6 +219,10 @@ namespace MegaIP {
                 }finally{if(File.Exists(temp))File.Delete(temp);}
             }
         }
+        string RendererError(){
+            try{if(heartbeat!=null){var f=new FileInfo(heartbeat+".error");if(f.Exists&&f.Length<=256)return "; "+File.ReadAllText(f.FullName);}}catch{}
+            return "";
+        }
         string ExitStatus(){try{return child!=null&&child.HasExited?(child.ExitCode==0?"finished":"exit-"+child.ExitCode.ToString("X8")):"watchdog";}catch{return "unknown";}}
         // Use the classic Framework overload explicitly. Mono's default runtime
         // exposes a newer Split(char, StringSplitOptions) which is absent on
@@ -226,9 +238,10 @@ namespace MegaIP {
             try{
                 double fps;int presented,skipped;
                 if(TryMetrics(File.ReadAllText(heartbeat),out presented,out skipped,out fps)){
+                    if(LastResult!="playing")Log.Write("Primeiro quadro recebido; reprodução ativa.","info","renderer");
                     FrameRate=fps;Presented=presented;Skipped=skipped;LastResult="playing";attempts=0;failed=null;
                 }
-            }catch(Exception e){Log.Write("Falha ao ler heartbeat: "+e.GetType().Name);}
+            }catch(Exception e){Log.Write("Falha ao ler heartbeat: "+e.GetType().Name,"warn","renderer");}
         }
         internal static void TestMetrics(){
             int frames,skips;double fps;
