@@ -10,7 +10,7 @@ const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),asse
  let browser;
  try{
   for(let i=0;i<100;i++){try{if((await fetch(url+"/healthz")).ok)break}catch{}await new Promise(r=>setTimeout(r,100))}
-  browser=await chromium.launch({channel:"chrome",headless:true});
+  browser=await chromium.launch({...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{channel:"chrome"}),headless:true});
   const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];
   page.on("pageerror",e=>errors.push(e.message));
   await page.goto(url+"/admin");await page.getByLabel("Senha").fill("test-admin-password");await page.getByRole("button",{name:"Entrar",exact:true}).click();
@@ -35,11 +35,45 @@ const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),asse
   const clip=path.join(dir,"RH.mp4");
   execFileSync("ffmpeg",["-v","error","-f","lavfi","-i","testsrc2=size=180x320:rate=24","-t","3","-threads","1","-c:v","libx264","-pix_fmt","yuv420p",clip]);
   await page.getByRole("button",{name:"Adicionar mídia"}).click();
-  await page.locator('input[type="file"]').setInputFiles(clip);
-  await page.getByRole("button",{name:"Enviar 1 arquivo(s)"}).click();
-  await page.getByText("Disponível",{exact:true}).waitFor({timeout:40000});
-  await page.locator(".asset-cover img").waitFor();
+  const promo=path.join(dir,"Promo.mp4");fs.copyFileSync(clip,promo);
+  await page.locator('input[type="file"]').setInputFiles([clip,promo]);
+  await page.getByRole("button",{name:"Enviar 2 arquivo(s)"}).click();
+  await page.getByText("Disponível",{exact:true}).nth(1).waitFor({timeout:40000});
+  await page.locator(".asset-cover img").first().waitFor();
   if(screenshots)await page.screenshot({path:path.join(screenshots,"biblioteca.png"),fullPage:true});
+  // Program the fixed wall using the same ready library item.
+  await page.getByRole("link",{name:"Programação",exact:true}).click();
+  await page.getByRole("button",{name:/Só vídeos e imagens/}).click();
+  assert.equal(await page.getByRole("button",{name:"Publicar programação"}).isDisabled(),true);
+  await page.getByRole("button",{name:"Adicionar vídeos e imagens"}).click();
+  await page.getByRole("button",{name:/RH.*Conteúdo padrão/}).click();
+  await page.getByRole("button",{name:/Promo.*Conteúdo padrão/}).click();
+  await page.getByRole("button",{name:"Adicionar 2 selecionado(s)"}).click();
+  await page.getByRole("button",{name:"Mover para cima"}).nth(1).click();
+  assert.match(await page.locator(".playlist-card .track-row").first().innerText(),/Promo/);
+  await page.getByRole("button",{name:"Remover Promo"}).click();
+  if(screenshots)await page.screenshot({path:path.join(screenshots,"playlist-telao.png"),fullPage:true});
+  await page.getByRole("button",{name:"Publicar programação"}).click();
+  await page.getByText("Programação publicada. Confira o estado do player.").waitFor();
+  let wallRule=(await page.request.get(url+"/api/fleet").then(r=>r.json())).rules.find(r=>r.target==="wall-default");
+  assert.equal(wallRule.wall_mode,"media");assert.equal(wallRule.normal.length,1);
+  const wallFrame=page.frameLocator('iframe[title="Prévia publicada"]');
+  await wallFrame.locator("#shared-commercial video").waitFor({timeout:40000});
+  assert.equal(await wallFrame.locator("#shared-commercial video").evaluate(v=>v.loop),true);
+  await wallFrame.locator("#shared-commercial video").evaluate(v=>{v.dataset.loopProbe="persist"});
+  await page.waitForTimeout(5500);
+  assert.equal(await wallFrame.locator("#shared-commercial video").getAttribute("data-loop-probe"),"persist");
+  await page.getByRole("button",{name:/Indicadores e vídeos/}).click();
+  await page.getByLabel("Duração dos indicadores em segundos").fill("10");
+  await page.getByRole("button",{name:"Publicar programação"}).click();
+  await page.getByText("Programação publicada. Confira o estado do player.").waitFor();
+  wallRule=(await page.request.get(url+"/api/fleet").then(r=>r.json())).rules.find(r=>r.target==="wall-default");
+  assert.equal(wallRule.wall_mode,"mixed");assert.equal(wallRule.interval_seconds,10);
+  await page.getByRole("button",{name:/Só indicadores/}).click();
+  await page.getByRole("button",{name:"Publicar programação"}).click();
+  await page.getByText("Programação publicada. Confira o estado do player.").waitFor();
+  wallRule=(await page.request.get(url+"/api/fleet").then(r=>r.json())).rules.find(r=>r.target==="wall-default");
+  assert.equal(wallRule.wall_mode,"indicators");assert.deepEqual(wallRule.normal,[]);
   await page.getByRole("link",{name:"Telas",exact:true}).click();
   await page.getByRole("button",{name:"Editar programação"}).click();
   await page.getByRole("heading",{name:"Programação",exact:true}).waitFor();

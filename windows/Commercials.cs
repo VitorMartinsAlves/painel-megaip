@@ -19,18 +19,20 @@ namespace MegaIP {
         public int size {get;set;}
         public int duration {get;set;}
         public bool loop {get;set;}
+        public long loop_anchor {get;set;}
         public long started_at {get;set;}
         public long ends_at {get;set;}
         public static double Now(){return (DateTime.UtcNow-new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc)).TotalSeconds;}
         public bool Valid(bool standalone=false){
             return id!=null&&Regex.IsMatch(id,@"\A[0-9a-f]{32}\z")&&sha256!=null&&Regex.IsMatch(sha256,@"\A[0-9a-f]{64}\z")
-                &&size>0&&(!loop||standalone)&&size<(standalone?480:100)*1024*1024&&duration>=1&&duration<=(standalone?1800:120)&&started_at>0&&ends_at-started_at==duration;
+                &&size>0&&size<480*1024*1024&&duration>=1&&duration<=1800&&started_at>0&&ends_at-started_at==duration;
         }
-        public string Key {get{return id+(loop?":loop":":"+started_at);}}
+        public string Key {get{return id+(loop?":loop:"+loop_anchor:":"+started_at);}}
     }
     public sealed class CommercialManifest {
         public Commercial active {get;set;}
         public Commercial next {get;set;}
+        public Commercial[] queue {get;set;}
     }
     // The native renderer is embedded in the existing self-updating executable.
     sealed class CommercialScreen {
@@ -77,7 +79,7 @@ namespace MegaIP {
             try{
                 var req=(HttpWebRequest)WebRequest.Create(server+"/api/commercials/media/"+clip.id+"/"+clip.sha256);
                 req.Timeout=10000;req.ReadWriteTimeout=10000;req.Proxy=null;req.AllowAutoRedirect=false;
-                using(var deadline=new System.Threading.Timer(_=>{try{req.Abort();}catch{}},null,standalone?600000:120000,System.Threading.Timeout.Infinite))
+                using(var deadline=new System.Threading.Timer(_=>{try{req.Abort();}catch{}},null,600000,System.Threading.Timeout.Infinite))
                 using(var response=(HttpWebResponse)req.GetResponse())
                 using(var source=response.GetResponseStream())
                 using(var output=File.Create(temp)){
@@ -95,7 +97,7 @@ namespace MegaIP {
                 // opened by the renderer cannot be removed; it will be pruned next time.
                 var old=new DirectoryInfo(cache).GetFiles("*.mp4").OrderByDescending(f=>f.LastWriteTimeUtc).ToArray();
                 long totalBytes=0;
-                foreach(var f in old){totalBytes+=f.Length;if(totalBytes>(standalone?1024L:500L)*1024*1024&&f.FullName!=path)try{f.Delete();}catch{}}
+                foreach(var f in old){totalBytes+=f.Length;if(totalBytes>1024L*1024*1024&&f.FullName!=path)try{f.Delete();}catch{}}
                 return path;
             }finally{try{if(File.Exists(temp))File.Delete(temp);}catch{}}
         }
@@ -111,15 +113,20 @@ namespace MegaIP {
             double now=Commercial.Now();
             var active=manifest==null?null:manifest.active;
             var next=manifest==null?null:manifest.next;
+            if(manifest!=null&&manifest.queue!=null){
+                var clips=new[]{active,next}.Concat(manifest.queue).Where(c=>c!=null&&c.Valid(standalone)).OrderBy(c=>c.started_at).ToArray();
+                active=clips.LastOrDefault(c=>c.started_at<=now&&now<c.ends_at);
+                next=clips.FirstOrDefault(c=>c.started_at>now);
+            }
             if(next!=null&&next.Valid(standalone)&&now<next.ends_at&&((active==null||!active.Valid(standalone)||active.ends_at<=now)&&next.started_at-now<=10||next.started_at<=now&&active!=null&&next.started_at>=active.started_at))active=next;
-            if(standalone){
+            {
                 desiredMedia=active==null?null:active.id;
                 var key=active==null?null:active.Key;
                 if(key!=attemptKey){attemptKey=key;attempts=0;retryPlayback=DateTime.MinValue;}
                 if(active==null&&child==null)LastResult=next==null?"no-program":"waiting";
                 else if(active!=null&&!active.Valid(true))LastResult="invalid-media";
             }
-            bool valid=!offline&&active!=null&&active.Valid(standalone)&&active.started_at-now<=10&&(now<active.ends_at||standalone&&active.loop&&now<active.ends_at+5)&&screens.Length>0;
+            bool valid=!offline&&active!=null&&active.Valid(standalone)&&active.started_at-now<=10&&(now<active.ends_at||active.loop&&child!=null)&&screens.Length>0;
             if(child!=null){
                 if(!valid||running!=active.Key){LastResult=offline?"interrupted":"finished";Stop();}
                 else {
@@ -131,7 +138,7 @@ namespace MegaIP {
                     }catch{stalled=true;}
                     if(stalled){
                         failed=running;
-                        if(standalone){attempts++;retryPlayback=DateTime.UtcNow.AddSeconds(5);}
+                        attempts++;retryPlayback=DateTime.UtcNow.AddSeconds(5);
                         LastResult=ExitStatus();
                         Log.Write("Comercial encerrado: retorno aos indicadores. "+LastResult);Stop();
                     }
@@ -139,19 +146,19 @@ namespace MegaIP {
                 }
             }
             if(offline)return;
-            if(valid&&(failed!=active.Key||standalone&&attempts<3&&DateTime.UtcNow>=retryPlayback)&&child==null){
+            if(valid&&(failed!=active.Key||attempts<3&&DateTime.UtcNow>=retryPlayback)&&child==null){
                 string path;
                 if(verified.TryGetValue(active.sha256,out path)&&File.Exists(path)){
-                    try{Start(active,path,screens);}catch(Exception e){failed=active.Key;if(standalone){attempts++;retryPlayback=DateTime.UtcNow.AddSeconds(5);}LastResult="launch-error";Stop();Log.Write("Comercial: "+e.GetType().Name);}
+                    try{Start(active,path,screens);}catch(Exception e){failed=active.Key;attempts++;retryPlayback=DateTime.UtcNow.AddSeconds(5);LastResult="launch-error";Stop();Log.Write("Comercial: "+e.GetType().Name);}
                 }else Prepare(active);
             }
-            if((standalone||child==null)&&next!=null&&next.Valid(standalone)&&next.started_at-now<=180&&next.started_at>=now)Prepare(next);
+            if(next!=null&&next.Valid(standalone)&&next.started_at-now<=180&&next.started_at>=now)Prepare(next);
         }
         void Start(Commercial c,string path,CommercialScreen[] screens){
             heartbeat=Path.Combine(cache,Guid.NewGuid().ToString("N")+".heartbeat");
             string executable=ExtractRenderer(cache);
             var info=new ProcessStartInfo(executable){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=cache,ErrorDialog=false};
-            info.EnvironmentVariables["MEGA_LOOP"]=standalone&&c.loop?"1":"0";
+            info.EnvironmentVariables["MEGA_LOOP"]=c.loop?"1":"0";
             info.EnvironmentVariables["MEGA_VIDEO"]=path;
             info.EnvironmentVariables["MEGA_HEARTBEAT"]=heartbeat;
             info.EnvironmentVariables["MEGA_PARENT"]=Process.GetCurrentProcess().Id.ToString();
@@ -178,8 +185,8 @@ namespace MegaIP {
             var c=new Commercial{id=new string('a',32),sha256=new string('b',64),size=100,duration=30,started_at=100,ends_at=130};
             if(!c.Valid())throw new Exception("Commercial validation");
             var normal=new Commercial{id=new string('a',32),sha256=new string('b',64),size=150*1024*1024,duration=128,started_at=100,ends_at=228};
-            if(normal.Valid()||!normal.Valid(true))throw new Exception("Normal media limit");
-            normal.loop=true;if(normal.Key!=normal.id+":loop"||normal.Valid())throw new Exception("Loop scope");
+            if(!normal.Valid()||!normal.Valid(true))throw new Exception("Normal media limit");
+            normal.loop=true;normal.loop_anchor=100;if(normal.Key!=normal.id+":loop:100"||!normal.Valid())throw new Exception("Loop scope");
             normal.duration=1801;normal.ends_at=1901;if(normal.Valid(true))throw new Exception("Normal media duration");
             c.id="../file";if(c.Valid())throw new Exception("Commercial path");
             c.id=new string('a',32);c.ends_at=131;if(c.Valid())throw new Exception("Commercial timing");

@@ -15,7 +15,7 @@ from flask import abort, jsonify, request, send_file
 
 MAX_UPLOAD = 512 * 1024 * 1024
 MAX_MEDIA = 100 * 1024 * 1024
-MAX_ITEMS = 30
+MAX_ITEMS = 200
 MAX_DURATION = 120
 MAX_NORMAL_DURATION = 1800
 MAX_NORMAL_MEDIA = 480 * 1024 * 1024

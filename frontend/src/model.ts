@@ -1,9 +1,10 @@
 export type Media={id:string;title:string;kind:'image'|'video';purpose:'normal'|'commercial';status:'queued'|'processing'|'ready'|'error';duration:number;size:number;sha256:string;enabled:boolean;thumbnail?:boolean;error?:string;conversion?:{phase:string;percent:number|null;eta_seconds:number|null}};
-export type Clip={id:string;title:string;started_at:number;ends_at:number;loop?:boolean};
+export type Clip={id:string;title:string;started_at:number;ends_at:number;loop?:boolean;loop_anchor?:number};
 export type Manifest={active:Clip|null;next:Clip|null};
 export type Output={id:string;name:string;width:number;height:number};
 export type Device={id:string;name:string;hostname:string;kind:'wall'|'standalone';site:string;approved:boolean;online:boolean;last_seen:number;outputs:Output[];player_version:number;reports:Record<string,{state:string;media:string|null}>;effective:Record<string,Manifest|null>};
-export type Rule={target:string;normal:string[];ads:string[];interval_seconds:number;include_common:boolean|number;anchor:number};
+export type WallMode="legacy"|"indicators"|"mixed"|"media";
+export type Rule={wall_mode?:WallMode;target:string;normal:string[];ads:string[];interval_seconds:number;include_common:boolean|number;anchor:number};
 export type Fleet={devices:Device[];rules:Rule[]};
 export type Library={items:Media[];settings:{enabled:boolean;interval_seconds:number};playback:Manifest};
 export type Month={installed:number|null;cancelled:number|null;additional:number|null};
@@ -29,6 +30,12 @@ export function inheritedRule(fleet:Fleet,key:string):Rule|undefined{
  const d=fleet.devices.find(d=>d.id===key.split('/')[0]);
  const candidates=key==='wall-default'?[key]:[key,...(key.includes('/')&&d?[d.id]:[]),...(d?.kind==='wall'?['wall-default']:[]),...(d?.site?['site:'+d.site]:[]),'common'];
  return candidates.map(k=>fleet.rules.find(r=>r.target===k)).find(Boolean);
+}
+export function wallModeLabel(rule?:Rule):string{
+ if(rule?.wall_mode==='media')return 'Só vídeos e imagens';
+ if(rule?.wall_mode==='mixed')return 'Indicadores + mídias';
+ if(rule?.wall_mode==='indicators')return 'Só indicadores';
+ return rule?.ads.length||rule?.include_common?'Indicadores + comerciais':'Indicadores / rotação anterior';
 }
 export function playerState(d:Device,o:string,items:Media[]):{label:string;tone:string}{
  if(!d.approved)return {label:'Aguardando aprovação',tone:'warn'};

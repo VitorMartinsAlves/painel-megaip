@@ -44,5 +44,20 @@ const WallView=(()=>{
   for(const id of order){const cell=box("wall-indicator");cell.append(render(id),label(id));lower.append(cell);}
   return root;
  }
- return {order,bounds,crop,mount,logo,indicators};
+ // Promote the published next clip at its boundary, without waiting for the poll.
+ function currentClip(manifest,now){
+  let a=manifest?.active,n=manifest?.next;
+  if(manifest?.queue){
+   const active=[a,n,...manifest.queue].filter(c=>c&&now>=c.started_at&&now<c.ends_at);
+   return active.sort((x,y)=>y.started_at-x.started_at)[0]||null;
+  }
+  if(n&&now>=n.started_at&&now<n.ends_at&&(!a||n.started_at>=a.started_at))a=n;
+  return a&&now>=a.started_at&&(now<a.ends_at||a.loop&&now<a.ends_at+8)?a:null;
+ }
+ function clipKey(a){return a?a.id+(a.loop?":loop:"+(a.loop_anchor||0):":"+a.started_at):"";}
+ function position(a,now,duration){
+  const elapsed=Math.max(0,now-a.started_at);
+  return Number.isFinite(duration)&&duration>0?(a.loop?elapsed%duration:Math.min(Math.max(0,duration-.1),elapsed)):0;
+ }
+ return {order,bounds,crop,mount,logo,indicators,currentClip,clipKey,position};
 })();

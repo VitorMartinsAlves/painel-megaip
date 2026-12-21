@@ -75,3 +75,14 @@ for(const [w,h] of [[1920,1080],[1080,1080],[1920,540]]){
  }
 }
 console.log("Physical wall geometry and shared crop boundaries passed");
+
+// Wall previews promote the next item at boundaries and retain one looping video.
+run('var loopClip={id:"a",started_at:100,ends_at:110,loop:true,loop_anchor:100};var nextClip={id:"a",started_at:110,ends_at:120,loop:true,loop_anchor:100};var sequence={active:loopClip,next:nextClip};');
+assert.equal(run("WallView.clipKey(WallView.currentClip(sequence,109))"),"a:loop:100");
+assert.equal(run("WallView.clipKey(WallView.currentClip(sequence,111))"),"a:loop:100");
+assert.equal(run("WallView.currentClip({active:loopClip,next:null},112).id"),"a");
+assert.equal(run("WallView.currentClip({active:loopClip,next:null},119)"),null);
+assert.equal(run("WallView.position(loopClip,115,10)"),5);
+assert.equal(run('WallView.currentClip({active:{id:"a",started_at:100,ends_at:110},next:{id:"b",started_at:120,ends_at:130}},115)'),null);
+console.log("Wall playlist preview timing and loop continuity passed");
+assert.equal(run('WallView.currentClip({active:{id:"a",started_at:100,ends_at:103},next:{id:"b",started_at:103,ends_at:106},queue:[{id:"c",started_at:106,ends_at:109}]},107).id'),"c");
