@@ -47,3 +47,9 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertEqual(self.client.post(url,json=native).status_code,204)
         self.login()
         self.assertEqual(self.client.get(url).json["clients"][0]["report"],native)
+
+    def test_continuous_player_reports_all_playback_states(self):
+        url="/api/player/diagnostics"
+        for i,status in enumerate(("no-program","waiting","downloading","cache-error","invalid-media","unknown","playing")):
+            with patch("diagnostics.clock",return_value=1800000000+i*3):
+                self.assertEqual(self.client.post(url,json={**REPORT,"video_status":status,"video_frames":1500000}).status_code,204)

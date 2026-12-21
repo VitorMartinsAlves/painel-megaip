@@ -123,7 +123,7 @@ def register_fleet(app,db,authorized,csrf):
         if type(version) is not int or not 1<=version<=100 or not isinstance(reports,dict) or len(reports)>MAX_OUTPUTS:abort(400)
         clean={}
         for key,value in reports.items():
-            if key not in seen or not isinstance(value,dict):abort(400)
+            if (key not in seen and not (kind=="wall" and key=="wall")) or not isinstance(value,dict):abort(400)
             state=value.get("state")
             if not isinstance(state,str) or not re.fullmatch(r"idle|no-program|waiting|downloading|starting|playing|finished|interrupted|watchdog|launch-error|cache-error|invalid-media|unknown|exit-[0-9A-F]{8}",state):abort(400)
             media=value.get("media")

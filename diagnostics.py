@@ -49,9 +49,9 @@ def valid_report(data):
     if type(data["target_fps"]) is not int or data["target_fps"] not in (0,5,10,20,24,30):
         return False
     for field in ("video_frames","video_skipped"):
-        if field in data and not integer(field,0,1000000): return False
+        if field in data and not integer(field,0,2147483647): return False
     status=data.get("video_status")
-    if status is not None and (not isinstance(status,str) or not re.fullmatch(r"idle|starting|playing|finished|interrupted|watchdog|launch-error|exit-[0-9A-F]{8}",status)):
+    if status is not None and (not isinstance(status,str) or not re.fullmatch(r"idle|no-program|waiting|downloading|cache-error|invalid-media|unknown|starting|playing|finished|interrupted|watchdog|launch-error|exit-[0-9A-F]{8}",status)):
         return False
     return (integer("pixels",0,250000000) and integer("ram_mb",0,10000000)
             and integer("available_mb",-1,10000000) and integer("phase",-1,7)
