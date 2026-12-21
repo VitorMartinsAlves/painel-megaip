@@ -41,7 +41,8 @@ export function playerState(d:Device,o:string,items:Media[]):{label:string;tone:
  if(!d.approved)return {label:'Aguardando aprovação',tone:'warn'};
  if(!d.online)return {label:'Desconectado',tone:'bad'};
  const r=d.reports?.[o],m=d.effective?.[o],title=items.find(x=>x.id===r?.media)?.title;
- if(d.kind==='wall')return {label:m?.active?'Publicado: '+m.active.title:'Conectado · indicadores / programação',tone:'neutral'};
+ if(d.kind==='wall'&&d.player_version<4)return {label:'Player antigo · atualize o EXE antes de usar playlists',tone:'warn'};
+ if(d.kind==='wall'&&!r)return {label:m?.active?'Publicado: '+m.active.title+' · sem confirmação física':'Conectado · indicadores / programação',tone:'neutral'};
  if(d.player_version<3)return {label:'Atualização do player necessária',tone:'warn'};
  const names:Record<string,string>={playing:'Reproduzindo',downloading:'Baixando mídia',starting:'Iniciando',waiting:'Aguardando horário','no-program':'Sem programação',idle:'Aguardando',finished:'Finalizando','cache-error':'Falha no download','launch-error':'Falha ao iniciar','invalid-media':'Mídia incompatível',watchdog:'Vídeo sem avanço',interrupted:'Interrompido'};
  const good=r?.state==='playing'&&!!m?.active&&m.active.id===r.media;

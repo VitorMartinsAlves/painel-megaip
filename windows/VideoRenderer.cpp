@@ -127,8 +127,12 @@ struct Media{
 };
 static int run(){
     auto clip=env(L"MEGA_VIDEO"),beat=env(L"MEGA_HEARTBEAT");
+    // Older callers (and the ordinary wall playback smoke test) may omit
+    // MEGA_LOOP. Opt in explicitly; absence must mean one-shot playback.
+    wchar_t loopFlag[2]={};
+    const bool loop=GetEnvironmentVariableW(L"MEGA_LOOP",loopFlag,2)==1&&loopFlag[0]==L'1';
     const double start=std::stod(env(L"MEGA_START")),end=std::stod(env(L"MEGA_END"));
-    if(!std::isfinite(start)||!std::isfinite(end)||end<=start||end-start>1800||utc()>=end)return 2;
+    if(!std::isfinite(start)||!std::isfinite(end)||end<=start||end-start>1800||(!loop&&utc()>=end))return 2;
     Parent parent;parent.handle=OpenProcess(SYNCHRONIZE,FALSE,(DWORD)std::stoul(env(L"MEGA_PARENT")));
     if(!parent.alive())return 2;
     auto screens=readScreens();
@@ -153,10 +157,6 @@ static int run(){
     ComPtr<IDXGIFactory2> factory;check(adapter->GetParent(IID_PPV_ARGS(factory.GetAddressOf())));
     ComPtr<IDCompositionDevice> composition;check(DCompositionCreateDevice(dxgi.Get(),IID_PPV_ARGS(composition.GetAddressOf())));
     const bool single=screens[0].panel==0;
-    // Older callers (and the ordinary wall playback smoke test) may omit
-    // MEGA_LOOP. Opt in explicitly; absence must mean one-shot playback.
-    wchar_t loopFlag[2]={};
-    const bool loop=GetEnvironmentVariableW(L"MEGA_LOOP",loopFlag,2)==1&&loopFlag[0]==L'1';
     const bool portrait=single&&(screens[0].bounds.bottom-screens[0].bounds.top>screens[0].bounds.right-screens[0].bounds.left);
     const UINT width=portrait?1080:1920,height=portrait?1920:1080;
     DXGI_SWAP_CHAIN_DESC1 desc{};
@@ -199,7 +199,7 @@ static int run(){
     BSTR source=SysAllocString(url);if(!source)throw E_OUTOFMEMORY;
     HRESULT set=media.engine->SetSource(source);SysFreeString(source);check(set);
     const double init=utc();
-    while(!notify->ready&&!notify->failed&&parent.alive()&&!quit&&utc()<end&&utc()-init<8){
+    while(!notify->ready&&!notify->failed&&parent.alive()&&!quit&&(loop||utc()<end)&&utc()-init<8){
         pump();MsgWaitForMultipleObjectsEx(1,&parent.handle,15,QS_ALLINPUT,MWMO_INPUTAVAILABLE);
     }
     if(!notify->ready||notify->failed||!parent.alive()||quit)return 3;
@@ -229,8 +229,15 @@ static int run(){
     while(parent.alive()&&!quit&&utc()<start){
         pump();MsgWaitForMultipleObjectsEx(1,&parent.handle,15,QS_ALLINPUT,MWMO_INPUTAVAILABLE);
     }
-    if(!parent.alive()||quit||utc()>=end)return 3;
-    const double offset=std::max(0.0,utc()-start);
+    if(!parent.alive()||quit||(!loop&&utc()>=end))return 3;
+    double offset=std::max(0.0,utc()-start);
+    // A continuous clip is still valid when its original slot has elapsed
+    // during download/decoder startup. Seek within the actual media length.
+    if(loop){
+        double duration=media.engine->GetDuration();
+        if(!std::isfinite(duration)||duration<=0)duration=end-start;
+        offset=std::fmod(offset,duration);
+    }
     if(offset>.20){check(media.engine->SetCurrentTime(offset));}
     check(media.engine->Play());
     unsigned frames=0,skipped=0,windowFrames=0,badSeconds=0;bool shown=false;

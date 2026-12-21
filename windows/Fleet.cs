@@ -55,12 +55,12 @@ namespace MegaIP {
                     byte[] chunk=new byte[4096];int n;
                     while((n=stream.Read(chunk,0,chunk.Length))>0){if(buffer.Length+n>65536)throw new IOException("Fleet response");buffer.Write(chunk,0,n);}
                     var result=Protocol.Parse<FleetReply>(Encoding.UTF8.GetString(buffer.ToArray()));
-                    if(kind=="standalone"&&result!=null&&result.server_time>0){
+                    if(result!=null&&result.server_time>0){
                         long measured=(long)Math.Floor(Commercial.Now())-result.server_time;
                         if(!clockSet||Math.Abs(measured-offset)>2){offset=measured;clockSet=true;}
                         if(result.manifests!=null)foreach(var m in result.manifests.Values){
                             if(m==null)continue;
-                            foreach(var clip in new[]{m.active,m.next})if(clip!=null){clip.started_at+=offset;clip.ends_at+=offset;}
+                            foreach(var clip in new[]{m.active,m.next}.Concat(m.queue??new Commercial[0]))if(clip!=null){clip.started_at+=offset;clip.ends_at+=offset;}
                         }
                     }
                     return result;

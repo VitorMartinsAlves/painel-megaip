@@ -49,7 +49,9 @@ class FleetTests(unittest.TestCase):
                 for ident,purpose,seconds in ((a,"normal",128),(b,"commercial",20)):
                     con.execute("INSERT INTO commercials(id,title,status,position,sha256,size,duration,purpose) VALUES(?,?,'ready',1,?,100,?,?)",(ident,ident,"f"*64,seconds,purpose))
             wall=dict(id="1"*32,secret="2"*64,hostname="WALL",kind="wall",outputs=[])
-            c.post("/api/fleet/checkin",json=wall)
+            report={"state":"downloading","media":a}
+            self.assertEqual(c.post("/api/fleet/checkin",json={**wall,"reports":{"wall":report}}).status_code,200)
+            self.assertEqual(next(d for d in c.get("/api/fleet").json["devices"] if d["id"]==wall["id"])["reports"]["wall"],report)
             c.put("/api/fleet/devices/"+wall["id"],json={"name":"Telão","site":"","approved":True},headers=h)
             rule=dict(target="wall-default",normal=[a,b],ads=[],interval_seconds=900,wall_mode="media")
             def publish(**changes):

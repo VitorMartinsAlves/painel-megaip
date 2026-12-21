@@ -54,6 +54,7 @@ namespace MegaIP {
         public string LastResult {get;private set;}
         public long ChildRam {get{try{return child==null?0:child.WorkingSet64/1048576;}catch{return 0;}}}
         DateTime launched,retry=DateTime.MinValue;
+        long launchStart;
         bool disposed;
         string desiredMedia;
         DateTime retryPlayback=DateTime.MinValue;
@@ -126,19 +127,19 @@ namespace MegaIP {
                 if(active==null&&child==null)LastResult=next==null?"no-program":"waiting";
                 else if(active!=null&&!active.Valid(true))LastResult="invalid-media";
             }
-            bool valid=!offline&&active!=null&&active.Valid(standalone)&&active.started_at-now<=10&&(now<active.ends_at||active.loop&&child!=null)&&screens.Length>0;
+            bool valid=!offline&&active!=null&&active.Valid(standalone)&&active.started_at-now<=10&&(now<active.ends_at||active.loop)&&screens.Length>0;
             if(child!=null){
                 if(!valid||running!=active.Key){LastResult=offline?"interrupted":"finished";Stop();}
                 else {
                     bool stalled=false;
                     try{
                         stalled=child.HasExited||
-                            now>active.started_at+5&&(DateTime.UtcNow-launched).TotalSeconds>5&&
+                            now>launchStart+5&&(DateTime.UtcNow-launched).TotalSeconds>8&&
                             (!File.Exists(heartbeat)||(DateTime.UtcNow-File.GetLastWriteTimeUtc(heartbeat)).TotalSeconds>5);
                     }catch{stalled=true;}
                     if(stalled){
                         failed=running;
-                        attempts++;retryPlayback=DateTime.UtcNow.AddSeconds(5);
+                        attempts++;retryPlayback=DateTime.UtcNow.AddSeconds(attempts>=3?30:5);
                         LastResult=ExitStatus();
                         Log.Write("Comercial encerrado: retorno aos indicadores. "+LastResult);Stop();
                     }
@@ -146,10 +147,10 @@ namespace MegaIP {
                 }
             }
             if(offline)return;
-            if(valid&&(failed!=active.Key||attempts<3&&DateTime.UtcNow>=retryPlayback)&&child==null){
+            if(valid&&(failed!=active.Key||(active.loop||attempts<3)&&DateTime.UtcNow>=retryPlayback)&&child==null){
                 string path;
                 if(verified.TryGetValue(active.sha256,out path)&&File.Exists(path)){
-                    try{Start(active,path,screens);}catch(Exception e){failed=active.Key;attempts++;retryPlayback=DateTime.UtcNow.AddSeconds(5);LastResult="launch-error";Stop();Log.Write("Comercial: "+e.GetType().Name);}
+                    try{Start(active,path,screens);}catch(Exception e){failed=active.Key;attempts++;retryPlayback=DateTime.UtcNow.AddSeconds(attempts>=3?30:5);LastResult="launch-error";Stop();Log.Write("Comercial: "+e.GetType().Name);}
                 }else Prepare(active);
             }
             if(next!=null&&next.Valid(standalone)&&next.started_at-now<=180&&next.started_at>=now)Prepare(next);
@@ -167,7 +168,7 @@ namespace MegaIP {
             info.EnvironmentVariables["MEGA_SCREENS"]=String.Join(";",screens.Select(r=>String.Format(CultureInfo.InvariantCulture,"{0},{1},{2},{3},{4}",r.Panel,r.Bounds.X,r.Bounds.Y,r.Bounds.Width,r.Bounds.Height)).ToArray());
             child=Process.Start(info);
             if(child==null)throw new IOException("Cannot start media");
-            running=c.Key;launched=DateTime.UtcNow;FrameRate=0;Presented=Skipped=0;LastResult="starting";
+            running=c.Key;launchStart=c.started_at;launched=DateTime.UtcNow;FrameRate=0;Presented=Skipped=0;LastResult="starting";
         }
         public void Stop(){
             if(child!=null){
@@ -225,7 +226,7 @@ namespace MegaIP {
             try{
                 double fps;int presented,skipped;
                 if(TryMetrics(File.ReadAllText(heartbeat),out presented,out skipped,out fps)){
-                    FrameRate=fps;Presented=presented;Skipped=skipped;LastResult="playing";
+                    FrameRate=fps;Presented=presented;Skipped=skipped;LastResult="playing";attempts=0;failed=null;
                 }
             }catch(Exception e){Log.Write("Falha ao ler heartbeat: "+e.GetType().Name);}
         }
