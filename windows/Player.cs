@@ -56,7 +56,8 @@ namespace MegaIP {
         static readonly List<Event> Pending=new List<Event>();
         static readonly Dictionary<string,DateTime> Recent=new Dictionary<string,DateTime>();
         static DateTime nextFlush=DateTime.MinValue;
-        static bool sending;
+        static bool sending,writing;
+        static readonly Queue<string> Local=new Queue<string>();
         public static void Write(string message,string level="info",string component="player") {
             try { lock(Gate) {
                 message=(message??"").Replace('\r',' ').Replace('\n',' ').Replace('\t',' ');
@@ -70,11 +71,26 @@ namespace MegaIP {
                 Recent[key]=now;
                 if(Pending.Count>=128)Pending.RemoveAt(0);
                 Pending.Add(new Event{id=Guid.NewGuid().ToString("N"),at=(long)Commercial.Now(),level=level,component=component,message=message});
-                string dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MegaIP");
-                Directory.CreateDirectory(dir);string path=Path.Combine(dir,"player.log");
-                if(File.Exists(path)&&new FileInfo(path).Length>131072)File.Delete(path);
-                File.AppendAllText(path,DateTime.Now.ToString("s")+" ["+level+"/"+component+"] "+message+Environment.NewLine,Encoding.UTF8);
+                if(Local.Count>=128)Local.Dequeue();
+                Local.Enqueue(DateTime.Now.ToString("s")+" ["+level+"/"+component+"] "+message+Environment.NewLine);
+                if(!writing){writing=true;System.Threading.ThreadPool.QueueUserWorkItem(_=>WriteLocal());}
             }}catch{}
+        }
+        // Local logging also stays off the UI thread and outside Gate.
+        static void WriteLocal(){
+            while(true){
+                string[] batch;
+                lock(Gate){
+                    if(Local.Count==0){writing=false;return;}
+                    batch=Local.ToArray();Local.Clear();
+                }
+                try{
+                    string dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MegaIP");
+                    Directory.CreateDirectory(dir);string path=Path.Combine(dir,"player.log");
+                    if(File.Exists(path)&&new FileInfo(path).Length>131072)File.Delete(path);
+                    File.AppendAllText(path,String.Concat(batch),Encoding.UTF8);
+                }catch{}
+            }
         }
         // No networking on the display thread; at most one small batch every 15 seconds.
         public static void Flush(string server) {
@@ -452,8 +468,15 @@ namespace MegaIP {
     }
     sealed class PanelForm : Form {
         readonly int panel;readonly string identify;readonly Action quit;
-        Snapshot data;bool offline=true;string signature="";bool allowClose;bool suspendPaint;
-        public void SuspendIndicators(bool value){if(suspendPaint==value)return;suspendPaint=value;if(!value||panel==1)Invalidate();}
+        Snapshot data;bool offline=true;string signature="";bool allowClose;bool suspendPaint,covered;
+        public void SuspendIndicators(bool value,bool hideCovered=false){
+            if(suspendPaint==value&&covered==hideCovered)return;
+            suspendPaint=value;covered=hideCovered;
+            // Do not keep twelve full-size indicator surfaces under the video.
+            // Restore them immediately as soon as playback ends.
+            if(covered){if(Visible)Hide();}
+            else{if(!Visible)Show();if(!value||panel==1)Invalidate();}
+        }
         public PanelForm(Screen screen,int panel,string identify,Action quit){
             this.panel=panel;this.identify=identify;this.quit=quit;
             FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.Manual;
@@ -470,7 +493,7 @@ namespace MegaIP {
             // The OS can minimize or move a window without changing Screen.AllScreens.
             if(WindowState!=FormWindowState.Normal)WindowState=FormWindowState.Normal;
             if(Bounds!=expected)Bounds=expected;
-            if(!Visible)Show();
+            if(!Visible&&!covered)Show();
         }
         protected override void OnPaintBackground(PaintEventArgs e){}
         protected override void OnPaint(PaintEventArgs e){if(suspendPaint){if(panel==1)Art.DrawCommercialLogo(e.Graphics,ClientSize);return;}Art.Draw(e.Graphics,ClientSize,data,panel,offline,identify);}
@@ -548,7 +571,7 @@ namespace MegaIP {
                 timer.Interval=identify?2000:(continuous?Math.Min(config.interval_seconds,5):config.interval_seconds)*1000;
                 RefreshScreens();Poll();
                 if(!identify&&fleet!=null)Log.Flush(config.server);
-                if(fleet!=null)fleet.Poll(forms.Select(x=>FleetOutput.Make(x.Key,x.Value.Bounds)).ToArray(),new Dictionary<string,FleetReport>{{"wall",commercials.Report()}});
+                if(fleet!=null&&fleet.ReadyToPoll)fleet.Poll(forms.Select(x=>FleetOutput.Make(x.Key,x.Value.Bounds)).ToArray(),new Dictionary<string,FleetReport>{{"wall",commercials.Report()}});
                 if(!identify&&DateTime.UtcNow>=nextDiagnostics)ReportPerformance();
                 if(this.ready!=null){var signal=this.ready;this.ready=null;signal();}
                 if(this.allowUpdates&&!offline&&!CampaignRunning()&&DateTime.UtcNow>=nextUpdate&&!updateWorker.IsBusy){
@@ -580,7 +603,13 @@ namespace MegaIP {
             CommercialManifest assigned;
             if(fleet!=null&&fleet.TryManifest("wall",out assigned))manifest=assigned;
             commercials.Tick(manifest,offline||lowMemory,forms.Values.Where(f=>f.Panel!=1).Select(f=>new CommercialScreen(f.Panel,f.Bounds)).ToArray());
-            bool showing=commercials.Showing;foreach(var form in forms.Values)form.SuspendIndicators(showing);
+            bool showing=commercials.Showing;
+            var logo=forms.Values.FirstOrDefault(f=>f.Panel==1);
+            // Keep the main logo and its ESC handler active. If the logo
+            // output is missing, leave the focused indicator underneath so
+            // the operator can still close the player normally.
+            if(showing&&logo!=null&&Form.ActiveForm is PanelForm&&Form.ActiveForm!=logo)logo.Activate();
+            foreach(var form in forms.Values)form.SuspendIndicators(showing,showing&&form.Panel!=1&&(logo!=null||Form.ActiveForm!=form));
         }
         void Poll(){if(!identify && !worker.IsBusy && !closing)worker.RunWorkerAsync();}
         void RefreshScreens(){
@@ -733,6 +762,11 @@ namespace MegaIP {
                                 if(offline||s.version!=1)throw new Exception("Initial poll");
                                 if(withWindow){
                                     var form=wall.TestWindow(display);
+                                    form.SuspendIndicators(true,true);
+                                    form.EnsurePlacement(primary.Bounds);
+                                    if(form.Visible)throw new Exception("Covered indicator must stay hidden");
+                                    form.SuspendIndicators(false);
+                                    if(!form.Visible)throw new Exception("Indicator must return after video");
                                     form.Close();
                                     if(form.IsDisposed)throw new Exception("Accidental close");
                                     form.Location=new Point(primary.Bounds.X+30,primary.Bounds.Y+30);

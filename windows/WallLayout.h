@@ -34,7 +34,7 @@ namespace WallLayout {
         for(int i=2;i<=13;++i){Rect p{};if(!panel(i,p)||p.x<0||p.y<0||p.x+p.w>Width||p.y+p.h>Height||!close(p.w/p.h,16.0/9))return false;}
         // Shared boundary must sample the exact same video coordinate, even
         // with unrelated desktop positions and different output resolutions.
-        for(Rect src: {Rect{0,0,1920,1080},Rect{420,0,1080,1080},Rect{0,270,1920,540}}){
+        for(Rect src: {Rect{0,0,1920,1080},Rect{420,0,1080,1080},Rect{0,270,1920,540},Rect{0,0,1280,720},Rect{0,0,960,540},Rect{0,0,640,360}}){
             auto ma=transform(a,src,1920,1080),mb=transform(b,src,1920,1080);
             if(!close((1920-ma.dx)/ma.sx,-mb.dx/mb.sx)||!close(-ma.dy/ma.sy,-mb.dy/mb.sy))return false;
             if(!close(ma.sx,ma.sy))return false;

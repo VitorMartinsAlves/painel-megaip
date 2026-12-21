@@ -67,6 +67,7 @@ namespace MegaIP {
                 }
             }
         }
+        public bool ReadyToPoll {get{return !worker.IsBusy&&DateTime.UtcNow>=next;}}
         public void Poll(FleetOutput[] outputs,Dictionary<string,FleetReport> reports=null){
             if(worker.IsBusy||DateTime.UtcNow<next)return;
             next=DateTime.UtcNow.AddSeconds(5);worker.RunWorkerAsync(new Checkin{outputs=outputs,reports=reports??new Dictionary<string,FleetReport>()});
@@ -110,7 +111,7 @@ namespace MegaIP {
             if(closing)return;
             Log.Flush(config.server);
             if(DateTime.UtcNow>=nextScan){nextScan=DateTime.UtcNow.AddSeconds(3);Scan();}
-            link.Poll(outputs.Values.Select(o=>o.Info).ToArray(),outputs.Values.ToDictionary(o=>o.Info.id,o=>o.Player.Report()));
+            if(link.ReadyToPoll)link.Poll(outputs.Values.Select(o=>o.Info).ToArray(),outputs.Values.ToDictionary(o=>o.Info.id,o=>o.Player.Report()));
             foreach(var o in outputs.Values){
                 CommercialManifest m;link.TryManifest(o.Info.id,out m);
                 try{o.Player.Tick(m,false,new[]{new CommercialScreen(0,o.Bounds)});}catch(Exception ex){Log.Write("Falha na saída "+o.Info.name+": "+ex.GetType().Name,"error","renderer");o.Player.Stop();}
