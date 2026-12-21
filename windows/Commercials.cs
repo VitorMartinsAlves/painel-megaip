@@ -40,12 +40,40 @@ namespace MegaIP {
         public readonly Rectangle Bounds;
         public CommercialScreen(int panel,Rectangle bounds){Panel=panel;Bounds=bounds;}
     }
+    // A single render surface for the whole wall. Keep the chosen profile
+    // for the rest of this process so every clip does not repeat a failed test.
+    sealed class WallVideoQuality {
+        static readonly int[] Heights={720,540,360};
+        int level,slow;
+        public int Height {get{return Heights[level];}}
+        public bool Observe(double fps){
+            if(level==Heights.Length-1)return false;
+            if(fps>=18){slow=0;return false;}
+            if(++slow<4)return false;
+            slow=0;level++;return true;
+        }
+        public void ResetSamples(){slow=0;}
+        public static void SelfTest(){
+            var q=new WallVideoQuality();
+            if(q.Height!=720)throw new Exception("Wall initial profile");
+            for(int i=0;i<10;i++)if(q.Observe(24))throw new Exception("Smooth playback downgraded");
+            for(int i=0;i<3;i++)if(q.Observe(7))throw new Exception("Transient dip downgraded");
+            if(!q.Observe(7)||q.Height!=540)throw new Exception("Sustained low FPS must downgrade");
+            for(int i=0;i<3;i++)if(q.Observe(12))throw new Exception("Premature second downgrade");
+            if(!q.Observe(12)||q.Height!=360)throw new Exception("Second bounded downgrade");
+            for(int i=0;i<20;i++)if(q.Observe(5))throw new Exception("Lowest profile must not repeatedly restart");
+        }
+    }
     sealed class CommercialPlayer : IDisposable {
         readonly string server,cache;
         readonly bool standalone;
         readonly BackgroundWorker worker=new BackgroundWorker();
         readonly Dictionary<string,string> verified=new Dictionary<string,string>();
-        Process child;
+        Process child,retiring;
+        readonly WallVideoQuality quality=new WallVideoQuality();
+        DateTime lastSample=DateTime.MinValue,healthySince=DateTime.MinValue;
+        bool warnedSlow;
+        string executablePath;
         string running,failed,heartbeat;
         public bool Showing {get{return Running&&heartbeat!=null&&File.Exists(heartbeat);}}
         public double FrameRate {get;private set;}
@@ -102,8 +130,16 @@ namespace MegaIP {
                 return path;
             }finally{try{if(File.Exists(temp))File.Delete(temp);}catch{}}
         }
+        bool RendererRetired(){
+            if(retiring==null)return true;
+            try{if(!retiring.HasExited)return false;}catch{}
+            retiring.Dispose();retiring=null;return true;
+        }
+        internal static bool CanPrepareNext(bool standalone,bool playing,bool retiring){
+            return standalone||(!playing&&!retiring);
+        }
         void Prepare(Commercial c){
-            if(c==null||!c.Valid(standalone)||disposed||worker.IsBusy||DateTime.UtcNow<retry)return;
+            if(c==null||!c.Valid(standalone)||disposed||worker.IsBusy||DateTime.UtcNow<retry||(!standalone&&(child!=null||!RendererRetired())))return;
             string path;
             if(verified.TryGetValue(c.sha256,out path)&&File.Exists(path))return;
             if(child==null)LastResult="downloading";
@@ -112,6 +148,7 @@ namespace MegaIP {
         }
         public void Tick(CommercialManifest manifest,bool offline,CommercialScreen[] screens){
             if(disposed)return;
+            bool retired=RendererRetired();
             double now=Commercial.Now();
             var active=manifest==null?null:manifest.active;
             var next=manifest==null?null:manifest.next;
@@ -124,7 +161,7 @@ namespace MegaIP {
             {
                 desiredMedia=active==null?null:active.id;
                 var key=active==null?null:active.Key;
-                if(key!=attemptKey){attemptKey=key;attempts=0;retryPlayback=DateTime.MinValue;Log.Write(active==null?"Nenhum vídeo ativo; aguardando programação.":"Programação: mídia "+(active.Valid(standalone)?active.id:"invalida")+"; loop="+active.loop+"; telas="+screens.Length+"; início="+active.started_at+"; fim="+active.ends_at,"info","schedule");}
+                if(key!=attemptKey){attemptKey=key;attempts=0;retryPlayback=DateTime.MinValue;healthySince=DateTime.MinValue;Log.Write(active==null?"Nenhum vídeo ativo; aguardando programação.":"Programação: mídia "+(active.Valid(standalone)?active.id:"invalida")+"; loop="+active.loop+"; telas="+screens.Length+"; início="+active.started_at+"; fim="+active.ends_at,"info","schedule");}
                 if(active==null&&child==null)LastResult=next==null?"no-program":"waiting";
                 else if(active!=null&&!active.Valid(true))LastResult="invalid-media";
             }
@@ -145,7 +182,7 @@ namespace MegaIP {
                     }catch{stalled=true;}
                     if(stalled){
                         failed=running;
-                        attempts++;retryPlayback=DateTime.UtcNow.AddSeconds(attempts>=3?30:5);
+                        attempts++;retryPlayback=DateTime.UtcNow.AddSeconds(attempts>=3?60:5);
                         LastResult=ExitStatus();
                         string detail=RendererError();
                         Log.Write("Renderer encerrou: "+LastResult+"; mídia="+(active.Valid(standalone)?active.id:"invalida")+"; loop="+active.loop+"; quadros="+Presented+"; tentativa="+attempts+detail,LastResult=="finished"&&!active.loop?"info":"error","renderer");Stop();
@@ -154,19 +191,21 @@ namespace MegaIP {
                 }
             }
             if(offline)return;
-            if(valid&&(failed!=active.Key||(active.loop||attempts<3)&&DateTime.UtcNow>=retryPlayback)&&child==null){
+            if(valid&&(failed!=active.Key||(active.loop||attempts<3)&&DateTime.UtcNow>=retryPlayback)&&child==null&&retired&&RendererRetired()&&(standalone||!worker.IsBusy)){
                 string path;
                 if(verified.TryGetValue(active.sha256,out path)&&File.Exists(path)){
-                    try{Start(active,path,screens);}catch(Exception e){failed=active.Key;attempts++;retryPlayback=DateTime.UtcNow.AddSeconds(attempts>=3?30:5);LastResult="launch-error";Stop();Log.Write("Falha ao iniciar vídeo "+active.id+": "+e.GetType().Name+" (0x"+e.HResult.ToString("X8")+")","error","renderer");}
+                    try{Start(active,path,screens);}catch(Exception e){failed=active.Key;attempts++;retryPlayback=DateTime.UtcNow.AddSeconds(attempts>=3?60:5);LastResult="launch-error";Stop();Log.Write("Falha ao iniciar vídeo "+active.id+": "+e.GetType().Name+" (0x"+e.HResult.ToString("X8")+")","error","renderer");}
                 }else Prepare(active);
             }
-            if(next!=null&&next.Valid(standalone)&&next.started_at-now<=180&&next.started_at>=now)Prepare(next);
+            if(CanPrepareNext(standalone,child!=null,!RendererRetired())&&next!=null&&next.Valid(standalone)&&next.started_at-now<=180&&next.started_at>=now)Prepare(next);
         }
         void Start(Commercial c,string path,CommercialScreen[] screens){
             heartbeat=Path.Combine(cache,Guid.NewGuid().ToString("N")+".heartbeat");
-            string executable=ExtractRenderer(cache);
+            if(executablePath==null||!File.Exists(executablePath))executablePath=ExtractRenderer(cache);
+            string executable=executablePath;
             var info=new ProcessStartInfo(executable){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=cache,ErrorDialog=false};
             info.EnvironmentVariables["MEGA_LOOP"]=c.loop?"1":"0";
+            if(!standalone)info.EnvironmentVariables["MEGA_WALL_HEIGHT"]=quality.Height.ToString(CultureInfo.InvariantCulture);
             info.EnvironmentVariables["MEGA_VIDEO"]=path;
             info.EnvironmentVariables["MEGA_HEARTBEAT"]=heartbeat;
             info.EnvironmentVariables["MEGA_PARENT"]=Process.GetCurrentProcess().Id.ToString();
@@ -175,21 +214,26 @@ namespace MegaIP {
             info.EnvironmentVariables["MEGA_SCREENS"]=String.Join(";",screens.Select(r=>String.Format(CultureInfo.InvariantCulture,"{0},{1},{2},{3},{4}",r.Panel,r.Bounds.X,r.Bounds.Y,r.Bounds.Width,r.Bounds.Height)).ToArray());
             child=Process.Start(info);
             if(child==null)throw new IOException("Cannot start media");
-            running=c.Key;launchStart=c.started_at;launched=DateTime.UtcNow;FrameRate=0;Presented=Skipped=0;LastResult="starting";
-            Log.Write("Renderer iniciado: mídia="+c.id+"; loop="+c.loop+"; telas="+screens.Length,"info","renderer");
+            running=c.Key;launchStart=c.started_at;launched=DateTime.UtcNow;FrameRate=0;Presented=Skipped=0;LastResult="starting";lastSample=DateTime.MinValue;healthySince=DateTime.MinValue;warnedSlow=false;
+            Log.Write("Renderer iniciado: mídia="+c.id+"; loop="+c.loop+"; telas="+screens.Length+(standalone?"":"; perfil="+quality.Height+"p"),"info","renderer");
         }
         public void Stop(){
             if(child!=null){
                 try{if(!child.HasExited)child.Kill();}catch{}
-                child.Dispose();child=null;
+                // Kill is asynchronous. Do not create another D3D device while
+                // the previous process is still releasing its GPU surfaces.
+                retiring=child;child=null;
             }
             if(heartbeat!=null)try{File.Delete(heartbeat);File.Delete(heartbeat+".tmp");File.Delete(heartbeat+".error");}catch{}
             FrameRate=0;
             heartbeat=null;running=null;
         }
-        public void Dispose(){disposed=true;Stop();}
+        public void Dispose(){disposed=true;Stop();if(retiring!=null){try{if(!retiring.HasExited)retiring.Kill();}catch{}retiring.Dispose();retiring=null;}}
         internal static void SelfTest(){
             TestMetrics();
+            WallVideoQuality.SelfTest();
+            if(CanPrepareNext(false,true,false)||CanPrepareNext(false,false,true)||!CanPrepareNext(false,false,false)||!CanPrepareNext(true,true,false))
+                throw new Exception("Wall must not prefetch while GPU is active");
             TestRendererPackage();
             var c=new Commercial{id=new string('a',32),sha256=new string('b',64),size=100,duration=30,started_at=100,ends_at=130};
             if(!c.Valid())throw new Exception("Commercial validation");
@@ -236,10 +280,30 @@ namespace MegaIP {
         }
         void ReadMetrics(){
             try{
+                var now=DateTime.UtcNow;
+                // The renderer writes at 1 Hz. Never count the same heartbeat
+                // twice or read the video cache every 500ms.
+                var written=File.GetLastWriteTimeUtc(heartbeat);
+                if(written<=lastSample)return;
                 double fps;int presented,skipped;
-                if(TryMetrics(File.ReadAllText(heartbeat),out presented,out skipped,out fps)){
-                    if(LastResult!="playing")Log.Write("Primeiro quadro recebido; reprodução ativa.","info","renderer");
-                    FrameRate=fps;Presented=presented;Skipped=skipped;LastResult="playing";attempts=0;failed=null;
+                if(!TryMetrics(File.ReadAllText(heartbeat),out presented,out skipped,out fps))return;
+                lastSample=written;
+                if(LastResult!="playing")Log.Write("Primeiro quadro recebido; reprodução ativa.","info","renderer");
+                FrameRate=fps;Presented=presented;Skipped=skipped;LastResult="playing";
+                if(fps>=18){
+                    if(healthySince==DateTime.MinValue)healthySince=now;
+                    if((now-healthySince).TotalSeconds>=30){attempts=0;failed=null;}
+                }else healthySince=DateTime.MinValue;
+                if(standalone||presented<2||(now-launched).TotalSeconds<2)return;
+                if(quality.Observe(fps)){
+                    Log.Write("FPS baixo ("+fps.ToString("F1",CultureInfo.InvariantCulture)+"); reduzindo superfície do telão para "+quality.Height+"p sem alterar a mídia.","warn","renderer");
+                    // One bounded transition per quality step; reuse the same
+                    // cached clip and keep the new profile for later clips.
+                    failed=null;attempts=0;retryPlayback=DateTime.MinValue;
+                    Stop();LastResult="starting";
+                }else if(quality.Height==360&&fps<18&&!warnedSlow){
+                    warnedSlow=true;
+                    Log.Write("FPS baixo mesmo no perfil 360p; mantendo vídeo enquanto houver quadros.","warn","renderer");
                 }
             }catch(Exception e){Log.Write("Falha ao ler heartbeat: "+e.GetType().Name,"warn","renderer");}
         }

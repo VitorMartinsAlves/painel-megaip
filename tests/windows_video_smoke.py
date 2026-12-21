@@ -35,15 +35,18 @@ with tempfile.TemporaryDirectory() as temp:
 
 # Both a single portrait display and a shared wall must keep the same
 # process alive beyond the first video duration.
-for label, screens in (("portrait","0,0,0,180,320"),("wall","4,320,0,320,180;8,0,0,320,180")):
+for label, screens, profile in (("portrait","0,0,0,180,320",None),
+        ("wall","4,320,0,320,180;8,0,0,320,180","720"),
+        ("wall-light","4,320,0,320,180;8,0,0,320,180","540")):
     with tempfile.TemporaryDirectory() as temp:
         beat=Path(temp)/(label+"-heartbeat")
         # A wall loop may finish downloading after the original slot ended.
         # Unlike a one-shot clip, it must still start and repeat indefinitely.
-        start=int(time.time())-9 if label=="wall" else int(time.time())+5
+        start=int(time.time())-9 if profile else int(time.time())+5
         env={**os.environ,"MEGA_VIDEO":str(windows/"probe.mp4"),"MEGA_HEARTBEAT":str(beat),
              "MEGA_PARENT":str(os.getpid()),"MEGA_START":str(start),"MEGA_END":str(start+8),
              "MEGA_SCREENS":screens,"MEGA_LOOP":"1"}
+        if profile:env["MEGA_WALL_HEIGHT"]=profile
         with subprocess.Popen([str(renderer)],env=env) as proc:
             try:
                 deadline=max(start,int(time.time()))+13
