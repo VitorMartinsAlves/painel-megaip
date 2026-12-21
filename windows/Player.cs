@@ -492,7 +492,13 @@ namespace MegaIP {
             // Explicit UI context also covers startup with no matched monitor.
             timer.Interval=100;
             timer.Tick+=(s,e)=>{
-                timer.Interval=identify?2000:config.interval_seconds*1000;
+                // Playlist transitions need fresh manifests even when the operator
+                // configured a slower interval for indicator refresh.
+                CommercialManifest assigned;
+                var manifest=state==null?null:state.commercials;
+                if(fleet!=null&&fleet.TryManifest("wall",out assigned))manifest=assigned;
+                bool continuous=manifest!=null&&(manifest.queue!=null||(manifest.active!=null&&manifest.active.loop)||(manifest.next!=null&&manifest.next.loop));
+                timer.Interval=identify?2000:(continuous?Math.Min(config.interval_seconds,5):config.interval_seconds)*1000;
                 RefreshScreens();Poll();
                 if(fleet!=null)fleet.Poll(forms.Select(x=>FleetOutput.Make(x.Key,x.Value.Bounds)).ToArray());
                 if(!identify&&DateTime.UtcNow>=nextDiagnostics)ReportPerformance();

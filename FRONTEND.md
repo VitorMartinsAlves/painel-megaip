@@ -26,3 +26,14 @@ A biblioteca gera miniaturas JPEG no servidor para novas mídias, sem decodifica
 
 ### Destinos de programação
 Seletor visual por categoria: telões, TVs/monitores, grupos e todas as telas. O destino fixo Telão principal usa a regra wall-default, entregue por /api/state mesmo sem registro do PC. Sem essa regra, a rotação antiga permanece. Para videowalls cadastrados, regras individuais prevalecem sobre wall-default, que prevalece sobre grupo/comum. O telão principal pode incluir comerciais comuns explicitamente. TVs independentes nunca herdam wall-default. A prévia não confirma a reprodução física.
+
+### Programação dos telões
+Em **Telas → Telão principal → Programar telão** (ou em **Programação → Telões**), escolha um de três modos:
+
+- **Só indicadores:** vendas e cancelamentos sem interrupções.
+- **Indicadores e vídeos:** escolha a duração dos indicadores (10 segundos a 4 horas) entre cada mídia; os vídeos são reproduzidos completos, na ordem da playlist.
+- **Só vídeos e imagens:** escolha uma ou várias mídias; ao final, a sequência recomeça automaticamente. Um único vídeo utiliza loop nativo sem reiniciar o decoder.
+
+O editor permite buscar, selecionar várias mídias (inclusive comerciais já existentes), alterar a ordem e remover arquivos. O resumo calcula a duração de um ciclo; a prévia mostra o conteúdo publicado, não o rascunho. A mudança é aplicada pelo servidor após publicação, com 15 segundos de antecedência para cache. Regras antigas com comerciais por intervalo são mantidas até que o operador escolha um modo novo. A regra própria de outro videowall continua a prevalecer. TVs independentes não herdam a programação do telão.
+
+A organização usa como referência o padrão de playlists e seleção de destino do [ScreenCloud](https://help.screencloud.com/en/articles/10120006-screencloud-studio-playlists) e [Yodeck](https://www.yodeck.com/docs/user-manual/how-to-create-content-for-your-yodeck-screens-a-comprehensive-guide/), adaptado aos três casos de uso da Mega IP. Não foi validada com operadores reais.

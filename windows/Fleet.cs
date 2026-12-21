@@ -47,7 +47,7 @@ namespace MegaIP {
         FleetReply Check(Checkin check){
             var req=(HttpWebRequest)WebRequest.Create(server+"/api/fleet/checkin");
             req.Method="POST";req.ContentType="application/json";req.Proxy=null;req.AllowAutoRedirect=false;req.Timeout=5000;req.ReadWriteTimeout=5000;
-            byte[] payload=Encoding.UTF8.GetBytes(Protocol.Json(new{id=identity.id,secret=identity.secret,hostname=Environment.MachineName,kind=kind,outputs=check.outputs,player_version=3,reports=check.reports}));
+            byte[] payload=Encoding.UTF8.GetBytes(Protocol.Json(new{id=identity.id,secret=identity.secret,hostname=Environment.MachineName,kind=kind,outputs=check.outputs,player_version=4,reports=check.reports}));
             req.ContentLength=payload.Length;
             using(var deadline=new System.Threading.Timer(_=>{try{req.Abort();}catch{}},null,8000,System.Threading.Timeout.Infinite)){
                 using(var stream=req.GetRequestStream())stream.Write(payload,0,payload.Length);

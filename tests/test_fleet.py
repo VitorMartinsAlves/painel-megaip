@@ -5,10 +5,11 @@ import time
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 from contextlib import closing
 import sqlite3
 from app import create_app
-from fleet import playlist
+from fleet import playlist, wall_playlist
 
 class FleetTests(unittest.TestCase):
     def test_playlist(self):
@@ -19,6 +20,82 @@ class FleetTests(unittest.TestCase):
         self.assertEqual(playlist(rows,["a","b"],100,111,180)["next"]["id"],"b")
         self.assertTrue(playlist(rows,["a"],100,125,0)["active"]["loop"])
         self.assertNotIn("loop",playlist(rows,["a"],100,105,180)["active"])
+    def test_mixed_playlist_uses_full_media_duration_and_indicator_gaps(self):
+        rows=[dict(id="a",status="ready",title="A",sha256="b"*64,size=100,duration=128),
+              dict(id="b",status="ready",title="B",sha256="c"*64,size=100,duration=20)]
+        def manifest(t):return playlist(rows,["a","b"],100,t,0,10)
+        self.assertEqual(manifest(99)["next"]["started_at"],110)
+        self.assertIsNone(manifest(109)["active"])
+        self.assertEqual(manifest(110)["active"]["id"],"a")
+        self.assertEqual(manifest(237)["active"]["ends_at"],238)
+        self.assertIsNone(manifest(238)["active"])
+        self.assertEqual(manifest(238)["next"]["started_at"],248)
+        self.assertEqual(manifest(248)["active"]["id"],"b")
+        self.assertEqual(manifest(278)["active"]["id"],"a")
+        continuous=wall_playlist(rows,["a","b"],100,110,0)["queue"]
+        self.assertEqual([c["id"] for c in continuous[:4]],["b","a","b","a"])
+        self.assertEqual([c["started_at"] for c in continuous[:3]],[228,248,376])
+        mixed=wall_playlist(rows,["a","b"],100,110,10)["queue"]
+        self.assertEqual([c["started_at"] for c in mixed[:3]],[248,278,416])
+
+    def test_wall_modes_persist_and_override_legacy(self):
+        with tempfile.TemporaryDirectory() as folder:
+            c=create_app(folder,"test-fleet-password").test_client()
+            token=c.get("/api/session").json["csrf"]
+            token=c.post("/api/login",json={"password":"test-fleet-password"},headers={"X-CSRF-Token":token}).json["csrf"]
+            h={"X-CSRF-Token":token}
+            a,b="a"*32,"b"*32
+            with closing(sqlite3.connect(folder+"/state.sqlite3")) as con,con:
+                for ident,purpose,seconds in ((a,"normal",128),(b,"commercial",20)):
+                    con.execute("INSERT INTO commercials(id,title,status,position,sha256,size,duration,purpose) VALUES(?,?,'ready',1,?,100,?,?)",(ident,ident,"f"*64,seconds,purpose))
+            wall=dict(id="1"*32,secret="2"*64,hostname="WALL",kind="wall",outputs=[])
+            c.post("/api/fleet/checkin",json=wall)
+            c.put("/api/fleet/devices/"+wall["id"],json={"name":"Telão","site":"","approved":True},headers=h)
+            rule=dict(target="wall-default",normal=[a,b],ads=[],interval_seconds=900,wall_mode="media")
+            def publish(**changes):
+                return c.put("/api/fleet/rules",json={**rule,**changes},headers=h)
+            def current_rule(target="wall-default"):
+                return next(r for r in c.get("/api/fleet").json["rules"] if r["target"]==target)
+            def manifests_at(t):
+                with patch("fleet.time.time",return_value=t):
+                    fixed=c.get("/api/state").json["commercials"]
+                    enrolled=c.post("/api/fleet/checkin",json=wall).json["manifests"]["wall"]
+                    preview=c.get("/api/state?wall_device="+wall["id"]).json["commercials"]
+                    self.assertEqual(fixed,enrolled)
+                    self.assertEqual(fixed,preview)
+                    return fixed
+            self.assertEqual(publish().status_code,200)
+            anchor=current_rule()["anchor"]
+            self.assertEqual(current_rule()["wall_mode"],"media")
+            self.assertEqual(manifests_at(anchor-1)["next"]["id"],a)
+            self.assertEqual(manifests_at(anchor)["active"]["id"],a)
+            self.assertEqual(manifests_at(anchor+128)["active"]["id"],b)
+            self.assertEqual(manifests_at(anchor+148)["active"]["id"],a)
+            self.assertEqual(publish(normal=[a]).status_code,200)
+            anchor=current_rule()["anchor"]
+            for t in (anchor,anchor+128,anchor+512):
+                clip=manifests_at(t)["active"]
+                self.assertTrue(clip["loop"])
+                self.assertEqual(clip["loop_anchor"],anchor)
+            self.assertEqual(publish(wall_mode="mixed",interval_seconds=10).status_code,200)
+            anchor=current_rule()["anchor"]
+            self.assertIsNone(manifests_at(anchor)["active"])
+            self.assertEqual(manifests_at(anchor+10)["active"]["id"],a)
+            self.assertIsNone(manifests_at(anchor+138)["active"])
+            self.assertEqual(manifests_at(anchor+148)["active"]["id"],b)
+            self.assertEqual(publish(wall_mode="media",normal=[]).status_code,400)
+            self.assertEqual(publish(wall_mode="mixed",interval_seconds=0).status_code,400)
+            self.assertEqual(publish(target="common").status_code,400)
+            self.assertEqual(publish(wall_mode="indicators",normal=[]).status_code,200)
+            anchor=current_rule()["anchor"]
+            self.assertEqual(manifests_at(anchor),{"active":None,"next":None})
+            # An enrolled videowall may still override the fixed telão.
+            self.assertEqual(publish(target=wall["id"],normal=[b]).status_code,200)
+            self.assertEqual(c.post("/api/fleet/checkin",json=wall).json["manifests"]["wall"]["next"]["id"],b)
+            # Reopening the same database preserves the programming and media references.
+            reopened=create_app(folder,"test-fleet-password").test_client()
+            self.assertEqual(reopened.get("/api/state").json["commercials"],{"active":None,"next":None})
+
     def test_enrollment_and_targeting(self):
         with tempfile.TemporaryDirectory() as folder:
             app=create_app(folder,"test-fleet-password")

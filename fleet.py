@@ -7,7 +7,7 @@ import time
 from contextlib import closing
 from flask import abort, jsonify, request, send_from_directory
 from diagnostics import local_address
-from commercials import ad_eligible
+from commercials import ad_eligible, MAX_ITEMS, MAX_NORMAL_DURATION, MAX_NORMAL_MEDIA
 
 HEX32=re.compile(r"[0-9a-f]{32}\Z")
 HEX64=re.compile(r"[0-9a-f]{64}\Z")
@@ -18,7 +18,7 @@ STALE=45
 def valid_id(value, pattern=HEX32):
     return isinstance(value,str) and bool(pattern.fullmatch(value))
 
-def playlist(rows, ids, anchor, clock, interval):
+def playlist(rows, ids, anchor, clock, interval, indicator_seconds=0):
     lookup={r["id"]:r for r in rows if r["status"]=="ready" and (not interval or ad_eligible(r))}
     items=[lookup[i] for i in ids if i in lookup]
     def clip(row,start):
@@ -31,17 +31,34 @@ def playlist(rows, ids, anchor, clock, interval):
         current=clip(items[cycle%len(items)],start)
         if clock<anchor:return {"active":None,"next":current}
         return {"active":current if clock<current["ends_at"] else None,"next":clip(items[(cycle+1)%len(items)],start+interval)}
-    total=sum(i["duration"] for i in items)
+    total=sum(i["duration"]+indicator_seconds for i in items)
     def normal_clip(row,start):
-        return {**clip(row,start),"loop":True} if len(items)==1 else clip(row,start)
-    if clock<anchor:return {"active":None,"next":normal_clip(items[0],anchor)}
+        return {**clip(row,start),"loop":True,"loop_anchor":anchor} if len(items)==1 and not indicator_seconds else clip(row,start)
+    if clock<anchor:return {"active":None,"next":normal_clip(items[0],anchor+indicator_seconds)}
     start=anchor+((clock-anchor)//total)*total
     for index,item in enumerate(items):
-        current=normal_clip(item,start)
+        current=normal_clip(item,start+indicator_seconds)
+        if clock<current["started_at"]:return {"active":None,"next":current}
         if clock<current["ends_at"]:
-            return {"active":current,"next":normal_clip(items[(index+1)%len(items)],current["ends_at"])}
+            return {"active":current,"next":normal_clip(items[(index+1)%len(items)],current["ends_at"]+indicator_seconds)}
         start=current["ends_at"]
     return empty
+
+def wall_playlist(rows, ids, anchor, clock, indicator_seconds):
+    # Keep a short rolling look-ahead so clips shorter than the polling
+    # interval do not disappear between HTTP responses.
+    result=playlist(rows,ids,anchor,clock,0,indicator_seconds)
+    next_clip=result["next"]
+    if not next_clip or next_clip.get("loop"):return result
+    queue=[]
+    for _ in range(12):
+        if not next_clip:break
+        queue.append(next_clip)
+        next_clip=playlist(rows,ids,anchor,next_clip["ends_at"],0,indicator_seconds)["next"]
+        # Without indicator gaps, at the exact end the following clip is active.
+        if not indicator_seconds:
+            next_clip=playlist(rows,ids,anchor,queue[-1]["ends_at"],0,0)["active"]
+    return {**result,"queue":queue}
 
 def register_fleet(app,db,authorized,csrf):
     with closing(db()) as con,con:
@@ -52,6 +69,8 @@ def register_fleet(app,db,authorized,csrf):
     with closing(db()) as con,con:
         if "include_common" not in {r["name"] for r in con.execute("PRAGMA table_info(fleet_rules)")}:
             con.execute("ALTER TABLE fleet_rules ADD COLUMN include_common INTEGER NOT NULL DEFAULT 0")
+        if "wall_mode" not in {r["name"] for r in con.execute("PRAGMA table_info(fleet_rules)")}:
+            con.execute("ALTER TABLE fleet_rules ADD COLUMN wall_mode TEXT NOT NULL DEFAULT 'legacy'")
     with closing(db()) as con,con:
         cols={r["name"] for r in con.execute("PRAGMA table_info(fleet_devices)")}
         if "reports" not in cols: con.execute("ALTER TABLE fleet_devices ADD COLUMN reports TEXT NOT NULL DEFAULT '{}'")
@@ -70,6 +89,11 @@ def register_fleet(app,db,authorized,csrf):
         chosen=next((rules[k] for k in keys if k in rules),None)
         if not chosen:return None
         rows=[dict(r) for r in con.execute("SELECT * FROM commercials WHERE status='ready'")]
+        if device["kind"]=="wall" and chosen["wall_mode"]!="legacy":
+            mode=chosen["wall_mode"]
+            if mode=="indicators":return {"active":None,"next":None}
+            return wall_playlist(rows,json.loads(chosen["normal"]),chosen["anchor"],clock,
+                            chosen["interval_seconds"] if mode=="mixed" else 0)
         ad_ids=json.loads(chosen["ads"])
         if chosen["target"]!="common" and chosen["include_common"] and "common" in rules:
             ad_ids=list(dict.fromkeys(json.loads(rules["common"]["ads"])+ad_ids))
@@ -154,8 +178,9 @@ def register_fleet(app,db,authorized,csrf):
         if not isinstance(d,dict):abort(400)
         target=d.get("target");normal=d.get("normal");ads=d.get("ads");interval=d.get("interval_seconds")
         include=d.get("include_common",False)
-        if type(include) is not bool:abort(400)
-        if not isinstance(target,str) or len(target)>100 or type(interval) is not int or not 180<=interval<=14400 or any(not isinstance(x,list) or len(x)>30 or any(not valid_id(i) for i in x) or len(set(x))!=len(x) for x in (normal,ads)):abort(400)
+        mode=d.get("wall_mode","legacy")
+        if not isinstance(mode,str) or mode not in ("legacy","indicators","mixed","media") or type(include) is not bool:abort(400)
+        if not isinstance(target,str) or len(target)>100 or type(interval) is not int or not (10 if mode=="mixed" else 180)<=interval<=14400 or any(not isinstance(x,list) or len(x)>MAX_ITEMS or any(not valid_id(i) for i in x) or len(set(x))!=len(x) for x in (normal,ads)):abort(400)
         with closing(db()) as con,con:
             con.execute("BEGIN IMMEDIATE")
             devices=get_devices(con)
@@ -165,13 +190,20 @@ def register_fleet(app,db,authorized,csrf):
                 targets.add(r["id"])
                 if r["kind"]=="standalone":targets.update(r["id"]+"/"+o["id"] for o in json.loads(r["outputs"]))
             if target not in targets:abort(400)
-            if target=="wall-default" and normal:return jsonify(error="O telão mantém os indicadores como conteúdo padrão."),400
+            is_wall=target=="wall-default" or any(r["id"]==target and r["kind"]=="wall" for r in devices)
+            if mode!="legacy":
+                if not is_wall or ads or include or (mode=="indicators" and normal) or (mode!="indicators" and not normal):
+                    return jsonify(error="Selecione um modo e uma sequência de mídias válidos para o telão."),400
+            elif target=="wall-default" and normal:
+                return jsonify(error="Escolha o modo de programação do telão para exibir mídias continuamente."),400
             ready={r["id"]:dict(r) for r in con.execute("SELECT * FROM commercials WHERE status='ready'")}
             if not set(normal+ads)<=ready.keys():abort(400)
+            if mode!="legacy" and any(not 1<=ready[i]["duration"]<=MAX_NORMAL_DURATION or not 0<ready[i]["size"]<MAX_NORMAL_MEDIA for i in normal):
+                return jsonify(error="Mídia incompatível com a programação do telão."),400
             if any(not ad_eligible(ready[i]) for i in ads):
                 return jsonify(error="A lista de comerciais aceita somente mídias do tipo Comercial, até 120 segundos."),400
             clock=int(time.time())+15
-            con.execute("INSERT INTO fleet_rules VALUES(?,?,?,?,?,?) ON CONFLICT(target) DO UPDATE SET normal=excluded.normal,ads=excluded.ads,interval_seconds=excluded.interval_seconds,anchor=excluded.anchor,include_common=excluded.include_common",(target,json.dumps(normal),json.dumps(ads),interval,clock,int(include)))
+            con.execute("INSERT INTO fleet_rules(target,normal,ads,interval_seconds,anchor,include_common,wall_mode) VALUES(?,?,?,?,?,?,?) ON CONFLICT(target) DO UPDATE SET normal=excluded.normal,ads=excluded.ads,interval_seconds=excluded.interval_seconds,anchor=excluded.anchor,include_common=excluded.include_common,wall_mode=excluded.wall_mode",(target,json.dumps(normal),json.dumps(ads),interval,clock,int(include),mode))
         return jsonify(ok=True)
     @app.delete("/api/fleet/rules")
     def fleet_rule_delete():

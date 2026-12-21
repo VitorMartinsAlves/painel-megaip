@@ -132,7 +132,6 @@ static int run(){
     Parent parent;parent.handle=OpenProcess(SYNCHRONIZE,FALSE,(DWORD)std::stoul(env(L"MEGA_PARENT")));
     if(!parent.alive())return 2;
     auto screens=readScreens();
-    if(screens[0].panel!=0&&end-start>120)return 2;
     // Keep exact physical screen coordinates, including negative desktop offsets.
     HMODULE user=GetModuleHandleW(L"user32.dll");
     typedef BOOL(WINAPI *Dpi)(HANDLE);
@@ -154,7 +153,10 @@ static int run(){
     ComPtr<IDXGIFactory2> factory;check(adapter->GetParent(IID_PPV_ARGS(factory.GetAddressOf())));
     ComPtr<IDCompositionDevice> composition;check(DCompositionCreateDevice(dxgi.Get(),IID_PPV_ARGS(composition.GetAddressOf())));
     const bool single=screens[0].panel==0;
-    const bool loop=single&&env(L"MEGA_LOOP")==L"1";
+    // Older callers (and the ordinary wall playback smoke test) may omit
+    // MEGA_LOOP. Opt in explicitly; absence must mean one-shot playback.
+    wchar_t loopFlag[2]={};
+    const bool loop=GetEnvironmentVariableW(L"MEGA_LOOP",loopFlag,2)==1&&loopFlag[0]==L'1';
     const bool portrait=single&&(screens[0].bounds.bottom-screens[0].bounds.top>screens[0].bounds.right-screens[0].bounds.left);
     const UINT width=portrait?1080:1920,height=portrait?1920:1080;
     DXGI_SWAP_CHAIN_DESC1 desc{};

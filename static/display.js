@@ -172,7 +172,7 @@ function commercialView(v){return WallView.mount(v,panel,false);}
 let signature=null;
 const embedded=window.parent!==window;
 const wallHosted=embedded&&new URLSearchParams(location.search).get("wall_host")==="1";
-let lastState=null,connected=false,video=null,preload=null,failed="",lastMotion=0,lastPosition=-1,logoKey="";
+let lastState=null,connected=false,video=null,preload=null,failed="",lastMotion=0,lastPosition=-1,logoKey="",clockOffset=0;
 function normalFrame(){
  if(lastState?.data)screen.replaceChildren(panel===0?WallView.indicators(id=>panelFrame(lastState.data,lastState.mapping,id)):panelFrame(lastState.data,lastState.mapping,panel));
  else if(panel!==1&&panel!==0)screen.replaceChildren(emptyMonthly());
@@ -181,18 +181,18 @@ function mediaURL(item){return "/api/commercials/media/"+encodeURIComponent(item
 function stopVideo(){if(video){video.pause();video.removeAttribute("src");video.load();video=null;normalFrame();}}
 function tick(){
  if(wallHosted)return;
- const now=Date.now()/1000,a=lastState?.commercials?.active,n=lastState?.commercials?.next;
- const key=a?a.id+":"+a.started_at:"";
- if(panel===1){const nextLogo=connected&&a&&now>=a.started_at&&now<a.ends_at?key:"";if(logoKey!==nextLogo){logoKey=nextLogo;if(logoKey)screen.replaceChildren(WallView.logo());else normalFrame();}return;}
- if(!connected||!a||now<a.started_at||now>=a.ends_at||key===failed){stopVideo();}
+ const now=Date.now()/1000+clockOffset,a=WallView.currentClip(lastState?.commercials,now),n=lastState?.commercials?.next;
+ const key=WallView.clipKey(a);
+ if(panel===1){const nextLogo=connected&&a?key:"";if(logoKey!==nextLogo){logoKey=nextLogo;if(logoKey)screen.replaceChildren(WallView.logo());else normalFrame();}return;}
+ if(!connected||!a||key===failed){stopVideo();}
  else if(!video||video.dataset.key!==key){
   stopVideo();
   const v=preload?.dataset.id===a.id?preload:document.createElement("video");preload=null;
-  video=v;v.dataset.key=key;v.muted=true;v.playsInline=true;v.controls=false;v.removeAttribute("controls");v.disablePictureInPicture=true;v.disableRemotePlayback=true;v.preload="auto";
+  video=v;v.dataset.key=key;v.muted=true;v.loop=!!a.loop;v.playsInline=true;v.controls=false;v.removeAttribute("controls");v.disablePictureInPicture=true;v.disableRemotePlayback=true;v.preload="auto";
   v.style.cssText="width:100%;height:100%;object-fit:contain;background:#000";
   const fail=()=>{if(video===v){failed=key;stopVideo();}};
-  v.onerror=fail;v.onended=fail;
-  const start=()=>{if(video!==v)return;try{v.currentTime=Math.max(0,Date.now()/1000-a.started_at);v.play().then(()=>{if(video===v){screen.replaceChildren(commercialView(v));lastMotion=Date.now();lastPosition=-1;}}).catch(fail);}catch{fail();}};
+  v.onerror=fail;v.onended=()=>{if(!a.loop)fail();};
+  const start=()=>{if(video!==v)return;try{v.currentTime=WallView.position(a,Date.now()/1000+clockOffset,v.duration);v.play().then(()=>{if(video===v){screen.replaceChildren(commercialView(v));lastMotion=Date.now();lastPosition=-1;}}).catch(fail);}catch{fail();}};
   lastMotion=Date.now();lastPosition=-1;
   if(v.readyState>=2)start();else v.onloadeddata=start;
   if(!v.src)v.src=mediaURL(a);
@@ -200,8 +200,8 @@ function tick(){
   // All independent display pages follow the same published wall clock.
   // Correct drift only when significant; avoid constantly seeking the decoder.
   const expected=Math.max(0,now-a.started_at);
-  if(video.readyState>=2&&!video.seeking&&!video.paused&&Math.abs(video.currentTime-expected)>1.25&&expected<video.duration){try{video.currentTime=expected;}catch{}}
-  if(video.currentTime>lastPosition+.01){lastPosition=video.currentTime;lastMotion=Date.now();}
+  if(!a.loop&&video.readyState>=2&&!video.seeking&&!video.paused&&Math.abs(video.currentTime-expected)>1.25&&expected<video.duration){try{video.currentTime=expected;}catch{}}
+  if(Math.abs(video.currentTime-lastPosition)>.01){lastPosition=video.currentTime;lastMotion=Date.now();}
   if(Date.now()-lastMotion>8000){failed=key;stopVideo();}
  }
  if(!embedded&&connected&&n&&n.started_at-now<=120&&n.id!==a?.id&&preload?.dataset.id!==n.id){
@@ -219,7 +219,7 @@ async function refresh(){
   const response=await fetch("/api/state"+(target?"?wall_device="+encodeURIComponent(target):""),{cache:"no-store",signal:controller.signal});if(!response.ok)throw Error("Servidor indisponível");
   const state=await response.json();if(panel!==0&&panel!==1&&!state.mapping[panel])throw Error("Tela inválida");
   const next=JSON.stringify([state.data,state.mapping]);
-  lastState=state;connected=true;
+  lastState=state;connected=true;const server=Date.parse(response.headers.get("Date")||"");if(Number.isFinite(server))clockOffset=server/1000-Date.now()/1000;
   if(next!==signature){signature=next;if(!video&&!logoKey)normalFrame();try{localStorage.setItem("megaip-display-state",JSON.stringify(state))}catch{}}
   tick();offline.hidden=true;
  }catch{connected=false;tick();offline.hidden=false}finally{clearTimeout(timer);setTimeout(refresh,3000)}

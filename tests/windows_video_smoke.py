@@ -33,26 +33,27 @@ with tempfile.TemporaryDirectory() as temp:
         assert int(frames)>=40, (frames,skips,fps)
         print(f"Native video smoke: submitted={frames}, skipped={skips}, last fps={fps}")
 
-# Independent portrait screen: the same renderer must keep submitting frames
-# beyond the first media duration without exiting/restarting the process.
-with tempfile.TemporaryDirectory() as temp:
-    beat=Path(temp)/"portrait-heartbeat"
-    start=int(time.time())+5
-    env={**os.environ,"MEGA_VIDEO":str(windows/"probe.mp4"),"MEGA_HEARTBEAT":str(beat),
-         "MEGA_PARENT":str(os.getpid()),"MEGA_START":str(start),"MEGA_END":str(start+8),
-         "MEGA_SCREENS":"0,0,0,180,320","MEGA_LOOP":"1"}
-    with subprocess.Popen([str(renderer)],env=env) as proc:
-        try:
-            deadline=start+13
-            while time.time()<deadline:
-                if proc.poll() is not None:
-                    raise AssertionError(f"portrait loop exited: {proc.returncode:#x}")
-                time.sleep(.25)
-            assert beat.is_file(),"portrait loop did not present frames"
-            frames,skips,fps=beat.read_text().split()
-            assert int(frames)>192,(frames,skips,fps)
-            assert time.time()-beat.stat().st_mtime<4,"portrait loop stopped updating"
-            print(f"Portrait loop smoke: submitted={frames}, skipped={skips}, fps={fps}")
-        finally:
-            if proc.poll() is None:proc.kill()
-            proc.wait()
+# Both a single portrait display and a shared wall must keep the same
+# process alive beyond the first video duration.
+for label, screens in (("portrait","0,0,0,180,320"),("wall","4,320,0,320,180;8,0,0,320,180")):
+    with tempfile.TemporaryDirectory() as temp:
+        beat=Path(temp)/(label+"-heartbeat")
+        start=int(time.time())+5
+        env={**os.environ,"MEGA_VIDEO":str(windows/"probe.mp4"),"MEGA_HEARTBEAT":str(beat),
+             "MEGA_PARENT":str(os.getpid()),"MEGA_START":str(start),"MEGA_END":str(start+8),
+             "MEGA_SCREENS":screens,"MEGA_LOOP":"1"}
+        with subprocess.Popen([str(renderer)],env=env) as proc:
+            try:
+                deadline=start+13
+                while time.time()<deadline:
+                    if proc.poll() is not None:
+                        raise AssertionError(f"{label} loop exited: {proc.returncode:#x}")
+                    time.sleep(.25)
+                assert beat.is_file(),f"{label} loop did not present frames"
+                frames,skips,fps=beat.read_text().split()
+                assert int(frames)>192,(frames,skips,fps)
+                assert time.time()-beat.stat().st_mtime<4,f"{label} loop stopped updating"
+                print(f"{label} loop smoke: submitted={frames}, skipped={skips}, fps={fps}")
+            finally:
+                if proc.poll() is None:proc.kill()
+                proc.wait()
