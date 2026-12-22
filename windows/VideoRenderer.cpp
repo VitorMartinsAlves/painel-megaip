@@ -1,4 +1,4 @@
-// One Media Engine, one bounded swap chain, one composition device, N visuals.
+// One Media Engine, one 1080p swap chain, one composition device, N visuals.
 // All resources live in a disposable child process; no frame crosses managed memory.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -131,12 +131,16 @@ static int run(){
     // Older callers (and the ordinary wall playback smoke test) may omit
     // MEGA_LOOP. Opt in explicitly; absence must mean one-shot playback.
     wchar_t loopFlag[2]={};
-    const bool loop=GetEnvironmentVariableW(L"MEGA_LOOP",loopFlag,2)==1&&loopFlag[0]==L'1';
+    const bool requestedLoop=GetEnvironmentVariableW(L"MEGA_LOOP",loopFlag,2)==1&&loopFlag[0]==L'1';
     const double start=std::stod(env(L"MEGA_START")),end=std::stod(env(L"MEGA_END"));
-    if(!std::isfinite(start)||!std::isfinite(end)||end<=start||end-start>1800||(!loop&&utc()>=end))return 2;
+    if(!std::isfinite(start)||!std::isfinite(end)||end<=start||end-start>1800)return 2;
     Parent parent;parent.handle=OpenProcess(SYNCHRONIZE,FALSE,(DWORD)std::stoul(env(L"MEGA_PARENT")));
     if(!parent.alive())return 2;
     auto screens=readScreens();
+    // Restore PR #40's wall path: a scheduled one-shot, never native MF loop.
+    // The managed scheduler repeats the slot; the corridor still loops natively.
+    const bool loop=screens[0].panel==0&&requestedLoop;
+    if(!loop&&utc()>=end)return 2;
     // Keep exact physical screen coordinates, including negative desktop offsets.
     HMODULE user=GetModuleHandleW(L"user32.dll");
     typedef BOOL(WINAPI *Dpi)(HANDLE);
@@ -162,21 +166,7 @@ static int run(){
     ComPtr<IDCompositionDevice> composition;check(DCompositionCreateDevice(dxgi.Get(),IID_PPV_ARGS(composition.GetAddressOf())));
     const bool single=screens[0].panel==0;
     const bool portrait=single&&(screens[0].bounds.bottom-screens[0].bounds.top>screens[0].bounds.right-screens[0].bounds.left);
-    UINT width=portrait?1080:1920,height=portrait?1920:1080;
-    if(!single){
-        wchar_t profile[8]={};
-        DWORD length=GetEnvironmentVariableW(L"MEGA_WALL_HEIGHT",profile,8);
-        if(length&&length<8){
-            if(wcscmp(profile,L"720")==0)height=720;
-            else if(wcscmp(profile,L"540")==0)height=540;
-            else if(wcscmp(profile,L"360")==0)height=360;
-            else throw E_INVALIDARG;
-            width=height*16/9;
-        }
-        // A second queued frame allows DWM to service outputs on different
-        // refresh cycles; the lower-resolution surface keeps VRAM bounded.
-        if(dxgi1)dxgi1->SetMaximumFrameLatency(2);
-    }
+    const UINT width=portrait?1080:1920,height=portrait?1920:1080;
     DXGI_SWAP_CHAIN_DESC1 desc{};
     desc.Width=width;desc.Height=height;desc.Format=DXGI_FORMAT_B8G8R8A8_UNORM;
     desc.SampleDesc.Count=1;desc.BufferUsage=DXGI_USAGE_RENDER_TARGET_OUTPUT;
@@ -266,17 +256,14 @@ static int run(){
     check(media.engine->Play());
     stage="playback";
     unsigned frames=0,skipped=0,windowFrames=0;bool shown=false;
-    double lastFrame=utc(),lastReport=lastFrame,first=lastFrame,nextMemoryCheck=lastFrame;
+    double lastFrame=utc(),lastReport=lastFrame,first=lastFrame;
     LONGLONG lastPts=-1;
     while(parent.alive()&&!quit&&!notify->failed&&(loop||!notify->ended)&&(loop||utc()<end)){
         pump();
         const double now=utc();
         // Global physical-memory guard; do not fight paging during a commercial.
-        if(now>=nextMemoryCheck){
-            nextMemoryCheck=now+1;
-            MEMORYSTATUSEX mem{};mem.dwLength=sizeof(mem);
-            if(GlobalMemoryStatusEx(&mem)&&mem.ullAvailPhys<128ULL*1024*1024){stage="low-physical-memory";return 4;}
-        }
+        MEMORYSTATUSEX mem{};mem.dwLength=sizeof(mem);
+        if(GlobalMemoryStatusEx(&mem)&&mem.ullAvailPhys<128ULL*1024*1024){stage="low-physical-memory";return 4;}
         LONGLONG pts=0;
         HRESULT tick=media.engine->OnVideoStreamTick(&pts);
         if(FAILED(tick))throw tick;
@@ -307,9 +294,8 @@ static int run(){
         if(shown&&now-lastReport>=1.0){
             double fps=windowFrames/(now-lastReport);
             heartbeat(beat,frames,skipped,fps);
-            // Slow but advancing video is not a dead renderer. The parent
-            // can select a lighter surface for the wall; only a complete
-            // absence of frames (above) is a watchdog error.
+            // Keep the original frame submission path. Slow but advancing
+            // video is not a dead renderer and must not trigger restart loops.
             lastReport=now;windowFrames=0;
         }
         MsgWaitForMultipleObjectsEx(1,&parent.handle,8,QS_ALLINPUT,MWMO_INPUTAVAILABLE);
