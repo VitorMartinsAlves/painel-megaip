@@ -21,7 +21,7 @@ namespace MegaIP {
         }
     }
     public sealed class FleetIdentity {public string id {get;set;} public string secret {get;set;}}
-    public sealed class FleetReport {public string state {get;set;} public string media {get;set;}}
+    public sealed class FleetReport {public string state {get;set;} public string media {get;set;} public VideoPerformance performance {get;set;}}
     public sealed class FleetReply {public long server_time {get;set;} public bool approved {get;set;} public Dictionary<string,CommercialManifest> manifests {get;set;}}
     sealed class FleetLink {
         readonly string server,kind;readonly FleetIdentity identity;

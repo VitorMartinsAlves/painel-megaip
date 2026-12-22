@@ -46,6 +46,10 @@ const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),asse
   await page.getByRole("button",{name:"Enviar 2 arquivo(s)"}).click();
   await page.getByText("Disponível",{exact:true}).nth(1).waitFor({timeout:40000});
   await page.locator(".asset-cover img").first().waitFor();
+  const rhCard=page.locator(".media-card").filter({hasText:"RH"});
+  await rhCard.locator(".quality-variants").getByText("Pronta",{exact:true}).nth(2).waitFor({timeout:60000});
+  const rhItem=(await page.request.get(url+"/api/commercials").then(r=>r.json())).items.find(m=>m.title==="RH");
+  assert.equal(rhItem.variants["720p"].status,"ready");
   if(screenshots)await page.screenshot({path:path.join(screenshots,"biblioteca.png"),fullPage:true});
   // Program the fixed wall using the same ready library item.
   await page.getByRole("link",{name:"Programação",exact:true}).click();
@@ -54,6 +58,7 @@ const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),asse
   await page.getByRole("button",{name:"Adicionar vídeos e imagens"}).click();
   await page.getByRole("button",{name:/RH.*Conteúdo padrão/}).click();
   await page.getByRole("button",{name:/Promo.*Conteúdo padrão/}).click();
+  await page.getByLabel("Qualidade de RH",{exact:true}).selectOption("720p");
   await page.getByRole("button",{name:"Adicionar 2 selecionado(s)"}).click();
   await page.getByRole("button",{name:"Mover para cima"}).nth(1).click();
   assert.match(await page.locator(".playlist-card .track-row").first().innerText(),/Promo/);
@@ -63,6 +68,9 @@ const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),asse
   await page.getByText("Programação publicada. Confira o estado do player.").waitFor();
   let wallRule=(await page.request.get(url+"/api/fleet").then(r=>r.json())).rules.find(r=>r.target==="wall-default");
   assert.equal(wallRule.wall_mode,"media");assert.equal(wallRule.normal.length,1);
+  assert.equal(wallRule.normal_profiles[rhItem.id],"720p");
+  const published=(await page.request.get(url+"/api/state").then(r=>r.json())).commercials;
+  assert.equal((published.active||published.next).sha256,rhItem.variants["720p"].sha256);
   const wallFrame=page.frameLocator('iframe[title="Prévia publicada"]');
   await wallFrame.locator("#shared-commercial video").waitFor({timeout:40000});
   assert.equal(await wallFrame.locator("#shared-commercial video").evaluate(v=>v.loop),true);
@@ -129,6 +137,12 @@ const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),asse
   await page.getByRole("button",{name:"Atualizar",exact:true}).click();
   await versions.getByText("Desabilitado",{exact:true}).waitFor();
   await versions.getByText("Não agendada",{exact:true}).waitFor();
+
+  const telemetry={protocol:1,configured:13,connected:13,panels:Array.from({length:13},(_,i)=>i+1),pixels:33200000,mode:"campaign",renderer:"dcomp-shared",target_fps:24,batch_fps:23.8,mean_ms:0,max_ms:0,cpu_percent:2,ram_mb:80,available_mb:2000,decode_ms:0,phase:-1,low_memory:false,d3d11:"available",video_frames:240,video_skipped:2,video_status:"playing",video:{profile:"720p",width:1280,height:720,expected_fps:24,fps:23.8,frames:240,skipped:2,submit_mean_ms:1.2,submit_max_ms:3.5},gpu:{renderer_engine_percent:42,decode_engine_percent:18,dedicated_mb:null,shared_mb:96,renderer_cpu_percent:4.2,decode:"hardware-observed"}};
+  assert.ok((await page.request.post(url+"/api/player/diagnostics",{data:telemetry})).ok());
+  await page.getByRole("button",{name:"Atualizar",exact:true}).click();
+  await page.getByText("1280 × 720",{exact:true}).waitFor();
+  await page.getByText("Hardware observado",{exact:true}).waitFor();
 
   // Create the RH group and a user through the administration UI.
   await page.getByRole("link",{name:"Usuários e grupos",exact:true}).click();

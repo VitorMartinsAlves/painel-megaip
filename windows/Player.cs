@@ -518,7 +518,7 @@ namespace MegaIP {
             this.allowUpdates=allowUpdates;this.ready=ready;
             commercials=identify?null:new CommercialPlayer(config.server);
             fleet=identify||fetch!=null?null:new FleetLink(config.server,"wall");
-            diagnosticsWorker.DoWork+=(s,e)=>{try{WallMeter.Send(config.server,(WallReport)e.Argument);}catch{}};
+            diagnosticsWorker.DoWork+=(s,e)=>{try{var sample=(Tuple<WallReport,int>)e.Argument;WallMeter.Send(config.server,sample.Item1,sample.Item2);}catch{}};
             updateWorker.DoWork+=(s,e)=>e.Result=Updater.Check(config.server);
             updateWorker.RunWorkerCompleted+=(s,e)=>{
                 if(closing)return;
@@ -589,7 +589,9 @@ namespace MegaIP {
             r.target_fps=0;r.phase=-1;r.low_memory=lowMemory;
             r.video_frames=commercials.Presented;r.video_skipped=commercials.Skipped;r.video_status=commercials.LastResult;
             if(CampaignRunning()){r.renderer="dcomp-shared";r.batch_fps=commercials.FrameRate;r.ram_mb+=commercials.ChildRam;}
-            if(!diagnosticsWorker.IsBusy)diagnosticsWorker.RunWorkerAsync(r);
+            r.video=commercials.Performance();
+            if(r.video!=null&&r.video.expected_fps.HasValue)r.target_fps=r.video.expected_fps.Value;
+            if(!diagnosticsWorker.IsBusy)diagnosticsWorker.RunWorkerAsync(Tuple.Create(r,commercials.ChildPid));
         }
         bool CampaignRunning(){return commercials!=null&&commercials.Running;}
         void UpdateCampaign(){

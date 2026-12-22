@@ -15,6 +15,7 @@ namespace MegaIP {
     public sealed class Commercial {
         public string id {get;set;}
         public string title {get;set;}
+        public string profile {get;set;}
         public string sha256 {get;set;}
         public int size {get;set;}
         public int duration {get;set;}
@@ -56,6 +57,16 @@ namespace MegaIP {
         public int Skipped {get;private set;}
         public string LastResult {get;private set;}
         public long ChildRam {get{try{return child==null?0:child.WorkingSet64/1048576;}catch{return 0;}}}
+        public int ChildPid {get{try{return child==null?0:child.Id;}catch{return 0;}}}
+        string playingProfile,playingHash;
+        int? sourceWidth,sourceHeight;
+        double? submissionMean,submissionMax;
+        public VideoPerformance Performance(){
+            if(!Showing||LastResult!="playing")return null;
+            return new VideoPerformance{profile=playingProfile,width=sourceWidth,height=sourceHeight,expected_fps=playingProfile==null?(int?)null:24,
+                fps=FrameRate,frames=Presented,skipped=Skipped,submit_mean_ms=submissionMean,submit_max_ms=submissionMax};
+        }
+
         DateTime launched,retry=DateTime.MinValue;
         long launchStart,repeatNotBefore;
         bool disposed;
@@ -63,7 +74,7 @@ namespace MegaIP {
         DateTime retryPlayback=DateTime.MinValue;
         int attempts;
         string attemptKey, lastBlockReason;
-        public FleetReport Report(){return new FleetReport{state=LastResult??"unknown",media=desiredMedia};}
+        public FleetReport Report(){return new FleetReport{state=LastResult??"unknown",media=desiredMedia,performance=Performance()};}
         public bool Running {get{return child!=null;}}
         public CommercialPlayer(string server,string output=null){
             this.server=server;standalone=output!=null;LastResult="idle";
@@ -147,7 +158,7 @@ namespace MegaIP {
                 if(blockReason!=null)Log.Write("Reprodução não iniciada: "+blockReason,blockReason=="midia-invalida"||blockReason=="sem-telas"?"warn":"info","schedule");
             }
             if(child!=null){
-                if(!valid||running!=active.Key){LastResult=offline?"interrupted":"finished";Stop();}
+                if(!valid||running!=active.Key||playingHash!=active.sha256){LastResult=offline?"interrupted":"finished";Stop();}
                 else {
                     bool stalled=false;
                     try{
@@ -207,8 +218,8 @@ namespace MegaIP {
             info.EnvironmentVariables["MEGA_SCREENS"]=String.Join(";",screens.Select(r=>String.Format(CultureInfo.InvariantCulture,"{0},{1},{2},{3},{4}",r.Panel,r.Bounds.X,r.Bounds.Y,r.Bounds.Width,r.Bounds.Height)).ToArray());
             child=Process.Start(info);
             if(child==null)throw new IOException("Cannot start media");
-            running=c.Key;launchStart=start;launched=DateTime.UtcNow;FrameRate=0;Presented=Skipped=0;LastResult="starting";lastSample=DateTime.MinValue;healthySince=DateTime.MinValue;warnedSlow=false;
-            Log.Write("Renderer iniciado: mídia="+c.id+"; loop="+c.loop+"; telas="+screens.Length+(standalone?"":"; motor=legado-1080p; loop-nativo=False"),"info","renderer");
+            running=c.Key;playingHash=c.sha256;playingProfile=c.profile=="1080p"||c.profile=="900p"||c.profile=="720p"?c.profile:null;sourceWidth=sourceHeight=null;submissionMean=submissionMax=null;launchStart=start;launched=DateTime.UtcNow;FrameRate=0;Presented=Skipped=0;LastResult="starting";lastSample=DateTime.MinValue;healthySince=DateTime.MinValue;warnedSlow=false;
+            Log.Write("Renderer iniciado: mídia="+c.id+"; loop="+c.loop+"; telas="+screens.Length+(standalone?"":"; motor=legado-compartilhado; loop-nativo=False"),"info","renderer");
         }
         public void Stop(){
             if(child!=null){
@@ -219,7 +230,7 @@ namespace MegaIP {
             }
             if(heartbeat!=null)try{File.Delete(heartbeat);File.Delete(heartbeat+".tmp");File.Delete(heartbeat+".error");}catch{}
             FrameRate=0;
-            heartbeat=null;running=null;
+            heartbeat=null;running=null;playingHash=null;playingProfile=null;sourceWidth=sourceHeight=null;submissionMean=submissionMax=null;
         }
         public void Dispose(){disposed=true;Stop();if(retiring!=null){try{if(!retiring.HasExited)retiring.Kill();}catch{}retiring.Dispose();retiring=null;}}
         internal static void SelfTest(){
@@ -270,8 +281,16 @@ namespace MegaIP {
             presented=0;skipped=0;fps=0;
             if(String.IsNullOrWhiteSpace(raw))return false;
             var fields=raw.Trim().Split(new char[]{' '},StringSplitOptions.RemoveEmptyEntries);
-            return fields.Length==3&&Int32.TryParse(fields[0],out presented)&&Int32.TryParse(fields[1],out skipped)&&presented>=0&&skipped>=0&&
+            return (fields.Length==3||fields.Length==7)&&Int32.TryParse(fields[0],out presented)&&Int32.TryParse(fields[1],out skipped)&&presented>=0&&skipped>=0&&
                 Double.TryParse(fields[2],NumberStyles.Float,CultureInfo.InvariantCulture,out fps)&&fps>=0&&fps<=120;
+        }
+        internal static bool TrySubmissionMetrics(string raw,out int width,out int height,out double mean,out double max){
+            width=height=0;mean=max=0;
+            if(String.IsNullOrWhiteSpace(raw))return false;
+            var f=raw.Trim().Split(new char[]{' '},StringSplitOptions.RemoveEmptyEntries);
+            return f.Length==7&&Int32.TryParse(f[3],out width)&&Int32.TryParse(f[4],out height)&&width>0&&width<=1920&&height>0&&height<=1920
+                &&Double.TryParse(f[5],NumberStyles.Float,CultureInfo.InvariantCulture,out mean)&&Double.TryParse(f[6],NumberStyles.Float,CultureInfo.InvariantCulture,out max)
+                &&mean>=0&&mean<=max&&max<=3600000;
         }
         void ReadMetrics(){
             try{
@@ -281,7 +300,10 @@ namespace MegaIP {
                 var written=File.GetLastWriteTimeUtc(heartbeat);
                 if(written<=lastSample)return;
                 double fps;int presented,skipped;
-                if(!TryMetrics(File.ReadAllText(heartbeat),out presented,out skipped,out fps))return;
+                var raw=File.ReadAllText(heartbeat);
+                if(!TryMetrics(raw,out presented,out skipped,out fps))return;
+                int w,h;double mean,max;
+                if(TrySubmissionMetrics(raw,out w,out h,out mean,out max)){sourceWidth=w;sourceHeight=h;submissionMean=mean;submissionMax=max;}
                 lastSample=written;
                 if(LastResult!="playing")Log.Write("Primeiro quadro recebido; reprodução ativa.","info","renderer");
                 FrameRate=fps;Presented=presented;Skipped=skipped;LastResult="playing";
@@ -291,7 +313,7 @@ namespace MegaIP {
                 }else healthySince=DateTime.MinValue;
                 if(!standalone&&presented>2&&(now-launched).TotalSeconds>=5&&fps<18&&!warnedSlow){
                     warnedSlow=true;
-                    Log.Write("FPS baixo ("+fps.ToString("F1",CultureInfo.InvariantCulture)+") no motor legado 1080p; sem redução de resolução ou reinício por FPS.","warn","renderer");
+                    Log.Write("FPS baixo ("+fps.ToString("F1",CultureInfo.InvariantCulture)+") no motor legado compartilhado; sem redução de resolução ou reinício por FPS.","warn","renderer");
                 }
             }catch(Exception e){Log.Write("Falha ao ler heartbeat: "+e.GetType().Name,"warn","renderer");}
         }
@@ -299,6 +321,9 @@ namespace MegaIP {
             int frames,skips;double fps;
             if(!TryMetrics("24  1 23.50\r\n",out frames,out skips,out fps)||frames!=24||skips!=1||fps!=23.5)
                 throw new Exception("Framework heartbeat parsing");
+            int w,h;double mean,max;
+            if(!TryMetrics("24 1 23.5 1600 900 1.2 2.3",out frames,out skips,out fps)||!TrySubmissionMetrics("24 1 23.5 1600 900 1.2 2.3",out w,out h,out mean,out max)||w!=1600||h!=900||mean!=1.2||max!=2.3)throw new Exception("Extended heartbeat");
+            if(TrySubmissionMetrics("24 1 23.5 1600 900 NaN 2.3",out w,out h,out mean,out max))throw new Exception("Invalid timing");
             foreach(var raw in new[]{null,"","24 1","-1 0 24","1 0 NaN","1 0 121"})
                 if(TryMetrics(raw,out frames,out skips,out fps))throw new Exception("Invalid heartbeat accepted");
         }

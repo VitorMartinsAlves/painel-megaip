@@ -48,6 +48,19 @@ class DiagnosticsTests(unittest.TestCase):
         self.login()
         self.assertEqual(self.client.get(url).json["clients"][0]["report"],native)
 
+    def test_extended_performance_is_bounded_optional(self):
+        url="/api/player/diagnostics"
+        native={**REPORT,"video":{"profile":"900p","width":1600,"height":900,"expected_fps":24,"fps":23.8,"frames":240,"skipped":2,"submit_mean_ms":2.0,"submit_max_ms":6.0},
+            "gpu":{"renderer_engine_percent":40,"decode_engine_percent":12,"decode":"hardware-observed","dedicated_mb":None,"shared_mb":90,"renderer_cpu_percent":3.5}}
+        for bad in ({**native,"video":{**native["video"],"width":50000}},
+                    {**native,"gpu":{**native["gpu"],"decode_engine_percent":101}},
+                    {**native,"video":{**native["video"],"submit_mean_ms":10}},
+                    {**native,"gpu":{"decode":"fake"}}):
+            self.assertEqual(self.client.post(url,json=bad).status_code,400)
+        self.assertEqual(self.client.post(url,json=native).status_code,204)
+        self.login()
+        self.assertEqual(self.client.get(url).json["clients"][0]["report"],native)
+
     def test_continuous_player_reports_all_playback_states(self):
         url="/api/player/diagnostics"
         for i,status in enumerate(("no-program","waiting","downloading","cache-error","invalid-media","unknown","playing")):
