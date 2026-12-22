@@ -13,9 +13,22 @@ Na rede interna, copie `.env.example` para `.env`, defina uma senha administrati
 docker compose up -d --build
 ```
 
-Abra `http://IP_DO_SERVIDOR:8080/admin` no seu PC. O banco SQLite fica no volume `painel-data`. Não exponha a porta à internet. HTTP é adequado somente a uma rede interna confiável; para redes não confiáveis use HTTPS via proxy reverso e configure COOKIE_SECURE=1. A leitura dos indicadores é pública na LAN; somente a edição exige login.
+Abra `http://IP_DO_SERVIDOR:8080/admin` no seu PC. O banco SQLite fica no volume `painel-data`. Não exponha a porta à internet. HTTP é adequado somente a uma rede interna confiável; para redes não confiáveis use HTTPS via proxy reverso e configure COOKIE_SECURE=1. A leitura dos indicadores e o conteúdo servido aos players continuam públicos na LAN para compatibilidade com os telões; as operações administrativas exigem login e permissões. Use HTTPS para proteger as credenciais e sessões dos usuários da empresa.
 
 Alternativa Windows sem Docker: instale Python 3.12, copie `.env.example` para `.env`, ajuste a senha, e execute `powershell -ExecutionPolicy Bypass -File windows/start-server.ps1`. Permita TCP 8080 no firewall somente para a rede privada autorizada. O servidor deve preferencialmente ficar em outro computador da LAN. O Windows das TVs executa somente o player; não precisa de Docker, Python, Git ou navegador.
+
+### Usuários, grupos e permissões
+
+Após atualizar o servidor, entre em `/admin` com o usuário **admin** e a senha já configurada em `ADMIN_PASSWORD`. A senha sem nome de usuário deixa de funcionar. Essa conta principal é protegida: somente a configuração do servidor altera sua senha.
+
+1. Em **Usuários e grupos → Grupos e permissões → Novo grupo**, crie um grupo (por exemplo RH).
+2. Marque as áreas e ações desejadas: consulta, alteração, exclusão quando aplicável. A edição inclui consulta. Programação permite consultar a lista de telas, mídias e prévia necessárias para programar. Importar backup permite restaurar indicadores e a fonte IXC; excluir mídia remove também suas referências nas programações.
+3. Em **Usuários → Novo usuário**, informe o nome, usuário, senha inicial (mínimo 12 caracteres) e selecione os grupos. Cada pessoa pode pertencer a vários grupos; as permissões são somadas.
+4. A pessoa entra com suas próprias credenciais e altera a senha em **Minha conta**. Desativar, excluir ou redefinir a senha revoga as sessões existentes; alterar grupos ou permissões vale nas próximas requisições. Administradores de acessos podem conceder qualquer permissão: reserve esta opção à TI.
+
+As contas e grupos ficam no SQLite existente; a migração cria tabelas sem apagar dados. O backup completo do volume inclui as contas e hashes de senha; o backup JSON/CSV de indicadores não inclui contas. O login tem limite de tentativas por IP, senhas com hash scrypt, sessões de 12 horas e proteção CSRF. Para uso por equipes, configure HTTPS no servidor ou no proxy e `COOKIE_SECURE=1`. Não exponha os endpoints públicos dos telões para redes não autorizadas. O login não é necessário no player Windows, que permanece inalterado.
+
+O Docker já compila a interface moderna. Se executar diretamente com Python, instale Node.js 22 no **servidor** e rode `npm --prefix frontend install` e `npm --prefix frontend run build` antes de iniciar. A interface legada de recuperação é exclusiva do administrador principal.
 
 ## 2. Windows conectado às 13 telas
 

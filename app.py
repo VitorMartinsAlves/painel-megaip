@@ -4,9 +4,7 @@ import hmac
 import hashlib
 import secrets
 import sqlite3
-import threading
-import time
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from flask import Flask, request, jsonify, session, abort, send_from_directory, redirect
 from dotenv import load_dotenv
@@ -63,13 +61,14 @@ def create_app(data_dir=None, password=None, start_worker=False):
         raise RuntimeError("Defina ADMIN_PASSWORD com pelo menos 12 caracteres, diferente do exemplo.")
     app.config.update(SECRET_KEY=secrets.token_hex(32), SESSION_COOKIE_HTTPONLY=True,
                       SESSION_COOKIE_SAMESITE="Strict", SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE") == "1",
-                      MAX_CONTENT_LENGTH=65536)
+                      MAX_CONTENT_LENGTH=65536, PERMANENT_SESSION_LIFETIME=timedelta(hours=12), SESSION_REFRESH_EACH_REQUEST=False)
     folder = Path(data_dir or os.environ.get("DATA_DIR", ROOT / "data"))
     folder.mkdir(parents=True, exist_ok=True)
     dbpath = folder / "state.sqlite3"
     def db():
         con = sqlite3.connect(dbpath, timeout=10)
         con.row_factory = sqlite3.Row
+        con.execute("PRAGMA foreign_keys=ON")
         return con
     from contextlib import closing
     with closing(db()) as con, con:
@@ -88,16 +87,14 @@ def create_app(data_dir=None, password=None, start_worker=False):
         with closing(db()) as con:
             row = con.execute("SELECT * FROM state WHERE id=1").fetchone()
         return snapshot(row)
-    def authorized():
-        if not session.get("admin"):
-            abort(401)
     def csrf():
         expected = session.get("csrf")
         supplied = request.headers.get("X-CSRF-Token", "")
         if not expected or not hmac.compare_digest(supplied.encode("utf-8"), expected.encode("utf-8")):
             abort(403)
-    attempts = {}
-    lock = threading.Lock()
+    from access import register_access
+    authorized, has = register_access(app, db, password, csrf)
+    app.config["ACCESS_HAS"] = has
     @app.after_request
     def headers(response):
         if request.endpoint != "media" or not response.status_code in (200,206,304):
@@ -134,40 +131,15 @@ def create_app(data_dir=None, password=None, start_worker=False):
         target=request.args.get("wall_device")
         assigned=wall_manifest(target)
         return jsonify({**read(), 'mapping': PANEL_MONTHS, 'campaign': {'kind':'indicators','started_at':0,'ends_at':0}, 'commercials': commercial_state() if assigned is None else assigned})
-    @app.get("/api/session")
-    def session_info():
-        session.setdefault("csrf", secrets.token_hex(32))
-        return jsonify(admin=bool(session.get("admin")), csrf=session["csrf"])
-    @app.post("/api/login")
-    def login():
-        csrf()
-        ip = request.remote_addr or "unknown"
-        now = time.monotonic()
-        with lock:
-            for key in list(attempts):
-                if now - attempts[key][0] >= 60:
-                    del attempts[key]
-            start, count = attempts.get(ip, (now, 0))
-            if count >= 8:
-                return jsonify(error="Muitas tentativas. Aguarde um minuto."), 429
-            attempts[ip] = (start, count + 1)
-        body = request.get_json(silent=True)
-        supplied = body.get("password", "") if isinstance(body, dict) else ""
-        if not isinstance(supplied, str) or not hmac.compare_digest(supplied.encode("utf-8", errors="surrogatepass"), password.encode("utf-8")):
-            return jsonify(error="Senha incorreta."), 401
-        with lock:
-            attempts.pop(ip, None)
-        session.clear()
-        session.update(admin=True, csrf=secrets.token_hex(32))
-        return jsonify(admin=True, csrf=session["csrf"])
-    @app.post("/api/logout")
-    def logout():
-        csrf()
-        session.clear()
-        return jsonify(ok=True)
+    @app.get("/api/admin/state")
+    def admin_state():
+        authorized("indicators.read", "schedule.read")
+        assigned = wall_manifest()
+        playback = commercial_state() if assigned is None else assigned
+        return jsonify({**(read() if has("indicators.read") else {}), "commercials": playback})
     @app.put("/api/state")
     def update():
-        authorized()
+        authorized("indicators.write")
         csrf()
         body = request.get_json(silent=True)
         try:
@@ -198,7 +170,7 @@ def create_app(data_dir=None, password=None, start_worker=False):
         return jsonify(version=version+1, data=data, updated=updated, revision=revision(version+1, updated, data))
     @app.put("/api/panels/<int:panel>")
     def publish_panel(panel):
-        authorized()
+        authorized("indicators.write")
         csrf()
         if not 1 <= panel <= 13:
             abort(404)

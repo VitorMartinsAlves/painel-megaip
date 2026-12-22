@@ -188,12 +188,12 @@ def register_ixc(app, db, authorized, csrf, snapshot, start_worker=False):
 
     @app.get("/api/ixc/settings")
     def ixc_settings():
-        authorized()
-        return jsonify(status())
+        authorized("integration.read", "indicators.read")
+        return jsonify(status() if app.config["ACCESS_HAS"]("integration.read") else {"mode": status()["mode"]})
 
     @app.put("/api/ixc/settings")
     def ixc_mode():
-        authorized()
+        authorized("integration.write")
         csrf()
         body = request.get_json(silent=True)
         mode = body.get("mode") if isinstance(body, dict) else None
@@ -228,7 +228,7 @@ def register_ixc(app, db, authorized, csrf, snapshot, start_worker=False):
 
     @app.post("/api/ixc/test")
     def ixc_test():
-        authorized()
+        authorized("integration.write")
         csrf()
         if not work.acquire(blocking=False):
             return jsonify(error="Já existe uma consulta em andamento."), 409
@@ -244,7 +244,7 @@ def register_ixc(app, db, authorized, csrf, snapshot, start_worker=False):
 
     @app.post("/api/ixc/sync")
     def ixc_sync():
-        authorized()
+        authorized("integration.write")
         csrf()
         if status()["mode"] != "ixc":
             return jsonify(error="Ative a integração IXC primeiro."), 409

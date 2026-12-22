@@ -110,7 +110,7 @@ def register_backups(app, db, authorized, csrf, snapshot, clean_state, number):
 
     @app.get("/api/backup/export")
     def export_backup():
-        authorized()
+        authorized("backup.read")
         with closing(db()) as con, con:
             con.execute("BEGIN")
             backup = pack_backup(current(con)["data"], options(con))
@@ -118,7 +118,7 @@ def register_backups(app, db, authorized, csrf, snapshot, clean_state, number):
 
     @app.get("/api/backup/recovery")
     def recovery():
-        authorized()
+        authorized("backup.read")
         with closing(db()) as con:
             row = con.execute("SELECT backup FROM import_recovery WHERE id=1").fetchone()
         if row is None:
@@ -127,7 +127,7 @@ def register_backups(app, db, authorized, csrf, snapshot, clean_state, number):
 
     @app.get("/api/backup/csv")
     def export_csv():
-        authorized()
+        authorized("backup.read")
         with closing(db()) as con:
             data = current(con)["data"]
         output = io.StringIO(newline="")
@@ -139,7 +139,7 @@ def register_backups(app, db, authorized, csrf, snapshot, clean_state, number):
 
     @app.get("/api/backup/status")
     def backup_status():
-        authorized()
+        authorized("backup.read")
         with closing(db()) as con:
             row = con.execute("SELECT backup FROM import_recovery WHERE id=1").fetchone()
         return jsonify(recovery_available=row is not None,
@@ -180,7 +180,7 @@ def register_backups(app, db, authorized, csrf, snapshot, clean_state, number):
 
     @app.post("/api/backup/preview")
     def preview():
-        authorized()
+        authorized("backup.write")
         csrf()
         body = request.get_json(silent=True)
         try:
@@ -195,7 +195,7 @@ def register_backups(app, db, authorized, csrf, snapshot, clean_state, number):
 
     @app.post("/api/backup/import")
     def restore():
-        authorized()
+        authorized("backup.write")
         csrf()
         body = request.get_json(silent=True)
         try:

@@ -13,7 +13,7 @@ class AppTests(unittest.TestCase):
         self.client = self.app.test_client()
     def auth(self):
         csrf = self.client.get("/api/session").json["csrf"]
-        response = self.client.post("/api/login", json={"password":"uma-senha-de-teste"}, headers={"X-CSRF-Token":csrf})
+        response = self.client.post("/api/login", json={"username":"admin","password":"uma-senha-de-teste"}, headers={"X-CSRF-Token":csrf})
         self.assertEqual(response.status_code, 200)
         return {"X-CSRF-Token":response.json["csrf"]}
     def test_mapping(self):
@@ -47,7 +47,7 @@ class AppTests(unittest.TestCase):
         data["compare"]=[2,2]
         self.assertEqual(self.client.put("/api/state",json={"version":0,"data":data},headers=headers).status_code,400)
     def test_login_requires_session_csrf(self):
-        response = self.client.post("/api/login", json={"password":"uma-senha-de-teste"}, headers={"X-CSRF-Token":"!"})
+        response = self.client.post("/api/login", json={"username":"admin","password":"uma-senha-de-teste"}, headers={"X-CSRF-Token":"!"})
         self.assertEqual(response.status_code,403)
     def test_restored_same_version_conflicts(self):
         headers = self.auth()
@@ -69,7 +69,7 @@ class AppTests(unittest.TestCase):
             data = initial_state()
             data["slogan"] = value
             self.assertEqual(self.client.put("/api/state",json={"version":0,"data":data},headers=headers).status_code,400)
-        self.assertEqual(self.client.post("/api/login",json={"password":"bad\ud800"},headers=headers).status_code,401)
+        self.assertEqual(self.client.post("/api/login",json={"username":"admin","password":"bad\ud800"},headers=headers).status_code,401)
     def test_health(self):
         self.assertEqual(self.client.get("/healthz").json,{"ok":True})
     def test_password_required(self):

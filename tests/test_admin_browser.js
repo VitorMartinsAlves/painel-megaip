@@ -16,7 +16,7 @@ const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),asse
   const wait=async(id)=>page.locator(id).waitFor({state:"visible"});
   await page.goto(url+"/admin/legacy");
   await wait("#login");
-  await page.locator("#password").fill("test-admin-password");
+  await page.locator("#username").fill("admin");await page.locator("#password").fill("test-admin-password");
   await page.locator("#login button").click();
   await wait("#page-title-indicators");
   assert.equal(await page.locator("[data-page]:visible").count(),1);

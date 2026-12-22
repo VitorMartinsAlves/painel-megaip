@@ -16,7 +16,7 @@ class DiagnosticsTests(unittest.TestCase):
         self.client=self.app.test_client()
     def login(self):
         token=self.client.get("/api/session").json["csrf"]
-        self.client.post("/api/login",json={"password":"diagnostics-test-password"},headers={"X-CSRF-Token":token})
+        self.client.post("/api/login",json={"username":"admin","password":"diagnostics-test-password"},headers={"X-CSRF-Token":token})
     def test_report_read_and_staleness(self):
         url="/api/player/diagnostics"
         before=self.client.get("/api/state").json["revision"]
@@ -72,7 +72,7 @@ class DiagnosticsTests(unittest.TestCase):
             self.assertEqual(result[0]["message"],event["message"])
             recreated=create_app(self.tmp.name,"diagnostics-test-password").test_client()
             token=recreated.get("/api/session").json["csrf"]
-            recreated.post("/api/login",json={"password":"diagnostics-test-password"},headers={"X-CSRF-Token":token})
+            recreated.post("/api/login",json={"username":"admin","password":"diagnostics-test-password"},headers={"X-CSRF-Token":token})
             self.assertEqual(len(recreated.get(url).json["events"]),1)
         with patch("diagnostics.clock",return_value=1800000000+8*86400):
             self.assertEqual(self.client.get(url).json["events"],[])

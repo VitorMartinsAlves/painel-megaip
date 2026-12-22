@@ -17,7 +17,7 @@ const modes=[
  {key:'mixed',title:'Indicadores e vídeos',description:'Alterne os indicadores com vídeos e imagens.',Icon:Shuffle},
  {key:'media',title:'Só vídeos e imagens',description:'Um ou vários vídeos e imagens em repetição.',Icon:Film}
 ] as const;
-export function Schedule({fleet,library,target,setTarget,action,busy,onDirty,toLibrary,wallPlayback}:{fleet:Fleet;library:Library;target:string;setTarget:(key:string)=>void;action:Action;busy:boolean;onDirty:(v:boolean)=>void;toLibrary:()=>void;wallPlayback?:Manifest}){
+export function Schedule({fleet,library,target,setTarget,action,busy,onDirty,toLibrary,wallPlayback,canOpenLibrary}:{canOpenLibrary:boolean;fleet:Fleet;library:Library;target:string;setTarget:(key:string)=>void;action:Action;busy:boolean;onDirty:(v:boolean)=>void;toLibrary:()=>void;wallPlayback?:Manifest}){
  const choices=destinations(fleet),available=choices.some(d=>d.key===target);
  const dest=choices.find(d=>d.key===target)||choices[0],own=fleet.rules.find(r=>r.target===dest.key),fixedWall=dest.key==='wall-default';
  const device=dest.device,wall=fixedWall||device?.kind==='wall';
@@ -67,7 +67,7 @@ export function Schedule({fleet,library,target,setTarget,action,busy,onDirty,toL
  const choicesMedia=library.items.filter(m=>m.status==='ready'&&picker&&!value[picker].includes(m.id)&&(picker==='normal'||m.purpose==='commercial'&&m.duration<=120)&&m.title.toLowerCase().includes(search.toLowerCase()));
  const oldModeAvailable=initial.wall_mode==='legacy'&&wall;
  return <>
-  <Head title="Programação" description="Escolha onde e o que exibir."><button onClick={toLibrary}>Abrir biblioteca</button></Head>
+  <Head title="Programação" description="Escolha onde e o que exibir.">{canOpenLibrary&&<button onClick={toLibrary}>Abrir biblioteca</button>}</Head>
   <DestinationPicker choices={choices} target={target} choose={choose} fleet={fleet} disabled={busy}/>
   <div className="destination-summary"><strong>Programando: {dest.name}</strong><Status tone={own?'good':'neutral'}>{own?'Regra própria':fixedWall?'Configuração anterior':rule?'Herdada':'Sem regra'}</Status></div>
   {wallOverrides.length>0&&<div className="notice"><span>Estes telões têm programação própria e não herdam a do telão principal: {wallOverrides.map(d=><button key={d.id} className="quiet" onClick={()=>choose(d.id)}>{d.name}</button>)}</span></div>}
@@ -108,4 +108,12 @@ export function Schedule({fleet,library,target,setTarget,action,busy,onDirty,toL
    <button className="primary full" disabled={!checked.length||value[picker].length+checked.length>MAX_PLAYLIST} onClick={()=>{change({...value,[picker]:[...value[picker],...checked]});setPicker(null)}}>Adicionar {checked.length} selecionado(s)</button>
   </Modal>}
  </>
+}
+
+export function ScheduleReadOnly({fleet,library,target,setTarget,wallPlayback}:{fleet:Fleet;library:Library;target:string;setTarget:(key:string)=>void;wallPlayback?:Manifest}){
+ const choices=destinations(fleet),dest=choices.find(d=>d.key===target)||choices[0],rule=inheritedRule(fleet,dest.key);
+ const wall=dest.key==='wall-default'||dest.device?.kind==='wall',output=dest.output||dest.device?.outputs[0];
+ const effective=dest.key==='wall-default'?wallPlayback:dest.device?.effective?.[wall?'wall':output?.id||''];
+ const items=(ids:string[])=>ids.map(id=>library.items.find(m=>m.id===id)).filter(Boolean);
+ return <><Head title="Programação" description="Consulte o conteúdo publicado em cada destino."><Status>Somente consulta</Status></Head><DestinationPicker choices={choices} target={dest.key} choose={setTarget} fleet={fleet} disabled={false}/><div className="schedule-layout"><section className="card stack"><h2>{dest.name}</h2><p>{wall?(rule?.wall_mode==='media'?'Só vídeos e imagens':rule?.wall_mode==='mixed'?'Indicadores + mídias':'Indicadores / comerciais'):'Conteúdo padrão'}</p><h3>Conteúdo padrão</h3>{items(rule?.normal||[]).map(m=><MediaTile key={m!.id} item={m!}/>)}{!rule?.normal.length&&<p className="hint">Nenhuma mídia na lista padrão.</p>}<h3>Comerciais</h3>{items(rule?.ads||(!rule&&dest.key==='wall-default'&&library.settings.enabled?library.items.filter(m=>m.enabled&&m.purpose==='commercial'&&m.status==='ready').map(m=>m.id):[])).map(m=><MediaTile key={m!.id} item={m!}/>)}{rule&&<p>Intervalo: {duration(rule.interval_seconds)}</p>}</section><aside className="card stack"><h2>Publicado agora</h2><p>{effective?.active?.title||'Indicadores / aguardando conteúdo'}</p><Preview device={dest.device} output={output} legacy={dest.key==='wall-default'}/></aside></div></>
 }

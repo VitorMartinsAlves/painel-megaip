@@ -169,7 +169,8 @@ $("login-form").onsubmit=async e=>{
  e.preventDefault();if(busy)return;const password=$("password").value;setBusy(true);$("error").textContent="";
  try{
   const current=await api("/api/session");token=current.csrf;
-  const s=await api("/api/login","POST",{password});token=s.csrf;$("password").value="";
+  const s=await api("/api/login","POST",{username:$("username").value,password});token=s.csrf;$("password").value="";
+  if(!s.admin){if(location.pathname!=="/admin")location.replace("/admin");else $("error").textContent="Contas de equipe precisam da interface moderna. Solicite ao TI a instalação do frontend.";return;}
   if(reauth){reauth=false;$("login").hidden=true;$("editor").hidden=false;$("logout").hidden=false;$("status").textContent="Sessão recuperada. Revise e publique novamente.";renderRoute();}
   else await editor();
  }catch(e){error(e)}finally{setBusy(false)}
@@ -469,4 +470,4 @@ setInterval(async()=>{
  finally{checkingIXC=false;}
 },5000);
 build();applyBackupControls();renderRoute();
-(async()=>{try{const s=await api("/api/session");token=s.csrf;if(s.admin)await editor();else $("login").hidden=false}catch(e){$("login").hidden=false;error(e)}})();
+(async()=>{try{const s=await api("/api/session");token=s.csrf;if(s.admin)await editor();else if(s.authenticated&&location.pathname!=="/admin")location.replace("/admin");else {$("login").hidden=false;if(s.authenticated)$("error").textContent="Contas de equipe precisam da interface moderna."}}catch(e){$("login").hidden=false;error(e)}})();

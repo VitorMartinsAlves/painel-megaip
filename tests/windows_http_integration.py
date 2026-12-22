@@ -29,7 +29,7 @@ with tempfile.TemporaryDirectory() as folder:
             return json.load(response)
     try:
         token = request("/api/session")["csrf"]
-        token = request("/api/login", {"password":"integration-password-123"}, "POST", token)["csrf"]
+        token = request("/api/login", {"username":"admin","password":"integration-password-123"}, "POST", token)["csrf"]
         state = request("/api/state")
         state["data"]["months"][0]["installed"] = 896
         request("/api/state", {"version":state["version"],"data":state["data"]}, "PUT", token)
