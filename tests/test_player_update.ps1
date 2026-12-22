@@ -28,6 +28,8 @@ try {
     Run-Helper $good 0
     if ((Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant() -ne $good) { throw 'Wrong installed hash' }
     if (!(Test-Path (Join-Path $root 'MegaIP.Player.previous.exe'))) { throw 'Previous binary not saved' }
+    $outcome = Get-Content (Join-Path $root 'update.result.json') -Raw | ConvertFrom-Json
+    if ($outcome.result -ne 'applied' -or $outcome.target -ne $good -or !$outcome.at) { throw 'Success diagnostic not persisted' }
     Stop-TestPlayer
     # Compile a local failing candidate to test actual atomic rollback.
     $stub = Join-Path $root 'stub.cs'
@@ -39,7 +41,9 @@ try {
     Run-Helper $bad 1
     if ((Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant() -ne $good) { throw 'Rollback did not restore the original binary' }
     if ((Get-Content (Join-Path $root 'update.failed') -Raw).Trim() -ne $bad) { throw 'Failed version not blocked' }
-    Write-Host 'Player swap and rollback tests passed'
+    $outcome = Get-Content (Join-Path $root 'update.result.json') -Raw | ConvertFrom-Json
+    if ($outcome.result -ne 'rolled-back' -or $outcome.target -ne $bad -or !$outcome.error) { throw 'Rollback diagnostic not persisted' }
+    Write-Host 'Player swap, rollback and updater diagnostics tests passed'
 } finally {
     Stop-TestPlayer
     Remove-Item $root -Recurse -Force

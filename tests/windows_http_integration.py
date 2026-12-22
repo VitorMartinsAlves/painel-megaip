@@ -45,6 +45,13 @@ with tempfile.TemporaryDirectory() as folder:
         assert fleet["available_player_sha256"] == digest
         assert {d["kind"] for d in fleet["devices"]} == {"wall","standalone"}
         assert all(d["player_sha256"] == digest and d["online"] for d in fleet["devices"])
+        assert all(d["updater"]["state"] == "waiting" for d in fleet["devices"])
+        for kind in ("wall","standalone"):
+            subprocess.run([str(exe), "--probe-fleet", url, kind, "--check-update"], check=True, timeout=20)
+        checked = [d for d in request("/api/fleet")["devices"] if d["updater"]["state"] == "current"]
+        assert {d["kind"] for d in checked} == {"wall","standalone"}
+        assert all(d["updater"]["target"] == digest and d["updater"]["last_check"] and d["updater"]["next_check"] > d["updater"]["last_check"] and d["updater"]["last_result"] == "current" for d in checked)
+        print("Updater checks and timestamps confirmed in both modes.")
         print("Exact running executable confirmed in wall and standalone check-ins.")
     finally:
         server.shutdown()

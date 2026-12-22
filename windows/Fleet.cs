@@ -49,7 +49,7 @@ namespace MegaIP {
         FleetReply Check(Checkin check){
             var req=(HttpWebRequest)WebRequest.Create(server+"/api/fleet/checkin");
             req.Method="POST";req.ContentType="application/json";req.Proxy=null;req.AllowAutoRedirect=false;req.Timeout=5000;req.ReadWriteTimeout=5000;
-            byte[] payload=Encoding.UTF8.GetBytes(Protocol.Json(new{id=identity.id,secret=identity.secret,hostname=Environment.MachineName,kind=kind,outputs=check.outputs,player_version=4,player_sha256=Updater.RunningHash,reports=check.reports}));
+            byte[] payload=Encoding.UTF8.GetBytes(Protocol.Json(new{id=identity.id,secret=identity.secret,hostname=Environment.MachineName,kind=kind,outputs=check.outputs,player_version=4,player_sha256=Updater.RunningHash,updater=Updater.Diagnostics(),reports=check.reports}));
             req.ContentLength=payload.Length;
             using(var deadline=new System.Threading.Timer(_=>{try{req.Abort();}catch{}},null,8000,System.Threading.Timeout.Infinite)){
                 using(var stream=req.GetRequestStream())stream.Write(payload,0,payload.Length);
@@ -70,11 +70,17 @@ namespace MegaIP {
             }
         }
         // Integration probe: exercise the real check-in using a throwaway identity.
-        internal static void Probe(string server,string kind){
+        internal static void Probe(string server,string kind,bool checkUpdater=false){
             if(kind!="wall"&&kind!="standalone")throw new ArgumentException("kind");
             byte[] bytes=new byte[32];using(var rng=RandomNumberGenerator.Create())rng.GetBytes(bytes);
             var identity=new FleetIdentity{id=Guid.NewGuid().ToString("N"),secret=BitConverter.ToString(bytes).Replace("-","").ToLowerInvariant()};
             var link=new FleetLink(server,kind,identity);
+            if(checkUpdater){
+                Updater.ConfigureDiagnostics(server,true,false);
+                Updater.Scheduled(DateTime.UtcNow.AddMinutes(5));
+                // Test check-in against a server that distributes this very EXE.
+                if(Updater.Check(server)!=null)throw new IOException("Unexpected update in integration probe");
+            }
             if(link.Check(new Checkin{outputs=new FleetOutput[0],reports=new Dictionary<string,FleetReport>()})==null)throw new IOException("Fleet probe");
         }
         public bool ReadyToPoll {get{return !worker.IsBusy&&DateTime.UtcNow>=next;}}
@@ -100,7 +106,7 @@ namespace MegaIP {
         public StandaloneWall(Config config,bool updates,Action ready){
             this.config=config;allowUpdates=updates;this.ready=ready;link=new FleetLink(config.server,"standalone");
             updater.DoWork+=(s,e)=>e.Result=Updater.Check(config.server);
-            updater.RunWorkerCompleted+=(s,e)=>{if(!closing&&e.Error==null)pendingUpdate=e.Result as string;};
+            updater.RunWorkerCompleted+=(s,e)=>{if(!closing){if(e.Error==null)pendingUpdate=e.Result as string;else Updater.WorkerFailed(e.Error);}};
             timer.Tick+=(s,e)=>{try{Tick();}catch(Exception ex){Log.Write("Falha no ciclo independente: "+ex.GetType().Name,"error","player");}};timer.Start();
         }
         void Scan(){
@@ -128,7 +134,7 @@ namespace MegaIP {
             }
             if(ready!=null){var signal=ready;ready=null;signal();}
             if(pendingUpdate!=null){var h=pendingUpdate;pendingUpdate=null;if(Updater.Begin(h)){Quit("atualização automática");return;}}
-            if(allowUpdates&&!updater.IsBusy&&DateTime.UtcNow>=nextUpdate){nextUpdate=DateTime.UtcNow.AddMinutes(5);updater.RunWorkerAsync();}
+            if(allowUpdates&&!updater.IsBusy&&DateTime.UtcNow>=nextUpdate){nextUpdate=DateTime.UtcNow.AddMinutes(5);Updater.Scheduled(nextUpdate);updater.RunWorkerAsync();}
         }
         void Quit(string reason){if(closing)return;Log.Write("Player independente encerrando: "+reason);closing=true;timer.Stop();timer.Dispose();foreach(var o in outputs.Values)o.Dispose();outputs.Clear();ExitThread();}
     }

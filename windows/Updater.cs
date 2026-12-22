@@ -14,6 +14,17 @@ namespace MegaIP {
         public string sha256 {get;set;}
         public int size {get;set;}
     }
+    public sealed class UpdateOutcome {
+        public string result {get;set;} public string target {get;set;}
+        public long at {get;set;} public string error {get;set;}
+    }
+    public sealed class UpdateReport {
+        public string state {get;set;} public string reason {get;set;}
+        public long? last_check {get;set;} public long? next_check {get;set;}
+        public string target {get;set;} public string error {get;set;}
+        public string last_result {get;set;} public string last_reason {get;set;} public string last_error {get;set;}
+        public UpdateOutcome outcome {get;set;}
+    }
     // Trust the locally configured intranet server; HTTPS uses normal certificate validation.
     // A hash detects corruption, not impersonation of an HTTP server.
     static class Updater {
@@ -27,6 +38,57 @@ namespace MegaIP {
         static string Failed {get{return Local("update.failed");}}
         static string ReadyFile {get{return Local("update.ready");}}
         public static bool Enabled {get{return String.Equals(Application.ExecutablePath,Exe,StringComparison.OrdinalIgnoreCase);}}
+        static string OutcomeFile {get{return Local("update.result.json");}}
+        static readonly object StatusGate=new object();
+        static readonly UpdateReport status=new UpdateReport{state="waiting"};
+        static string disabled;
+        static DateTime outcomeStamp=DateTime.MinValue;
+        static UpdateOutcome cachedOutcome;
+        static long Epoch(DateTime t){return (long)(t.ToUniversalTime()-new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc)).TotalSeconds;}
+        static void State(string state,string reason=null,string error=null){lock(StatusGate){
+            status.state=state;status.reason=reason;status.error=error;
+            if(state=="current"||state=="blocked"||state=="error"||state=="staged"||state=="applying"){
+                status.last_result=state;status.last_reason=reason;status.last_error=error;
+            }
+        }}
+        // Called once for the normal player. No file/network access on the UI thread.
+        internal static void ConfigureDiagnostics(string server,bool autoUpdate,bool customConfig){
+            disabled=!autoUpdate?"config-disabled":customConfig?"custom-config":!Enabled?"wrong-executable":!AllowedServer(server)?"untrusted-server":null;
+            lock(StatusGate){status.state=disabled==null?"waiting":"disabled";status.reason=disabled;status.next_check=disabled==null?(long?)Epoch(DateTime.UtcNow.AddSeconds(30)):null;}
+        }
+        internal static void Scheduled(DateTime next){lock(StatusGate){if(disabled==null)status.next_check=Epoch(next);}}
+        // Only called when a check is due but cannot run; preserves last check and target.
+        internal static void Deferred(string reason){if(disabled==null)State("deferred",reason);}
+        internal static void WorkerFailed(Exception e){State("error","worker",ErrorDetail(e));}
+        static string ErrorDetail(Exception e){
+            var web=e as WebException;var http=web==null?null:web.Response as HttpWebResponse;
+            return e.GetType().Name+" (0x"+e.HResult.ToString("X8",CultureInfo.InvariantCulture)+")"+(web==null?"":" "+web.Status)+(http==null?"":" HTTP "+(int)http.StatusCode);
+        }
+        // The short-lived updater helper persists its final result before exiting.
+        // Read the tiny file only when changed, from the existing fleet worker.
+        static UpdateOutcome ReadOutcome(){
+            try{
+                var info=new FileInfo(OutcomeFile);
+                if(!info.Exists){cachedOutcome=null;outcomeStamp=DateTime.MinValue;return null;}
+                if(info.LastWriteTimeUtc!=outcomeStamp){
+                    cachedOutcome=info.Length>0&&info.Length<=2048?Protocol.Parse<UpdateOutcome>(File.ReadAllText(OutcomeFile)):null;
+                    outcomeStamp=info.LastWriteTimeUtc;
+                }
+            }catch{cachedOutcome=null;}
+            return cachedOutcome;
+        }
+        internal static UpdateReport Diagnostics(){
+            var result=ReadOutcome();
+            lock(StatusGate){return new UpdateReport{state=status.state,reason=status.reason,last_check=status.last_check,next_check=status.next_check,target=status.target,error=status.error,last_result=status.last_result,last_reason=status.last_reason,last_error=status.last_error,outcome=result};}
+        }
+        static void SaveOutcome(string result,string hash,string error=null){
+            var temp=OutcomeFile+"."+Guid.NewGuid().ToString("N")+".tmp";
+            try{
+                File.WriteAllText(temp,Protocol.Json(new UpdateOutcome{result=result,target=hash,at=Epoch(DateTime.UtcNow),error=error}),Encoding.UTF8);
+                if(File.Exists(OutcomeFile))File.Replace(temp,OutcomeFile,null);else File.Move(temp,OutcomeFile);
+            }catch{}finally{try{Delete(temp);}catch{}}
+        }
+
         static string Hex(byte[] bytes){return BitConverter.ToString(bytes).Replace("-","").ToLowerInvariant();}
         static bool IsHex(string value,int length){
             if(value==null||value.Length!=length)return false;
@@ -83,48 +145,62 @@ namespace MegaIP {
         static void Delete(string path){if(File.Exists(path))File.Delete(path);}
         static void MarkFailed(string hash){try{File.WriteAllText(Failed,hash,Encoding.ASCII);}catch{}}
         public static string Check(string server){
-            if(!Enabled)return null;
+            if(!Enabled){State("disabled","wrong-executable");return null;}
+            if(!AllowedServer(server)){State("disabled","untrusted-server");return null;}
+            string phase="manifest",candidate=null;int? probeExit=null;
+            lock(StatusGate){status.last_check=Epoch(DateTime.UtcNow);status.target=null;}
+            State("checking","manifest");
             try{
-                if(!AllowedServer(server))return null;
                 var m=Protocol.Parse<UpdateManifest>(Encoding.UTF8.GetString(Download(server+"/api/player/update",8192)));
                 if(!Valid(m))throw new InvalidDataException("Manifesto de atualização inválido.");
-                if(Equal(HashFile(Exe),m.sha256))return null;
-                if(File.Exists(Failed)&&Equal(File.ReadAllText(Failed).Trim(),m.sha256))return null;
+                candidate=m.sha256;lock(StatusGate){status.target=m.sha256;}
+                phase="local-hash";
+                if(Equal(HashFile(Exe),m.sha256)){State("current");return null;}
+                phase="failed-marker";
+                if(File.Exists(Failed)&&Equal(File.ReadAllText(Failed).Trim(),m.sha256)){State("blocked","previous-failure");return null;}
+                phase="download";State("downloading","download");
                 var data=Download(server+"/api/player/binary/"+m.sha256,m.size);
+                phase="integrity";State("verifying","integrity");
                 if(data.Length!=m.size||data.Length<2||data[0]!=77||data[1]!=90||!Equal(Hash(data),m.sha256))throw new InvalidDataException("Hash da atualização inválido.");
+                phase="write-stage";State("verifying","write-stage");
                 File.WriteAllBytes(Stage,data);
-                // Test the new executable without opening any wall windows.
+                phase="preflight";State("preflight","preflight");
                 using(var probe=Launch(Stage,"--update-probe")){
-                    if(!probe.WaitForExit(30000)){try{probe.Kill();probe.WaitForExit();}catch{}throw new IOException("Pré-teste excedeu o tempo.");}
-                    if(probe.ExitCode!=0){MarkFailed(m.sha256);throw new IOException("Pré-teste recusou a atualização.");}
+                    if(!probe.WaitForExit(30000)){try{probe.Kill();probe.WaitForExit();}catch{}phase="preflight-timeout";throw new IOException("Pré-teste excedeu o tempo.");}
+                    if(probe.ExitCode!=0){probeExit=probe.ExitCode;MarkFailed(m.sha256);phase="preflight-rejected";throw new IOException("Pré-teste recusou a atualização.");}
                 }
-                return m.sha256;
-            }catch(Exception e){Log.Write("Atualização ignorada: "+e.GetType().Name,"warn","updater");return null;}
+                State("staged");return m.sha256;
+            }catch(Exception e){
+                string detail=ErrorDetail(e)+(probeExit.HasValue?" Exit "+probeExit.Value.ToString(CultureInfo.InvariantCulture):"");
+                State("error",phase,detail);
+                if(phase=="preflight-rejected"&&candidate!=null)SaveOutcome("not-applied",candidate,"preflight-rejected "+detail);
+                Log.Write("Atualização ignorada: "+phase+"; "+detail,"warn","updater");return null;
+            }
         }
         // Run the current, trusted binary as a short-lived helper. It waits for the
         // current player to exit before atomically exchanging the executable.
         public static bool Begin(string hash){
             try{
-                if(!IsHex(hash,64)||!Equal(HashFile(Stage),hash))return false;
+                if(!IsHex(hash,64)||!Equal(HashFile(Stage),hash)){State("error","integrity");return false;}
                 File.Copy(Exe,Helper,true);
                 using(var process=Launch(Helper,"--apply-update "+Process.GetCurrentProcess().Id.ToString(CultureInfo.InvariantCulture)+" "+hash)){}
-                return true;
-            }catch(Exception e){Log.Write("Não foi possível iniciar atualização: "+e.GetType().Name,"error","updater");return false;}
+                State("applying");return true;
+            }catch(Exception e){State("error","launch-helper",ErrorDetail(e));Log.Write("Não foi possível iniciar atualização: "+ErrorDetail(e),"error","updater");return false;}
         }
         public static int Apply(int parent,string hash){
             if(!IsHex(hash,64)||!String.Equals(Application.ExecutablePath,Helper,StringComparison.OrdinalIgnoreCase))return 1;
-            bool swapped=false;
+            bool swapped=false;string phase="wait-parent";
             Process child=null;
             try{
                 try{using(var old=Process.GetProcessById(parent)){if(!old.WaitForExit(20000))throw new IOException("Player anterior ainda ativo.");}}catch(ArgumentException){}
-                if(!Equal(HashFile(Stage),hash))throw new InvalidDataException("Arquivo preparado foi alterado.");
-                Delete(ReadyFile);Delete(Previous);
+                phase="verify-stage";if(!Equal(HashFile(Stage),hash))throw new InvalidDataException("Arquivo preparado foi alterado.");
+                phase="replace";Delete(ReadyFile);Delete(Previous);
                 File.Replace(Stage,Exe,Previous);swapped=true;
-                child=Launch(Exe,"--update-ready "+hash);
-                var deadline=DateTime.UtcNow.AddSeconds(30);
+                phase="launch";child=Launch(Exe,"--update-ready "+hash);
+                phase="confirm-startup";var deadline=DateTime.UtcNow.AddSeconds(30);
                 while(DateTime.UtcNow<deadline){
                     if(File.Exists(ReadyFile)&&Equal(File.ReadAllText(ReadyFile).Trim(),hash)){
-                        Delete(ReadyFile);Delete(Failed);Log.Write("Player atualizado: "+hash.Substring(0,12),"info","updater");return 0;
+                        Delete(ReadyFile);Delete(Failed);SaveOutcome("applied",hash);Log.Write("Player atualizado: "+hash.Substring(0,12),"info","updater");return 0;
                     }
                     if(child.HasExited)break;
                     Thread.Sleep(250);
@@ -140,8 +216,9 @@ namespace MegaIP {
                     bool running=false;
                     try{using(var old=Process.GetProcessById(parent))running=!old.HasExited;}catch(ArgumentException){}
                     if(!running)using(var old=Launch(Exe,"")){}
+                    SaveOutcome(swapped?"rolled-back":"not-applied",hash,phase+" "+ErrorDetail(e));
                     Log.Write("Versão anterior preservada.");
-                }catch(Exception rollback){Log.Write("Falha de recuperação: "+rollback.GetType().Name,"error","updater");}
+                }catch(Exception rollback){SaveOutcome("rollback-error",hash,ErrorDetail(rollback));Log.Write("Falha de recuperação: "+ErrorDetail(rollback),"error","updater");}
                 return 1;
             }finally{if(child!=null)child.Dispose();try{Delete(ReadyFile);}catch{}}
         }

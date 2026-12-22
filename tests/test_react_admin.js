@@ -114,6 +114,22 @@ const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),asse
   await page.getByRole("button",{name:"Atualizar",exact:true}).click();
   await versions.getByText("Versão não informada",{exact:true}).waitFor();
   assert.equal(await versions.getByText("Atualizado",{exact:true}).count(),0);
+  await versions.getByText("Sem diagnóstico",{exact:true}).waitFor();
+  const now=Math.floor(Date.now()/1000);
+  const blocked={state:"blocked",reason:"previous-failure",last_check:now,next_check:now+300,target:build,last_result:"blocked",last_reason:"previous-failure",outcome:{result:"rolled-back",target:build,at:now-5,error:"IOException (0x80131620)"}};
+  assert.ok((await page.request.post(url+"/api/fleet/checkin",{data:{...payload,updater:blocked}})).ok());
+  await page.getByRole("button",{name:"Atualizar",exact:true}).click();
+  await versions.getByText("Versão bloqueada",{exact:true}).waitFor();
+  await versions.getByText("Falha · versão anterior restaurada",{exact:true}).waitFor();
+  assert.ok(await versions.getByText("Última verificação",{exact:true}).isVisible());
+  assert.ok(await versions.getByText("Próxima verificação",{exact:true}).isVisible());
+  if(screenshots)await page.screenshot({path:path.join(screenshots,"diagnostico-atualizador.png"),fullPage:true});
+  const disabled={state:"disabled",reason:"custom-config"};
+  assert.ok((await page.request.post(url+"/api/fleet/checkin",{data:{...payload,updater:disabled}})).ok());
+  await page.getByRole("button",{name:"Atualizar",exact:true}).click();
+  await versions.getByText("Desabilitado",{exact:true}).waitFor();
+  await versions.getByText("Não agendada",{exact:true}).waitFor();
+
   await page.setViewportSize({width:390,height:844});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Mobile overflow");
   assert.deepEqual(errors,[]);
