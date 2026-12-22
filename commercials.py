@@ -380,8 +380,9 @@ def register_commercials(app, db, folder, authorized, csrf):
                         make_thumbnail(ident)
                         with closing(db()) as con,con:
                             con.execute("UPDATE commercials SET status='ready',sha256=?,size=?,duration=?,width=?,height=?,standard_checked=1,standard_1080=1,error=NULL WHERE id=?",(*values,ident))
-                            # A queued upload from a pre-upgrade server might
-                            # not have the lower-profile reservations yet.
+                            # Reserve the optional versions only once the base is ready.
+                            # A burst of uploads must not reserve three worst-case
+                            # output files for every unprocessed source.
                             current=con.execute("SELECT * FROM commercials WHERE id=?",(ident,)).fetchone()
                             queue_variants(con,current,LOWER_PROFILES,automatic=True)
                 except Exception as exc:
@@ -432,7 +433,7 @@ def register_commercials(app, db, folder, authorized, csrf):
             with closing(db()) as con, con:
                 con.execute("BEGIN IMMEDIATE")
                 count = con.execute("SELECT COUNT(*) FROM commercials").fetchone()[0]
-                if count >= MAX_ITEMS or not room(con,MAX_UPLOAD+3*max_media):
+                if count >= MAX_ITEMS or not room(con,MAX_UPLOAD+max_media):
                     return jsonify(error="Biblioteca cheia ou espaço insuficiente."),409
                 with source.open("xb") as target:
                     total = 0
@@ -445,7 +446,6 @@ def register_commercials(app, db, folder, authorized, csrf):
                 if total == 0: raise ValueError("Arquivo vazio.")
                 position = con.execute("SELECT COALESCE(MAX(position),0)+1 FROM commercials").fetchone()[0]
                 con.execute("INSERT INTO commercials(id,title,status,position,kind,purpose) VALUES(?,?,'queued',?,?,?)",(ident,title,position,kind,purpose))
-                con.executemany("INSERT INTO commercial_variants(media_id,profile,status) VALUES(?,?,'queued')",[(ident,profile) for profile in LOWER_PROFILES])
         except (ValueError,OSError) as exc:
             source.unlink(missing_ok=True)
             return jsonify(error=str(exc) if isinstance(exc,ValueError) else "Falha ao gravar arquivo."),400

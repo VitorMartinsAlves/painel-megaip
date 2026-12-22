@@ -13,7 +13,7 @@ function draft(r:Rule|undefined,wall:boolean):Draft {
  return {normal:wall&&(!r?.wall_mode||r.wall_mode==='legacy')?[]:[...(r?.normal||[])],ads:[...(r?.ads||[])],normal_profiles:{...r?.normal_profiles},ads_profiles:{...r?.ads_profiles},interval_seconds:r?.interval_seconds||900,include_common:!!r?.include_common,wall_mode:mode};
 }
 function QualitySelect({item,value,change,disabled=false}:{item:Media;value:Quality;change:(q:Quality)=>void;disabled?:boolean}){
- return <label className="quality-select"><span>Qualidade</span><select aria-label={'Qualidade de '+item.title} value={value} disabled={disabled} onChange={e=>change(e.target.value as Quality)}>
+ return <label className="quality-select"><span>Qualidade</span><select aria-label={'Qualidade de '+item.title} value={value==='1080p'&&item.standard_1080?'':value} disabled={disabled} onChange={e=>change(e.target.value as Quality)}>
  <option value="">{item.standard_1080?'1080p · Alta qualidade (padrão)':'Original · manter arquivo atual'}</option>
  {profiles.filter(p=>p!=='1080p'||!item.standard_1080).map(p=>{const v=item.variants?.[p],ready=v?.status==='ready';return <option key={p} value={p} disabled={!ready}>{p} · {p==='1080p'?'Alta qualidade':p==='900p'?'Equilibrado':'Desempenho'}{ready?(v?.width&&v?.height?' · '+v.width+'×'+v.height:''):' · '+(v?.status==='error'?'falhou':v?.status==='queued'||v?.status==='processing'?'convertendo':'indisponível')}</option>})}
  </select></label>

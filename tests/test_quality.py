@@ -68,6 +68,20 @@ class QualityTests(unittest.TestCase):
             self.assertFalse(any(root.glob(ident+"*")))
             self.assertEqual(c.get("/api/state").json["commercials"]["next"],None)
 
+    def test_two_normal_uploads_can_queue_together(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder=Path(temp);self.source(folder/"test.mp4")
+            c,h=auth(create_app(folder,PASSWORD));root=folder/"commercials"
+            data=(folder/"test.mp4").read_bytes()
+            ids=[]
+            for title in ("first.mp4","second.mp4"):
+                response=c.post("/api/commercials",data={"purpose":"normal","video":(io.BytesIO(data),title)},headers=h)
+                self.assertEqual(response.status_code,202,response.get_data(as_text=True))
+                ids.append(response.json["id"])
+            for ident in ids:
+                m=wait_profiles(c,root,ident)
+                self.assertTrue(all(v["status"]=="ready" for v in m["variants"].values()),m)
+
     def test_automatic_migration_never_replaces_existing_hash(self):
         with tempfile.TemporaryDirectory() as temp:
             folder=Path(temp);app=create_app(folder,PASSWORD);root=folder/"commercials";ident="a"*32
