@@ -16,7 +16,7 @@ const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),asse
   browser=await chromium.launch({...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{channel:"chrome"}),headless:true});
   const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];
   page.on("pageerror",e=>errors.push(e.message));
-  await page.goto(url+"/admin");await page.getByLabel("Senha").fill("test-admin-password");await page.getByRole("button",{name:"Entrar",exact:true}).click();
+  await page.goto(url+"/admin");await page.getByLabel("Usuário").fill("admin");await page.getByLabel("Senha").fill("test-admin-password");await page.getByRole("button",{name:"Entrar",exact:true}).click();
   await page.getByRole("heading",{name:"Visão geral",exact:true}).waitFor();
   await page.getByRole("link",{name:"Programação",exact:true}).click();
   await page.getByRole("button",{name:"Selecionar Telão principal",exact:true}).waitFor();
@@ -129,6 +129,43 @@ const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),asse
   await page.getByRole("button",{name:"Atualizar",exact:true}).click();
   await versions.getByText("Desabilitado",{exact:true}).waitFor();
   await versions.getByText("Não agendada",{exact:true}).waitFor();
+
+  // Create the RH group and a user through the administration UI.
+  await page.getByRole("link",{name:"Usuários e grupos",exact:true}).click();
+  await page.getByRole("button",{name:"Grupos e permissões"}).click();
+  await page.getByRole("button",{name:"Novo grupo"}).click();
+  await page.getByLabel("Nome do grupo").fill("RH");
+  await page.getByLabel("Consultar e visualizar mídias",{exact:true}).check();
+  await page.getByRole("button",{name:"Salvar grupo"}).click();
+  await page.getByRole("heading",{name:"RH",exact:true}).waitFor();
+  if(screenshots)await page.screenshot({path:path.join(screenshots,"grupos.png"),fullPage:true});
+  await page.getByRole("button",{name:"Usuários",exact:true}).click();
+  await page.getByRole("button",{name:"Novo usuário"}).click();
+  await page.getByLabel("Nome completo").fill("Ana do RH");
+  await page.getByLabel("Nome de usuário").fill("ana.rh");
+  await page.getByLabel(/Senha inicial/).fill("senha-rh-12345");
+  await page.getByLabel("RH",{exact:true}).check();
+  await page.getByRole("button",{name:"Salvar usuário"}).click();
+  await page.getByText("ana.rh",{exact:true}).waitFor();
+  if(screenshots)await page.screenshot({path:path.join(screenshots,"usuarios.png"),fullPage:true});
+  const employee=await browser.newPage({viewport:{width:1200,height:900}});
+  employee.on("pageerror",e=>errors.push(e.message));
+  await employee.goto(url+"/admin");
+  await employee.getByLabel("Usuário",{exact:true}).fill("ana.rh");
+  await employee.getByLabel("Senha",{exact:true}).fill("senha-rh-12345");
+  await employee.getByRole("button",{name:"Entrar",exact:true}).click();
+  await employee.getByRole("heading",{name:"Visão geral",exact:true}).waitFor();
+  for(const label of ["Programação","Telas","Diagnóstico","Configurações","Backup","Usuários e grupos"]){
+   assert.equal(await employee.getByRole("link",{name:label,exact:true}).count(),0);
+  }
+  await employee.getByRole("link",{name:"Biblioteca",exact:true}).click();
+  await employee.getByRole("heading",{name:"Biblioteca de mídias"}).waitFor();
+  assert.equal(await employee.getByRole("button",{name:"Adicionar mídia"}).count(),0);
+  assert.equal(await employee.getByRole("button",{name:/Excluir|Renomear/}).count(),0);
+  await employee.goto(url+"/admin#access");
+  await employee.getByText("Acesso não permitido",{exact:true}).waitFor();
+  assert.equal((await employee.request.get(url+"/api/access")).status(),403);
+  await employee.close();
 
   await page.setViewportSize({width:390,height:844});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Mobile overflow");

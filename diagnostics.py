@@ -88,7 +88,7 @@ def register_diagnostics(app, authorized):
         return "",204
     @app.get("/api/player/diagnostics")
     def read_diagnostics():
-        authorized()
+        authorized("diagnostics.read")
         now=clock()
         with lock:
             result=[{**entry,"age_seconds":max(0,round(now-entry["received_at"])),"fresh":now-entry["received_at"]<=STALE}
@@ -151,7 +151,7 @@ def register_events(app, db, authorized):
 
     @app.get("/api/player/events")
     def get_player_events():
-        authorized()
+        authorized("diagnostics.read")
         now = int(clock())
         with closing(db()) as con:
             events = con.execute("SELECT * FROM player_events WHERE received_at >= ? ORDER BY seq DESC LIMIT 300", (now-ttl,)).fetchall()

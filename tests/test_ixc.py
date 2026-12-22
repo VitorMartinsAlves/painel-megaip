@@ -19,7 +19,7 @@ class IXCTests(unittest.TestCase):
         self.app = create_app(self.folder.name, "uma-senha-de-teste")
         self.client = self.app.test_client()
         csrf = self.client.get("/api/session").json["csrf"]
-        result = self.client.post("/api/login", json={"password": "uma-senha-de-teste"},
+        result = self.client.post("/api/login", json={"username":"admin","password": "uma-senha-de-teste"},
                                   headers={"X-CSRF-Token": csrf})
         self.headers = {"X-CSRF-Token": result.json["csrf"]}
 

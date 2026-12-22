@@ -11,7 +11,7 @@ class BackupTests(unittest.TestCase):
         self.app=create_app(self.tmp.name,"backup-test-password")
         self.client=self.app.test_client()
         token=self.client.get("/api/session").json["csrf"]
-        result=self.client.post("/api/login",json={"password":"backup-test-password"},headers={"X-CSRF-Token":token})
+        result=self.client.post("/api/login",json={"username":"admin","password":"backup-test-password"},headers={"X-CSRF-Token":token})
         self.headers={"X-CSRF-Token":result.json["csrf"]}
         self.put_state(896)
         self.assertEqual(self.client.put("/api/panels/4",json={"revision":self.state()["revision"],"published":False},headers=self.headers).status_code,200)

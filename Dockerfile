@@ -23,7 +23,7 @@ WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 DATA_DIR=/data
 COPY requirements.txt .
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/* && pip install --no-cache-dir -r requirements.txt && groupadd -r painel && useradd -r -g painel painel && mkdir /data && chown painel:painel /data
-COPY app.py ixc.py backups.py player_updates.py commercials.py diagnostics.py fleet.py ./
+COPY app.py access.py ixc.py backups.py player_updates.py commercials.py diagnostics.py fleet.py ./
 COPY --from=player-build /build/MegaIP.Player.exe /opt/megaip/MegaIP.Player.exe
 COPY --from=native-build /native/MegaIP.VideoRenderer.exe /opt/megaip/MegaIP.VideoRenderer.exe
 ENV PLAYER_BINARY=/opt/megaip/MegaIP.Player.exe

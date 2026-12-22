@@ -257,13 +257,13 @@ def register_commercials(app, db, folder, authorized, csrf):
 
     @app.get("/api/commercials")
     def library():
-        authorized()
+        authorized("media.read", "schedule.read")
         with closing(db()) as con:
             return jsonify(items=library_rows(con),settings=settings(con),playback=public())
 
     @app.post("/api/commercials")
     def upload():
-        authorized()
+        authorized("media.write")
         csrf()
         request.max_content_length = MAX_UPLOAD + 1024*1024
         f = request.files.get("video")
@@ -303,7 +303,7 @@ def register_commercials(app, db, folder, authorized, csrf):
 
     @app.put("/api/commercials/settings")
     def update_settings():
-        authorized()
+        authorized("schedule.write")
         csrf()
         data = request.get_json(silent=True) or {}
         enabled, interval = data.get("enabled"), data.get("interval_seconds")
@@ -318,9 +318,15 @@ def register_commercials(app, db, folder, authorized, csrf):
 
     @app.put("/api/commercials/<ident>")
     def edit(ident):
-        authorized()
+        authorized("media.write", "schedule.write")
         csrf()
-        data = request.get_json(silent=True) or {}
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or not data or set(data) - {"title", "enabled", "move"}:
+            return jsonify(error="Dados inválidos."), 400
+        if "title" in data:
+            authorized("media.write")
+        if "enabled" in data or "move" in data:
+            authorized("schedule.write")
         with closing(db()) as con, con:
             con.execute("BEGIN IMMEDIATE")
             r = con.execute("SELECT * FROM commercials WHERE id=?", (ident,)).fetchone()
@@ -343,7 +349,7 @@ def register_commercials(app, db, folder, authorized, csrf):
 
     @app.delete("/api/commercials/<ident>")
     def delete(ident):
-        authorized()
+        authorized("media.delete")
         csrf()
         with closing(db()) as con, con:
             con.execute("BEGIN IMMEDIATE")
@@ -359,7 +365,7 @@ def register_commercials(app, db, folder, authorized, csrf):
 
     @app.post("/api/commercials/play")
     def play():
-        authorized()
+        authorized("schedule.write")
         csrf()
         data = request.get_json(silent=True) or {}
         ident = data.get("id")
@@ -371,7 +377,7 @@ def register_commercials(app, db, folder, authorized, csrf):
 
     @app.post("/api/commercials/stop")
     def stop():
-        authorized()
+        authorized("schedule.write")
         csrf()
         with closing(db()) as con, con:
             con.execute("UPDATE commercial_settings SET enabled=0,manual_at=0,manual_id=NULL WHERE id=1")
@@ -379,7 +385,7 @@ def register_commercials(app, db, folder, authorized, csrf):
 
     @app.get("/api/commercials/thumbnail/<ident>/<digest>")
     def thumbnail(ident,digest):
-        authorized()
+        authorized("media.read", "schedule.read")
         with closing(db()) as con:
             r = con.execute("SELECT sha256 FROM commercials WHERE id=? AND status='ready'",(ident,)).fetchone()
         if not r or r["sha256"] != digest: abort(404)

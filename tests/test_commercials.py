@@ -27,7 +27,7 @@ class CommercialTests(unittest.TestCase):
             c=app.test_client()
             self.assertEqual(c.get("/api/commercials").status_code,401)
             csrf=c.get("/api/session").json["csrf"]
-            csrf=c.post("/api/login",json={"password":"test-commercial-password"},headers={"X-CSRF-Token":csrf}).json["csrf"]
+            csrf=c.post("/api/login",json={"username":"admin","password":"test-commercial-password"},headers={"X-CSRF-Token":csrf}).json["csrf"]
             h={"X-CSRF-Token":csrf}
             self.assertFalse(c.get("/api/commercials").json["settings"]["enabled"])
             self.assertEqual(c.put("/api/commercials/settings",json={"enabled":True,"interval_seconds":900}).status_code,403)
@@ -47,7 +47,7 @@ class CommercialTests(unittest.TestCase):
             app=create_app(folder,"test-commercial-password")
             c=app.test_client()
             csrf=c.get("/api/session").json["csrf"]
-            csrf=c.post("/api/login",json={"password":"test-commercial-password"},headers={"X-CSRF-Token":csrf}).json["csrf"]
+            csrf=c.post("/api/login",json={"username":"admin","password":"test-commercial-password"},headers={"X-CSRF-Token":csrf}).json["csrf"]
             h={"X-CSRF-Token":csrf}
             result=c.post("/api/commercials",data={"video":(io.BytesIO(source.read_bytes()),"sample.mp4")},headers=h)
             self.assertEqual(result.status_code,202)

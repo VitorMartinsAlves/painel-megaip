@@ -186,11 +186,13 @@ def register_fleet(app,db,authorized,csrf):
         return jsonify(approved=bool(r["approved"]),manifests=manifests,server_time=clock)
     @app.get("/api/fleet")
     def fleet_list():
-        authorized()
+        authorized("screens.read", "schedule.read", "preview.read", "diagnostics.read")
         with closing(db()) as con:
             devices=[]
             for r in get_devices(con):
                 device=public_device(r)
+                if not app.config["ACCESS_HAS"]("diagnostics.read"):
+                    device["updater"]=None
                 device["effective"]={}
                 if r["approved"]:
                     for output in (["wall"] if r["kind"]=="wall" else [o["id"] for o in device["outputs"]]):
@@ -199,7 +201,7 @@ def register_fleet(app,db,authorized,csrf):
             return jsonify(devices=devices,available_player_sha256=app.config.get("PLAYER_BINARY_SHA256"),rules=[{**dict(r),"normal":json.loads(r["normal"]),"ads":json.loads(r["ads"])} for r in con.execute("SELECT * FROM fleet_rules ORDER BY target")])
     @app.put("/api/fleet/devices/<ident>")
     def fleet_edit(ident):
-        authorized();csrf()
+        authorized("screens.write");csrf()
         d=request.get_json(silent=True)
         if not isinstance(d,dict):abort(400)
         name=d.get("name");site=d.get("site","");approved=d.get("approved")
@@ -209,7 +211,7 @@ def register_fleet(app,db,authorized,csrf):
         return jsonify(ok=True)
     @app.put("/api/fleet/rules")
     def fleet_rule():
-        authorized();csrf()
+        authorized("schedule.write");csrf()
         d=request.get_json(silent=True)
         if not isinstance(d,dict):abort(400)
         target=d.get("target");normal=d.get("normal");ads=d.get("ads");interval=d.get("interval_seconds")
@@ -243,14 +245,14 @@ def register_fleet(app,db,authorized,csrf):
         return jsonify(ok=True)
     @app.delete("/api/fleet/rules")
     def fleet_rule_delete():
-        authorized();csrf()
+        authorized("schedule.write");csrf()
         d=request.get_json(silent=True)
         if not isinstance(d,dict) or not isinstance(d.get("target"),str):abort(400)
         with closing(db()) as con,con:con.execute("DELETE FROM fleet_rules WHERE target=?",(d["target"],))
         return jsonify(ok=True)
     @app.get("/api/fleet/preview/<ident>/<output>")
     def fleet_preview(ident,output):
-        authorized()
+        authorized("preview.read", "schedule.read")
         with closing(db()) as con:
             r=con.execute("SELECT * FROM fleet_devices WHERE id=?",(ident,)).fetchone()
             if not r or not r["approved"] or r["kind"]!="standalone" or output not in {o["id"] for o in json.loads(r["outputs"])}:abort(404)
@@ -259,7 +261,7 @@ def register_fleet(app,db,authorized,csrf):
 
     @app.get("/fleet-display/<ident>/<output>")
     def fleet_display(ident,output):
-        authorized()
+        authorized("preview.read", "schedule.read")
         with closing(db()) as con:
             r=con.execute("SELECT * FROM fleet_devices WHERE id=?",(ident,)).fetchone()
             if not r or not r["approved"] or r["kind"]!="standalone" or output not in {o["id"] for o in json.loads(r["outputs"])}:abort(404)
@@ -272,7 +274,7 @@ def register_fleet(app,db,authorized,csrf):
             with closing(db()) as con:
                 if not con.execute("SELECT 1 FROM fleet_rules WHERE target='wall-default'").fetchone():return None
                 return resolved(con,{"id":"wall-default","kind":"wall","site":""},"wall",int(time.time()))
-        authorized()
+        authorized("preview.read", "schedule.read")
         with closing(db()) as con:
             r=con.execute("SELECT * FROM fleet_devices WHERE id=?",(ident,)).fetchone()
             if not r or not r["approved"] or r["kind"]!="wall":abort(404)

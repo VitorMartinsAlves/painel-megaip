@@ -10,7 +10,7 @@ class PublicationTests(unittest.TestCase):
         self.app = create_app(self.folder.name, "publication-test-password")
         self.client = self.app.test_client()
         csrf = self.client.get("/api/session").json["csrf"]
-        login = self.client.post("/api/login", json={"password":"publication-test-password"}, headers={"X-CSRF-Token":csrf})
+        login = self.client.post("/api/login", json={"username":"admin","password":"publication-test-password"}, headers={"X-CSRF-Token":csrf})
         self.headers = {"X-CSRF-Token":login.json["csrf"]}
         state = self.state()
         d = initial_state()

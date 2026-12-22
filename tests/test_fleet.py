@@ -20,7 +20,7 @@ class FleetTests(unittest.TestCase):
             c=app.test_client()
             payload=dict(id="1"*32,secret="2"*64,hostname="WALL",kind="wall",outputs=[])
             token=c.get("/api/session").json["csrf"]
-            c.post("/api/login",json={"password":"test-fleet-password"},headers={"X-CSRF-Token":token})
+            c.post("/api/login",json={"username":"admin","password":"test-fleet-password"},headers={"X-CSRF-Token":token})
             at=int(time.time())
             target="3"*64
             status=dict(state="blocked",reason="previous-failure",last_check=at,next_check=at+300,target=target,error=None,last_result="blocked",last_reason="previous-failure",last_error=None,outcome=dict(result="rolled-back",target=target,at=at-10,error="IOException (0x80131620)"))
@@ -30,7 +30,7 @@ class FleetTests(unittest.TestCase):
             self.assertEqual(report(),status)
             restarted=create_app(folder,"test-fleet-password").test_client()
             token=restarted.get("/api/session").json["csrf"]
-            restarted.post("/api/login",json={"password":"test-fleet-password"},headers={"X-CSRF-Token":token})
+            restarted.post("/api/login",json={"username":"admin","password":"test-fleet-password"},headers={"X-CSRF-Token":token})
             self.assertEqual(restarted.get("/api/fleet").json["devices"][0]["updater"],status)
             # Optional malformed diagnostics must not interrupt scheduling or be stored.
             for invalid in ({**status,"state":[]},{**status,"last_check":True},{**status,"target":"bad"},{**status,"error":"x"*121},{**status,"outcome":{"result":"fake"}},{**status,"reason":"arbitrary"}):
@@ -55,7 +55,7 @@ class FleetTests(unittest.TestCase):
                 self.assertEqual(c.post("/api/fleet/checkin",json=wall).status_code,200)
                 self.assertEqual(c.post("/api/fleet/checkin",json={**portrait,"player_sha256":current}).status_code,200)
                 token=c.get("/api/session").json["csrf"]
-                c.post("/api/login",json={"password":"test-fleet-password"},headers={"X-CSRF-Token":token})
+                c.post("/api/login",json={"username":"admin","password":"test-fleet-password"},headers={"X-CSRF-Token":token})
                 def details():return c.get("/api/fleet").json
                 def devices():return {d["hostname"]:d for d in details()["devices"]}
                 self.assertEqual(details()["available_player_sha256"],c.get("/api/player/update").json["sha256"])
@@ -78,7 +78,7 @@ class FleetTests(unittest.TestCase):
                 binary.write_bytes(b"MZanother-build")
                 restarted=create_app(folder,"test-fleet-password").test_client()
                 token=restarted.get("/api/session").json["csrf"]
-                restarted.post("/api/login",json={"password":"test-fleet-password"},headers={"X-CSRF-Token":token})
+                restarted.post("/api/login",json={"username":"admin","password":"test-fleet-password"},headers={"X-CSRF-Token":token})
                 after=restarted.get("/api/fleet").json
                 self.assertNotEqual(after["available_player_sha256"],current)
                 self.assertEqual(next(d for d in after["devices"] if d["hostname"]=="CORREDOR")["player_sha256"],current)
@@ -113,7 +113,7 @@ class FleetTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             c=create_app(folder,"test-fleet-password").test_client()
             token=c.get("/api/session").json["csrf"]
-            token=c.post("/api/login",json={"password":"test-fleet-password"},headers={"X-CSRF-Token":token}).json["csrf"]
+            token=c.post("/api/login",json={"username":"admin","password":"test-fleet-password"},headers={"X-CSRF-Token":token}).json["csrf"]
             h={"X-CSRF-Token":token}
             a,b="a"*32,"b"*32
             with closing(sqlite3.connect(folder+"/state.sqlite3")) as con,con:
@@ -178,7 +178,7 @@ class FleetTests(unittest.TestCase):
             self.assertFalse(c.post("/api/fleet/checkin",json=payload).json["approved"])
             self.assertEqual(c.post("/api/fleet/checkin",json={**payload,"secret":"d"*64}).status_code,403)
             csrf=c.get("/api/session").json["csrf"]
-            csrf=c.post("/api/login",json={"password":"test-fleet-password"},headers={"X-CSRF-Token":csrf}).json["csrf"]
+            csrf=c.post("/api/login",json={"username":"admin","password":"test-fleet-password"},headers={"X-CSRF-Token":csrf}).json["csrf"]
             h={"X-CSRF-Token":csrf}
             self.assertNotIn("secret",c.get("/api/fleet").json["devices"][0])
             self.assertEqual(c.put("/api/fleet/devices/"+payload["id"],json={"name":"Corredor","site":"Recepção","approved":True},headers=h).status_code,200)
@@ -214,7 +214,7 @@ class FleetTests(unittest.TestCase):
             subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","color=red:size=180x320","-frames:v","1","-threads","1",str(p/"poster.png")],check=True,timeout=30)
             c=create_app(folder,"test-fleet-password").test_client()
             csrf=c.get("/api/session").json["csrf"]
-            csrf=c.post("/api/login",json={"password":"test-fleet-password"},headers={"X-CSRF-Token":csrf}).json["csrf"]
+            csrf=c.post("/api/login",json={"username":"admin","password":"test-fleet-password"},headers={"X-CSRF-Token":csrf}).json["csrf"]
             for filename,kind in (("portrait.mp4","video"),("poster.png","image")):
                 r=c.post("/api/commercials",data={"video":(io.BytesIO((p/filename).read_bytes()),filename)},headers={"X-CSRF-Token":csrf})
                 self.assertEqual(r.status_code,202)
@@ -237,7 +237,7 @@ class FleetTests(unittest.TestCase):
             subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","color=blue:size=90x160:rate=24","-t","128","-threads","1","-c:v","libx264","-pix_fmt","yuv420p",str(source)],check=True,timeout=30)
             c=create_app(folder,"test-fleet-password").test_client()
             csrf=c.get("/api/session").json["csrf"]
-            csrf=c.post("/api/login",json={"password":"test-fleet-password"},headers={"X-CSRF-Token":csrf}).json["csrf"]
+            csrf=c.post("/api/login",json={"username":"admin","password":"test-fleet-password"},headers={"X-CSRF-Token":csrf}).json["csrf"]
             h={"X-CSRF-Token":csrf}
             for purpose in ("commercial","normal"):
                 r=c.post("/api/commercials",data={"purpose":purpose,"video":(io.BytesIO(source.read_bytes()),"rh.mp4")},headers=h)
@@ -266,7 +266,7 @@ class FleetTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             c=create_app(folder,"test-fleet-password").test_client()
             token=c.get("/api/session").json["csrf"]
-            token=c.post("/api/login",json={"password":"test-fleet-password"},headers={"X-CSRF-Token":token}).json["csrf"]
+            token=c.post("/api/login",json={"username":"admin","password":"test-fleet-password"},headers={"X-CSRF-Token":token}).json["csrf"]
             h={"X-CSRF-Token":token}
             ad="e"*32; normal="d"*32
             with closing(sqlite3.connect(folder+"/state.sqlite3")) as con,con:
