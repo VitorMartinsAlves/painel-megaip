@@ -14,6 +14,32 @@ from app import create_app
 from fleet import playlist, wall_playlist
 
 class FleetTests(unittest.TestCase):
+    def test_updater_report_is_bounded_optional_and_persists(self):
+        with tempfile.TemporaryDirectory() as folder:
+            app=create_app(folder,"test-fleet-password")
+            c=app.test_client()
+            payload=dict(id="1"*32,secret="2"*64,hostname="WALL",kind="wall",outputs=[])
+            token=c.get("/api/session").json["csrf"]
+            c.post("/api/login",json={"password":"test-fleet-password"},headers={"X-CSRF-Token":token})
+            at=int(time.time())
+            target="3"*64
+            status=dict(state="blocked",reason="previous-failure",last_check=at,next_check=at+300,target=target,error=None,last_result="blocked",last_reason="previous-failure",last_error=None,outcome=dict(result="rolled-back",target=target,at=at-10,error="IOException (0x80131620)"))
+            def post(report):return c.post("/api/fleet/checkin",json={**payload,"updater":report})
+            def report():return c.get("/api/fleet").json["devices"][0]["updater"]
+            self.assertEqual(post(status).status_code,200)
+            self.assertEqual(report(),status)
+            restarted=create_app(folder,"test-fleet-password").test_client()
+            token=restarted.get("/api/session").json["csrf"]
+            restarted.post("/api/login",json={"password":"test-fleet-password"},headers={"X-CSRF-Token":token})
+            self.assertEqual(restarted.get("/api/fleet").json["devices"][0]["updater"],status)
+            # Optional malformed diagnostics must not interrupt scheduling or be stored.
+            for invalid in ({**status,"state":[]},{**status,"last_check":True},{**status,"target":"bad"},{**status,"error":"x"*121},{**status,"outcome":{"result":"fake"}},{**status,"reason":"arbitrary"}):
+                self.assertEqual(post(invalid).status_code,200)
+                self.assertIsNone(report())
+            self.assertEqual(post(status).status_code,200)
+            self.assertEqual(c.post("/api/fleet/checkin",json=payload).status_code,200)
+            self.assertIsNone(report())
+
     def test_exact_running_build_and_legacy_rollback(self):
         with tempfile.TemporaryDirectory() as root:
             binary=Path(root)/"player.exe"

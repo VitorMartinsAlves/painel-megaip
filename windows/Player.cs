@@ -521,9 +521,12 @@ namespace MegaIP {
             diagnosticsWorker.DoWork+=(s,e)=>{try{WallMeter.Send(config.server,(WallReport)e.Argument);}catch{}};
             updateWorker.DoWork+=(s,e)=>e.Result=Updater.Check(config.server);
             updateWorker.RunWorkerCompleted+=(s,e)=>{
-                if(closing||offline||e.Error!=null||CampaignRunning())return;
+                if(closing)return;
+                if(e.Error!=null){Updater.WorkerFailed(e.Error);return;}
                 string hash=e.Result as string;
-                if(hash!=null&&Updater.Begin(hash))Quit();
+                if(hash==null)return;
+                if(offline||CampaignRunning()){Updater.Deferred(offline?"offline":"playback");return;}
+                if(Updater.Begin(hash))Quit();
             };
             if(!identify){raw=Protocol.LoadCache(cachePath,config.server);cachedRaw=raw;if(raw!=null)state=Protocol.Decode(raw);}
             RefreshScreens();
@@ -567,8 +570,9 @@ namespace MegaIP {
                 if(fleet!=null&&fleet.ReadyToPoll)fleet.Poll(forms.Select(x=>FleetOutput.Make(x.Key,x.Value.Bounds)).ToArray(),new Dictionary<string,FleetReport>{{"wall",commercials.Report()}});
                 if(!identify&&DateTime.UtcNow>=nextDiagnostics)ReportPerformance();
                 if(this.ready!=null){var signal=this.ready;this.ready=null;signal();}
-                if(this.allowUpdates&&!offline&&!CampaignRunning()&&DateTime.UtcNow>=nextUpdate&&!updateWorker.IsBusy){
-                    nextUpdate=DateTime.UtcNow.AddMinutes(5);updateWorker.RunWorkerAsync();
+                if(this.allowUpdates&&DateTime.UtcNow>=nextUpdate&&!updateWorker.IsBusy){
+                    if(offline||CampaignRunning())Updater.Deferred(offline?"offline":"playback");
+                    else{nextUpdate=DateTime.UtcNow.AddMinutes(5);Updater.Scheduled(nextUpdate);updateWorker.RunWorkerAsync();}
                 }
             };
             animation.Tick+=(s,e)=>UpdateCampaign();
@@ -779,8 +783,8 @@ namespace MegaIP {
             if(args.Length==3&&args[0]=="--apply-update"){int parent;if(!Int32.TryParse(args[1],out parent)||parent<=0)return 1;return Updater.Apply(parent,args[2]);}
             if(args.Contains("--update-probe")){try{Protocol.LoadConfig(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"player.json"));Updater.SelfTest();CommercialPlayer.TestMetrics();CommercialPlayer.TestRendererPackage();return 0;}catch(Exception e){Log.Write("Pré-teste recusado: "+e);return 1;}}
             if(args.Contains("--self-test")){try{SelfTest();return 0;}catch(Exception e){Console.Error.WriteLine(e);return 1;}}
-            if(args.Length==3&&args[0]=="--probe-fleet"){
-                try{FleetLink.Probe(args[1],args[2]);return 0;}catch{return 1;}
+            if((args.Length==3||args.Length==4&&args[3]=="--check-update")&&args[0]=="--probe-fleet"){
+                try{FleetLink.Probe(args[1],args[2],args.Length==4);return 0;}catch{return 1;}
             }
             if(args.Contains("--probe-diagnostics")){
                 try{int i=Array.IndexOf(args,"--probe-diagnostics");var meter=new WallMeter();var report=meter.Report();report.configured=13;report.connected=0;report.panels=new int[0];report.mode="indicators";report.phase=-1;WallMeter.Send(args[i+1],report);return 0;}catch{return 1;}
@@ -808,6 +812,7 @@ namespace MegaIP {
                     bool awake=!identify && (config.keep_display_awake??true);
                     if(awake&&SetThreadExecutionState(ES_CONTINUOUS|ES_SYSTEM_REQUIRED|ES_DISPLAY_REQUIRED)==0)
                         Log.Write("Windows recusou a solicitação para manter as telas ativas.");
+                    if(!identify)Updater.ConfigureDiagnostics(config.server,config.auto_update??true,index>=0);
                     Action ready=null;
                     if(args.Length==2&&args[0]=="--update-ready")ready=()=>Updater.Ready(args[1]);
                     try{if(!identify&&config.mode=="standalone")Application.Run(new StandaloneWall(config,index<0&&(config.auto_update??true),ready));else Application.Run(new Wall(config,identify,cache,allowUpdates:!identify&&index<0&&(config.auto_update??true),ready:ready));Log.Write("Player encerrado normalmente.");return 0;}

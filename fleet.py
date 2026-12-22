@@ -18,6 +18,35 @@ STALE=45
 def valid_id(value, pattern=HEX32):
     return isinstance(value,str) and bool(pattern.fullmatch(value))
 
+UPDATE_STATES={"waiting","disabled","deferred","checking","downloading","verifying","preflight","staged","applying","current","blocked","error"}
+UPDATE_REASONS={"config-disabled","custom-config","wrong-executable","untrusted-server","offline","playback","worker","manifest","local-hash","failed-marker","previous-failure","download","integrity","write-stage","preflight","preflight-timeout","preflight-rejected","launch-helper"}
+UPDATE_RESULTS={"current","blocked","error","staged","applying"}
+UPDATE_OUTCOMES={"applied","rolled-back","not-applied","rollback-error"}
+
+def clean_update_report(value):
+    # Optional telemetry must never prevent an otherwise valid schedule check-in.
+    # Only fixed vocabulary, bounded scalar values and an optional outcome are stored.
+    if not isinstance(value,dict):return None
+    def enum(v,values):return v is None or isinstance(v,str) and v in values
+    def timestamp(v):return v is None or type(v) is int and 0<=v<=4102444800
+    def error(v):return v is None or isinstance(v,str) and bool(re.fullmatch(r"[A-Za-z0-9_. ()-]{1,120}",v))
+    def hash_value(v):return v is None or valid_id(v,HEX64)
+    state=value.get("state")
+    if not isinstance(state,str) or state not in UPDATE_STATES:return None
+    fields={"state":state}
+    for key,validator in (("reason",lambda v:enum(v,UPDATE_REASONS)),("last_check",timestamp),("next_check",timestamp),("target",hash_value),("error",error),("last_result",lambda v:enum(v,UPDATE_RESULTS)),("last_reason",lambda v:enum(v,UPDATE_REASONS)),("last_error",error)):
+        v=value.get(key)
+        if not validator(v):return None
+        fields[key]=v
+    outcome=value.get("outcome")
+    fields["outcome"]=None
+    if outcome is not None:
+        if not isinstance(outcome,dict):return None
+        result,target,at,detail=(outcome.get(k) for k in ("result","target","at","error"))
+        if not isinstance(result,str) or result not in UPDATE_OUTCOMES or not valid_id(target,HEX64) or at is None or not timestamp(at) or not error(detail):return None
+        fields["outcome"]={"result":result,"target":target,"at":at,"error":detail}
+    return fields
+
 def playlist(rows, ids, anchor, clock, interval, indicator_seconds=0):
     lookup={r["id"]:r for r in rows if r["status"]=="ready" and (not interval or ad_eligible(r))}
     items=[lookup[i] for i in ids if i in lookup]
@@ -76,10 +105,11 @@ def register_fleet(app,db,authorized,csrf):
         if "reports" not in cols: con.execute("ALTER TABLE fleet_devices ADD COLUMN reports TEXT NOT NULL DEFAULT '{}'")
         if "player_version" not in cols: con.execute("ALTER TABLE fleet_devices ADD COLUMN player_version INTEGER NOT NULL DEFAULT 1")
         if "player_sha256" not in cols: con.execute("ALTER TABLE fleet_devices ADD COLUMN player_sha256 TEXT")
+        if "updater" not in cols: con.execute("ALTER TABLE fleet_devices ADD COLUMN updater TEXT")
     def get_devices(con):
         return [dict(r) for r in con.execute("SELECT * FROM fleet_devices ORDER BY name,id")]
     def public_device(r):
-        return {k:r[k] for k in ("id","hostname","name","kind","site")} | {"approved":bool(r["approved"]),"online":int(time.time())-r["last_seen"]<=STALE,"last_seen":r["last_seen"],"outputs":json.loads(r["outputs"]),"reports":json.loads(r["reports"]),"player_version":r["player_version"],"player_sha256":r["player_sha256"]}
+        return {k:r[k] for k in ("id","hostname","name","kind","site")} | {"approved":bool(r["approved"]),"online":int(time.time())-r["last_seen"]<=STALE,"last_seen":r["last_seen"],"outputs":json.loads(r["outputs"]),"reports":json.loads(r["reports"]),"player_version":r["player_version"],"player_sha256":r["player_sha256"],"updater":json.loads(r["updater"]) if r["updater"] else None}
     def resolved(con,device,output,clock):
         # A rule is an explicit override, including an empty playlist.
         rules={r["target"]:dict(r) for r in con.execute("SELECT * FROM fleet_rules")}
@@ -124,6 +154,7 @@ def register_fleet(app,db,authorized,csrf):
         # player. Missing hash clears previous data, e.g. after an older rollback.
         player_hash=d.get("player_sha256")
         if player_hash is not None and not valid_id(player_hash,HEX64):abort(400)
+        update_report=clean_update_report(d.get("updater"))
         reports=d.get("reports",{})
         if type(version) is not int or not 1<=version<=100 or not isinstance(reports,dict) or len(reports)>MAX_OUTPUTS:abort(400)
         clean={}
@@ -146,7 +177,7 @@ def register_fleet(app,db,authorized,csrf):
             elif not hmac.compare_digest(r["secret"],digest) or r["kind"]!=kind:abort(403)
             else:
                 con.execute("UPDATE fleet_devices SET last_seen=?,hostname=?,outputs=? WHERE id=?",(clock,host,json.dumps(outputs),ident))
-            con.execute("UPDATE fleet_devices SET reports=?,player_version=?,player_sha256=? WHERE id=?",(json.dumps(clean),version,player_hash,ident))
+            con.execute("UPDATE fleet_devices SET reports=?,player_version=?,player_sha256=?,updater=? WHERE id=?",(json.dumps(clean),version,player_hash,json.dumps(update_report) if update_report else None,ident))
             manifests={}
             if r["approved"]:
                 for output in (["wall"] if kind=="wall" else sorted(seen)):
