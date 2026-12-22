@@ -468,15 +468,8 @@ namespace MegaIP {
     }
     sealed class PanelForm : Form {
         readonly int panel;readonly string identify;readonly Action quit;
-        Snapshot data;bool offline=true;string signature="";bool allowClose;bool suspendPaint,covered;
-        public void SuspendIndicators(bool value,bool hideCovered=false){
-            if(suspendPaint==value&&covered==hideCovered)return;
-            suspendPaint=value;covered=hideCovered;
-            // Do not keep twelve full-size indicator surfaces under the video.
-            // Restore them immediately as soon as playback ends.
-            if(covered){if(Visible)Hide();}
-            else{if(!Visible)Show();if(!value||panel==1)Invalidate();}
-        }
+        Snapshot data;bool offline=true;string signature="";bool allowClose;bool suspendPaint;
+        public void SuspendIndicators(bool value){if(suspendPaint==value)return;suspendPaint=value;if(!value||panel==1)Invalidate();}
         public PanelForm(Screen screen,int panel,string identify,Action quit){
             this.panel=panel;this.identify=identify;this.quit=quit;
             FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.Manual;
@@ -493,7 +486,7 @@ namespace MegaIP {
             // The OS can minimize or move a window without changing Screen.AllScreens.
             if(WindowState!=FormWindowState.Normal)WindowState=FormWindowState.Normal;
             if(Bounds!=expected)Bounds=expected;
-            if(!Visible&&!covered)Show();
+            if(!Visible)Show();
         }
         protected override void OnPaintBackground(PaintEventArgs e){}
         protected override void OnPaint(PaintEventArgs e){if(suspendPaint){if(panel==1)Art.DrawCommercialLogo(e.Graphics,ClientSize);return;}Art.Draw(e.Graphics,ClientSize,data,panel,offline,identify);}
@@ -603,13 +596,7 @@ namespace MegaIP {
             CommercialManifest assigned;
             if(fleet!=null&&fleet.TryManifest("wall",out assigned))manifest=assigned;
             commercials.Tick(manifest,offline||lowMemory,forms.Values.Where(f=>f.Panel!=1).Select(f=>new CommercialScreen(f.Panel,f.Bounds)).ToArray());
-            bool showing=commercials.Showing;
-            var logo=forms.Values.FirstOrDefault(f=>f.Panel==1);
-            // Keep the main logo and its ESC handler active. If the logo
-            // output is missing, leave the focused indicator underneath so
-            // the operator can still close the player normally.
-            if(showing&&logo!=null&&Form.ActiveForm is PanelForm&&Form.ActiveForm!=logo)logo.Activate();
-            foreach(var form in forms.Values)form.SuspendIndicators(showing,showing&&form.Panel!=1&&(logo!=null||Form.ActiveForm!=form));
+            bool showing=commercials.Showing;foreach(var form in forms.Values)form.SuspendIndicators(showing);
         }
         void Poll(){if(!identify && !worker.IsBusy && !closing)worker.RunWorkerAsync();}
         void RefreshScreens(){
@@ -762,11 +749,6 @@ namespace MegaIP {
                                 if(offline||s.version!=1)throw new Exception("Initial poll");
                                 if(withWindow){
                                     var form=wall.TestWindow(display);
-                                    form.SuspendIndicators(true,true);
-                                    form.EnsurePlacement(primary.Bounds);
-                                    if(form.Visible)throw new Exception("Covered indicator must stay hidden");
-                                    form.SuspendIndicators(false);
-                                    if(!form.Visible)throw new Exception("Indicator must return after video");
                                     form.Close();
                                     if(form.IsDisposed)throw new Exception("Accidental close");
                                     form.Location=new Point(primary.Bounds.X+30,primary.Bounds.Y+30);

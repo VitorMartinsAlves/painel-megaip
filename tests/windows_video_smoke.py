@@ -33,32 +33,41 @@ with tempfile.TemporaryDirectory() as temp:
         assert int(frames)>=40, (frames,skips,fps)
         print(f"Native video smoke: submitted={frames}, skipped={skips}, last fps={fps}")
 
-# Both a single portrait display and a shared wall must keep the same
-# process alive beyond the first video duration.
-for label, screens, profile in (("portrait","0,0,0,180,320",None),
-        ("wall","4,320,0,320,180;8,0,0,320,180","720"),
-        ("wall-light","4,320,0,320,180;8,0,0,320,180","540")):
+# Wall loops are two normal one-shot slots. Even if MEGA_LOOP=1 is
+# supplied by an older parent, the wall must NOT enter Media Foundation loop.
+# The managed scheduler's slot arithmetic is exercised in --self-test.
+for cycle in range(2):
     with tempfile.TemporaryDirectory() as temp:
-        beat=Path(temp)/(label+"-heartbeat")
-        # A wall loop may finish downloading after the original slot ended.
-        # Unlike a one-shot clip, it must still start and repeat indefinitely.
-        start=int(time.time())-9 if profile else int(time.time())+5
+        beat=Path(temp)/"legacy-wall-heartbeat"
+        start=int(time.time())+5
         env={**os.environ,"MEGA_VIDEO":str(windows/"probe.mp4"),"MEGA_HEARTBEAT":str(beat),
              "MEGA_PARENT":str(os.getpid()),"MEGA_START":str(start),"MEGA_END":str(start+8),
-             "MEGA_SCREENS":screens,"MEGA_LOOP":"1"}
-        if profile:env["MEGA_WALL_HEIGHT"]=profile
-        with subprocess.Popen([str(renderer)],env=env) as proc:
-            try:
-                deadline=max(start,int(time.time()))+13
-                while time.time()<deadline:
-                    if proc.poll() is not None:
-                        raise AssertionError(f"{label} loop exited: {proc.returncode:#x}")
-                    time.sleep(.25)
-                assert beat.is_file(),f"{label} loop did not present frames"
-                frames,skips,fps=beat.read_text().split()
-                assert int(frames)>192,(frames,skips,fps)
-                assert time.time()-beat.stat().st_mtime<4,f"{label} loop stopped updating"
-                print(f"{label} loop smoke: submitted={frames}, skipped={skips}, fps={fps}")
-            finally:
-                if proc.poll() is None:proc.kill()
-                proc.wait()
+             "MEGA_SCREENS":"4,320,0,320,180;8,0,0,320,180","MEGA_LOOP":"1"}
+        proc=subprocess.run([str(renderer)],env=env,timeout=30)
+        assert proc.returncode==0, f"wall legacy cycle {cycle}: {proc.returncode:#x}"
+        frames,skips,fps=beat.read_text().split()
+        assert int(frames)>=40, (frames,skips,fps)
+        print(f"Legacy wall cycle {cycle}: submitted={frames}, skipped={skips}, fps={fps}")
+
+# Standalone portrait keeps its existing native loop.
+with tempfile.TemporaryDirectory() as temp:
+    beat=Path(temp)/"portrait-heartbeat"
+    start=int(time.time())+5
+    env={**os.environ,"MEGA_VIDEO":str(windows/"probe.mp4"),"MEGA_HEARTBEAT":str(beat),
+         "MEGA_PARENT":str(os.getpid()),"MEGA_START":str(start),"MEGA_END":str(start+8),
+         "MEGA_SCREENS":"0,0,0,180,320","MEGA_LOOP":"1"}
+    with subprocess.Popen([str(renderer)],env=env) as proc:
+        try:
+            deadline=start+13
+            while time.time()<deadline:
+                if proc.poll() is not None:
+                    raise AssertionError(f"Portrait loop exited: {proc.returncode:#x}")
+                time.sleep(.25)
+            assert beat.is_file(), "Portrait loop did not present frames"
+            frames,skips,fps=beat.read_text().split()
+            assert int(frames)>192,(frames,skips,fps)
+            assert time.time()-beat.stat().st_mtime<4, "Portrait loop stopped updating"
+            print(f"Portrait loop smoke: submitted={frames}, skipped={skips}, fps={fps}")
+        finally:
+            if proc.poll() is None:proc.kill()
+            proc.wait()
