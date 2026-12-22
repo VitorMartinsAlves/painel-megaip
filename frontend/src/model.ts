@@ -2,10 +2,18 @@ export type Media={id:string;title:string;kind:'image'|'video';purpose:'normal'|
 export type Clip={id:string;title:string;started_at:number;ends_at:number;loop?:boolean;loop_anchor?:number};
 export type Manifest={active:Clip|null;next:Clip|null};
 export type Output={id:string;name:string;width:number;height:number};
-export type Device={id:string;name:string;hostname:string;kind:'wall'|'standalone';site:string;approved:boolean;online:boolean;last_seen:number;outputs:Output[];player_version:number;reports:Record<string,{state:string;media:string|null}>;effective:Record<string,Manifest|null>};
+export type Device={id:string;name:string;hostname:string;kind:'wall'|'standalone';site:string;approved:boolean;online:boolean;last_seen:number;outputs:Output[];player_version:number;player_sha256?:string|null;reports:Record<string,{state:string;media:string|null}>;effective:Record<string,Manifest|null>};
 export type WallMode="legacy"|"indicators"|"mixed"|"media";
 export type Rule={wall_mode?:WallMode;target:string;normal:string[];ads:string[];interval_seconds:number;include_common:boolean|number;anchor:number};
-export type Fleet={devices:Device[];rules:Rule[]};
+export type Fleet={devices:Device[];rules:Rule[];available_player_sha256?:string|null};
+export const shortBuild=(sha?:string|null)=>sha?sha.slice(0,12):'Não informada';
+export function versionState(d:Device,available?:string|null,connected=true):{label:string;tone:string}{
+ if(!connected)return {label:'Sem confirmação do servidor',tone:'warn'};
+ if(!d.online)return {label:'Offline · última versão conhecida',tone:'neutral'};
+ if(!available)return {label:'Versão do servidor indisponível',tone:'warn'};
+ if(!d.player_sha256)return {label:'Versão não informada',tone:'warn'};
+ return d.player_sha256===available?{label:'Atualizado',tone:'good'}:{label:'Atualização disponível',tone:'warn'};
+}
 export type Library={items:Media[];settings:{enabled:boolean;interval_seconds:number};playback:Manifest};
 export type Month={installed:number|null;cancelled:number|null;additional:number|null};
 export type Indicators={year:number;goal:number|null;slogan:string;footer:string;compare:number[];months:Month[];published?:Record<string,boolean>};

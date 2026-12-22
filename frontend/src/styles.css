@@ -37,3 +37,6 @@
 .event-row small{display:block;color:var(--muted,#647067);margin-top:5px;font-size:12px}
 .event-row p{margin:5px 0;overflow-wrap:anywhere}
 @media(max-width:720px){.event-filters{grid-template-columns:1fr}.event-row{grid-template-columns:1fr}}
+
+/* Exact executable version, separate from connection and playback state. */
+.player-version{display:flex;justify-content:space-between;align-items:center;gap:8px 12px;flex-wrap:wrap;min-width:0;background:#f4f7f5;border:1px solid var(--border);border-radius:8px;padding:9px 11px}.player-version code,.version-heading code{font-size:13px;font-weight:650;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.player-version .status{white-space:normal}.version-heading{flex-wrap:wrap;gap:10px}.version-list{display:grid;gap:0}.version-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--border)}.version-row>div{min-width:0;overflow-wrap:anywhere}.version-row:last-child{padding-bottom:0}@media(max-width:700px){.version-row{grid-template-columns:1fr;gap:8px}}

@@ -75,10 +75,11 @@ def register_fleet(app,db,authorized,csrf):
         cols={r["name"] for r in con.execute("PRAGMA table_info(fleet_devices)")}
         if "reports" not in cols: con.execute("ALTER TABLE fleet_devices ADD COLUMN reports TEXT NOT NULL DEFAULT '{}'")
         if "player_version" not in cols: con.execute("ALTER TABLE fleet_devices ADD COLUMN player_version INTEGER NOT NULL DEFAULT 1")
+        if "player_sha256" not in cols: con.execute("ALTER TABLE fleet_devices ADD COLUMN player_sha256 TEXT")
     def get_devices(con):
         return [dict(r) for r in con.execute("SELECT * FROM fleet_devices ORDER BY name,id")]
     def public_device(r):
-        return {k:r[k] for k in ("id","hostname","name","kind","site")} | {"approved":bool(r["approved"]),"online":int(time.time())-r["last_seen"]<=STALE,"last_seen":r["last_seen"],"outputs":json.loads(r["outputs"]),"reports":json.loads(r["reports"]),"player_version":r["player_version"]}
+        return {k:r[k] for k in ("id","hostname","name","kind","site")} | {"approved":bool(r["approved"]),"online":int(time.time())-r["last_seen"]<=STALE,"last_seen":r["last_seen"],"outputs":json.loads(r["outputs"]),"reports":json.loads(r["reports"]),"player_version":r["player_version"],"player_sha256":r["player_sha256"]}
     def resolved(con,device,output,clock):
         # A rule is an explicit override, including an empty playlist.
         rules={r["target"]:dict(r) for r in con.execute("SELECT * FROM fleet_rules")}
@@ -119,6 +120,10 @@ def register_fleet(app,db,authorized,csrf):
             if not isinstance(o,dict) or not valid_id(o.get("id")) or o["id"] in seen or not isinstance(o.get("name"),str) or not 1<=len(o["name"])<=100 or any(type(o.get(k)) is not int or not 100<=o[k]<=8192 for k in ("width","height")):abort(400)
             seen.add(o["id"])
         version=d.get("player_version",1)
+        # Optional for compatibility: each check-in describes the currently running
+        # player. Missing hash clears previous data, e.g. after an older rollback.
+        player_hash=d.get("player_sha256")
+        if player_hash is not None and not valid_id(player_hash,HEX64):abort(400)
         reports=d.get("reports",{})
         if type(version) is not int or not 1<=version<=100 or not isinstance(reports,dict) or len(reports)>MAX_OUTPUTS:abort(400)
         clean={}
@@ -141,7 +146,7 @@ def register_fleet(app,db,authorized,csrf):
             elif not hmac.compare_digest(r["secret"],digest) or r["kind"]!=kind:abort(403)
             else:
                 con.execute("UPDATE fleet_devices SET last_seen=?,hostname=?,outputs=? WHERE id=?",(clock,host,json.dumps(outputs),ident))
-            con.execute("UPDATE fleet_devices SET reports=?,player_version=? WHERE id=?",(json.dumps(clean),version,ident))
+            con.execute("UPDATE fleet_devices SET reports=?,player_version=?,player_sha256=? WHERE id=?",(json.dumps(clean),version,player_hash,ident))
             manifests={}
             if r["approved"]:
                 for output in (["wall"] if kind=="wall" else sorted(seen)):
@@ -160,7 +165,7 @@ def register_fleet(app,db,authorized,csrf):
                     for output in (["wall"] if r["kind"]=="wall" else [o["id"] for o in device["outputs"]]):
                         device["effective"][output]=resolved(con,r,output,int(time.time()))
                 devices.append(device)
-            return jsonify(devices=devices,rules=[{**dict(r),"normal":json.loads(r["normal"]),"ads":json.loads(r["ads"])} for r in con.execute("SELECT * FROM fleet_rules ORDER BY target")])
+            return jsonify(devices=devices,available_player_sha256=app.config.get("PLAYER_BINARY_SHA256"),rules=[{**dict(r),"normal":json.loads(r["normal"]),"ads":json.loads(r["ads"])} for r in con.execute("SELECT * FROM fleet_rules ORDER BY target")])
     @app.put("/api/fleet/devices/<ident>")
     def fleet_edit(ident):
         authorized();csrf()

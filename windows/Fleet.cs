@@ -30,8 +30,10 @@ namespace MegaIP {
         FleetReply reply;
         long offset;bool clockSet;
         sealed class Checkin {public FleetOutput[] outputs;public Dictionary<string,FleetReport> reports;}
-        public FleetLink(string server,string kind){
+        public FleetLink(string server,string kind):this(server,kind,null){}
+        FleetLink(string server,string kind,FleetIdentity probeIdentity){
             this.server=server;this.kind=kind;
+            if(probeIdentity!=null){identity=probeIdentity;return;}
             string folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MegaIP");
             Directory.CreateDirectory(folder);
             string path=Path.Combine(folder,"identity-"+kind+".json");
@@ -47,7 +49,7 @@ namespace MegaIP {
         FleetReply Check(Checkin check){
             var req=(HttpWebRequest)WebRequest.Create(server+"/api/fleet/checkin");
             req.Method="POST";req.ContentType="application/json";req.Proxy=null;req.AllowAutoRedirect=false;req.Timeout=5000;req.ReadWriteTimeout=5000;
-            byte[] payload=Encoding.UTF8.GetBytes(Protocol.Json(new{id=identity.id,secret=identity.secret,hostname=Environment.MachineName,kind=kind,outputs=check.outputs,player_version=4,reports=check.reports}));
+            byte[] payload=Encoding.UTF8.GetBytes(Protocol.Json(new{id=identity.id,secret=identity.secret,hostname=Environment.MachineName,kind=kind,outputs=check.outputs,player_version=4,player_sha256=Updater.RunningHash,reports=check.reports}));
             req.ContentLength=payload.Length;
             using(var deadline=new System.Threading.Timer(_=>{try{req.Abort();}catch{}},null,8000,System.Threading.Timeout.Infinite)){
                 using(var stream=req.GetRequestStream())stream.Write(payload,0,payload.Length);
@@ -66,6 +68,14 @@ namespace MegaIP {
                     return result;
                 }
             }
+        }
+        // Integration probe: exercise the real check-in using a throwaway identity.
+        internal static void Probe(string server,string kind){
+            if(kind!="wall"&&kind!="standalone")throw new ArgumentException("kind");
+            byte[] bytes=new byte[32];using(var rng=RandomNumberGenerator.Create())rng.GetBytes(bytes);
+            var identity=new FleetIdentity{id=Guid.NewGuid().ToString("N"),secret=BitConverter.ToString(bytes).Replace("-","").ToLowerInvariant()};
+            var link=new FleetLink(server,kind,identity);
+            if(link.Check(new Checkin{outputs=new FleetOutput[0],reports=new Dictionary<string,FleetReport>()})==null)throw new IOException("Fleet probe");
         }
         public bool ReadyToPoll {get{return !worker.IsBusy&&DateTime.UtcNow>=next;}}
         public void Poll(FleetOutput[] outputs,Dictionary<string,FleetReport> reports=null){

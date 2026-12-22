@@ -39,6 +39,12 @@ namespace MegaIP {
         }
         static string Hash(byte[] data){using(var sha=SHA256.Create())return Hex(sha.ComputeHash(data));}
         static string HashFile(string path){using(var sha=SHA256.Create())using(var file=File.OpenRead(path))return Hex(sha.ComputeHash(file));}
+        // Identify this process, not a pending update or the server's binary.
+        // Lazy evaluation runs once in the existing fleet background worker.
+        static readonly Lazy<string> runningHash=new Lazy<string>(()=>{
+            try{return HashFile(Application.ExecutablePath);}catch{return null;}
+        });
+        internal static string RunningHash {get{return runningHash.Value;}}
         static bool AllowedServer(string server){
             Uri uri;
             if(!Uri.TryCreate(server,UriKind.Absolute,out uri)||uri.UserInfo!=""||uri.AbsolutePath!="/"||uri.Query!=""||uri.Fragment!="")return false;
