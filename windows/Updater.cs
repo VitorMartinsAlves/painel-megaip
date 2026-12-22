@@ -62,7 +62,7 @@ namespace MegaIP {
         internal static void WorkerFailed(Exception e){State("error","worker",ErrorDetail(e));}
         static string ErrorDetail(Exception e){
             var web=e as WebException;var http=web==null?null:web.Response as HttpWebResponse;
-            return e.GetType().Name+" (0x"+e.HResult.ToString("X8",CultureInfo.InvariantCulture)+")"+(http==null?"":" HTTP "+(int)http.StatusCode);
+            return e.GetType().Name+" (0x"+e.HResult.ToString("X8",CultureInfo.InvariantCulture)+")"+(web==null?"":" "+web.Status)+(http==null?"":" HTTP "+(int)http.StatusCode);
         }
         // The short-lived updater helper persists its final result before exiting.
         // Read the tiny file only when changed, from the existing fleet worker.
@@ -147,13 +147,13 @@ namespace MegaIP {
         public static string Check(string server){
             if(!Enabled){State("disabled","wrong-executable");return null;}
             if(!AllowedServer(server)){State("disabled","untrusted-server");return null;}
-            string phase="manifest";
+            string phase="manifest",candidate=null;int? probeExit=null;
             lock(StatusGate){status.last_check=Epoch(DateTime.UtcNow);status.target=null;}
             State("checking","manifest");
             try{
                 var m=Protocol.Parse<UpdateManifest>(Encoding.UTF8.GetString(Download(server+"/api/player/update",8192)));
                 if(!Valid(m))throw new InvalidDataException("Manifesto de atualização inválido.");
-                lock(StatusGate){status.target=m.sha256;}
+                candidate=m.sha256;lock(StatusGate){status.target=m.sha256;}
                 phase="local-hash";
                 if(Equal(HashFile(Exe),m.sha256)){State("current");return null;}
                 phase="failed-marker";
@@ -167,10 +167,15 @@ namespace MegaIP {
                 phase="preflight";State("preflight","preflight");
                 using(var probe=Launch(Stage,"--update-probe")){
                     if(!probe.WaitForExit(30000)){try{probe.Kill();probe.WaitForExit();}catch{}phase="preflight-timeout";throw new IOException("Pré-teste excedeu o tempo.");}
-                    if(probe.ExitCode!=0){MarkFailed(m.sha256);phase="preflight-rejected";throw new IOException("Pré-teste recusou a atualização.");}
+                    if(probe.ExitCode!=0){probeExit=probe.ExitCode;MarkFailed(m.sha256);phase="preflight-rejected";throw new IOException("Pré-teste recusou a atualização.");}
                 }
                 State("staged");return m.sha256;
-            }catch(Exception e){State("error",phase,ErrorDetail(e));Log.Write("Atualização ignorada: "+phase+"; "+ErrorDetail(e),"warn","updater");return null;}
+            }catch(Exception e){
+                string detail=ErrorDetail(e)+(probeExit.HasValue?" Exit "+probeExit.Value.ToString(CultureInfo.InvariantCulture):"");
+                State("error",phase,detail);
+                if(phase=="preflight-rejected"&&candidate!=null)SaveOutcome("not-applied",candidate,"preflight-rejected "+detail);
+                Log.Write("Atualização ignorada: "+phase+"; "+detail,"warn","updater");return null;
+            }
         }
         // Run the current, trusted binary as a short-lived helper. It waits for the
         // current player to exit before atomically exchanging the executable.
@@ -184,15 +189,15 @@ namespace MegaIP {
         }
         public static int Apply(int parent,string hash){
             if(!IsHex(hash,64)||!String.Equals(Application.ExecutablePath,Helper,StringComparison.OrdinalIgnoreCase))return 1;
-            bool swapped=false;
+            bool swapped=false;string phase="wait-parent";
             Process child=null;
             try{
                 try{using(var old=Process.GetProcessById(parent)){if(!old.WaitForExit(20000))throw new IOException("Player anterior ainda ativo.");}}catch(ArgumentException){}
-                if(!Equal(HashFile(Stage),hash))throw new InvalidDataException("Arquivo preparado foi alterado.");
-                Delete(ReadyFile);Delete(Previous);
+                phase="verify-stage";if(!Equal(HashFile(Stage),hash))throw new InvalidDataException("Arquivo preparado foi alterado.");
+                phase="replace";Delete(ReadyFile);Delete(Previous);
                 File.Replace(Stage,Exe,Previous);swapped=true;
-                child=Launch(Exe,"--update-ready "+hash);
-                var deadline=DateTime.UtcNow.AddSeconds(30);
+                phase="launch";child=Launch(Exe,"--update-ready "+hash);
+                phase="confirm-startup";var deadline=DateTime.UtcNow.AddSeconds(30);
                 while(DateTime.UtcNow<deadline){
                     if(File.Exists(ReadyFile)&&Equal(File.ReadAllText(ReadyFile).Trim(),hash)){
                         Delete(ReadyFile);Delete(Failed);SaveOutcome("applied",hash);Log.Write("Player atualizado: "+hash.Substring(0,12),"info","updater");return 0;
@@ -211,7 +216,7 @@ namespace MegaIP {
                     bool running=false;
                     try{using(var old=Process.GetProcessById(parent))running=!old.HasExited;}catch(ArgumentException){}
                     if(!running)using(var old=Launch(Exe,"")){}
-                    SaveOutcome(swapped?"rolled-back":"not-applied",hash,ErrorDetail(e));
+                    SaveOutcome(swapped?"rolled-back":"not-applied",hash,phase+" "+ErrorDetail(e));
                     Log.Write("Versão anterior preservada.");
                 }catch(Exception rollback){SaveOutcome("rollback-error",hash,ErrorDetail(rollback));Log.Write("Falha de recuperação: "+ErrorDetail(rollback),"error","updater");}
                 return 1;
