@@ -29,8 +29,29 @@ def local_address(value):
         pass
     return None
 
+def optional_number(value, lo, hi, integer=False):
+    return value is None or ((type(value) is int if integer else type(value) in (int,float)) and lo<=value<=hi and math.isfinite(value))
+
+def clean_video(value):
+    if value is None:return None
+    if not isinstance(value,dict) or set(value)-{"profile","width","height","expected_fps","fps","frames","skipped","submit_mean_ms","submit_max_ms"}:return None
+    if value.get("profile") not in (None,"1080p","900p","720p"):return None
+    for key,lo,hi,integer in (("width",1,1920,True),("height",1,1920,True),("expected_fps",1,120,True),("fps",0,120,False),
+                              ("frames",0,2147483647,True),("skipped",0,2147483647,True),("submit_mean_ms",0,3600000,False),("submit_max_ms",0,3600000,False)):
+        if not optional_number(value.get(key),lo,hi,integer):return None
+    if value.get("submit_mean_ms") is not None and value.get("submit_max_ms") is not None and value["submit_mean_ms"]>value["submit_max_ms"]:return None
+    return value
+
+def clean_gpu(value):
+    if value is None:return None
+    if not isinstance(value,dict) or set(value)-{"renderer_engine_percent","decode_engine_percent","dedicated_mb","shared_mb","renderer_cpu_percent","decode"}:return None
+    if value.get("decode") not in (None,"unknown","hardware-observed"):return None
+    for key,hi in (("renderer_engine_percent",100),("decode_engine_percent",100),("renderer_cpu_percent",100),("dedicated_mb",10000000),("shared_mb",10000000)):
+        if not optional_number(value.get(key),0,hi):return None
+    return value
+
 def valid_report(data):
-    if not isinstance(data,dict) or not FIELDS <= set(data) or set(data)-FIELDS-{"video_frames","video_skipped","video_status"}:
+    if not isinstance(data,dict) or not FIELDS <= set(data) or set(data)-FIELDS-{"video_frames","video_skipped","video_status","video","gpu"}:
         return False
     def integer(key,lo,hi):
         return type(data[key]) is int and lo <= data[key] <= hi
@@ -53,6 +74,7 @@ def valid_report(data):
     status=data.get("video_status")
     if status is not None and (not isinstance(status,str) or not re.fullmatch(r"idle|no-program|waiting|downloading|cache-error|invalid-media|unknown|starting|playing|finished|interrupted|watchdog|launch-error|exit-[0-9A-F]{8}",status)):
         return False
+    if (data.get("video") is not None and clean_video(data["video"]) is None) or (data.get("gpu") is not None and clean_gpu(data["gpu"]) is None):return False
     return (integer("pixels",0,250000000) and integer("ram_mb",0,10000000)
             and integer("available_mb",-1,10000000) and integer("phase",-1,7)
             and real("batch_fps",0,1000) and real("mean_ms",0,3600000)

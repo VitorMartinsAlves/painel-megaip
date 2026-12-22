@@ -221,7 +221,7 @@ class FleetTests(unittest.TestCase):
                 ident=r.json["id"]
                 for _ in range(300):
                     item=next(i for i in c.get("/api/commercials").json["items"] if i["id"]==ident)
-                    if item["status"] in ("ready","error"):break
+                    if item["status"]=="error" or item["status"]=="ready" and all(v["status"] in ("ready","error") for v in item["variants"].values()) and not (Path(folder)/"commercials"/(ident+".upload")).exists():break
                     time.sleep(.1)
                 self.assertEqual(item["status"],"ready",item)
                 self.assertEqual(item["kind"],kind)
@@ -245,7 +245,7 @@ class FleetTests(unittest.TestCase):
                 ident=r.json["id"]
                 for _ in range(300):
                     item=next(i for i in c.get("/api/commercials").json["items"] if i["id"]==ident)
-                    if item["status"] in ("ready","error"):break
+                    if item["status"]=="error" or item["status"]=="ready" and all(v["status"] in ("ready","error") for v in item["variants"].values()) and not (Path(folder)/"commercials"/(ident+".upload")).exists():break
                     time.sleep(.1)
                 if purpose=="commercial":
                     self.assertEqual(item["status"],"error")

@@ -54,7 +54,7 @@ class CommercialTests(unittest.TestCase):
             ident=result.json["id"]
             for _ in range(200):
                 item=c.get("/api/commercials").json["items"][0]
-                if item["status"] in ("ready","error"): break
+                if item["status"]=="error" or item["status"]=="ready" and all(v["status"] in ("ready","error") for v in item["variants"].values()) and not (Path(folder)/"commercials"/(ident+".upload")).exists(): break
                 time.sleep(.1)
             self.assertEqual(item["status"],"ready",item.get("error"))
             self.assertEqual(item["duration"],2)

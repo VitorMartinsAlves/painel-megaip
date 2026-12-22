@@ -29,7 +29,7 @@ with tempfile.TemporaryDirectory() as temp:
             raise
         assert proc.returncode==0, f"renderer failed: {proc.returncode:#x}"
         assert beat.is_file(), "no video frames were submitted"
-        frames,skips,fps=beat.read_text().split()
+        frames,skips,fps=beat.read_text().split()[:3]
         assert int(frames)>=40, (frames,skips,fps)
         print(f"Native video smoke: submitted={frames}, skipped={skips}, last fps={fps}")
 
@@ -45,7 +45,7 @@ for cycle in range(2):
              "MEGA_SCREENS":"4,320,0,320,180;8,0,0,320,180","MEGA_LOOP":"1"}
         proc=subprocess.run([str(renderer)],env=env,timeout=30)
         assert proc.returncode==0, f"wall legacy cycle {cycle}: {proc.returncode:#x}"
-        frames,skips,fps=beat.read_text().split()
+        frames,skips,fps=beat.read_text().split()[:3]
         assert int(frames)>=40, (frames,skips,fps)
         print(f"Legacy wall cycle {cycle}: submitted={frames}, skipped={skips}, fps={fps}")
 
@@ -64,7 +64,7 @@ with tempfile.TemporaryDirectory() as temp:
                     raise AssertionError(f"Portrait loop exited: {proc.returncode:#x}")
                 time.sleep(.25)
             assert beat.is_file(), "Portrait loop did not present frames"
-            frames,skips,fps=beat.read_text().split()
+            frames,skips,fps=beat.read_text().split()[:3]
             assert int(frames)>192,(frames,skips,fps)
             assert time.time()-beat.stat().st_mtime<4, "Portrait loop stopped updating"
             print(f"Portrait loop smoke: submitted={frames}, skipped={skips}, fps={fps}")

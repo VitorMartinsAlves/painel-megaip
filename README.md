@@ -30,6 +30,14 @@ As contas e grupos ficam no SQLite existente; a migração cria tabelas sem apag
 
 O Docker já compila a interface moderna. Se executar diretamente com Python, instale Node.js 22 no **servidor** e rode `npm --prefix frontend install` e `npm --prefix frontend run build` antes de iniciar. A interface legada de recuperação é exclusiva do administrador principal.
 
+### Qualidade de reprodução e diagnóstico
+
+Cada novo upload gera, **no servidor**, versões H.264 a 24 FPS de até 1080p (1920×1080), 900p (1600×900) e 720p (1280×720), respeitando a orientação e a resolução de origem (sem ampliar vídeos menores). A versão original convertida em 1080p mantém o comportamento anterior. Em Programação, selecione a qualidade individualmente para cada item de conteúdo padrão ou comercial, no seletor da biblioteca ou depois de adicioná-lo à playlist. O player baixa somente a versão escolhida, pelo hash existente, e a prévia usa a mesma versão. A rotação legada direta mantém o arquivo anterior.
+
+Ao atualizar, o servidor verifica os arquivos existentes em segundo plano, gera versões ausentes e, caso necessário, uma versão 1080p padronizada separada. O arquivo/hash já publicado permanece intacto; as programações antigas continuam usando-o até que uma nova qualidade seja selecionada. Os originais de uploads antigos já foram removidos, portanto as variantes são derivadas do arquivo existente. Se faltar espaço ou a conversão falhar, a versão já pronta permanece utilizável e a Biblioteca permite tentar gerar as restantes. As três versões ocupam mais disco e exigem mais tempo de conversão; o limite global da biblioteca continua em 3 GiB. O worker transcodifica uma por vez.
+
+O Diagnóstico mostra resolução decodificada, perfil, FPS esperado/entregue, envios descartados e tempo de envio dos quadros ao compositor. O player do telão também coleta em segundo plano CPU do renderizador, utilização do motor de GPU mais ocupado e de decodificação, memória dedicada/compartilhada e evidência de decodificação por hardware quando os contadores WDDM estiverem disponíveis. Caso contrário, indica indisponível; GPU de hardware não implica que o decoder esteja acelerado. Os números de FPS/descartes são do compositor, não prova da sincronização física dos monitores. A textura compartilhada e a cadência de apresentação do renderizador permanecem inalteradas.
+
 ## 2. Windows conectado às 13 telas
 
 ### Instalação em um clique (Mega IP)

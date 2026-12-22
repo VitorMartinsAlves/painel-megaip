@@ -17,6 +17,7 @@
 #include <atomic>
 #include <algorithm>
 #include <cmath>
+#include <chrono>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -103,12 +104,12 @@ static std::vector<Window> readScreens(){
     if(list.empty()||(std::any_of(list.begin(),list.end(),[](const Window& w){return w.panel==0;})&&list.size()!=1))throw E_INVALIDARG;
     return list;
 }
-static void heartbeat(const std::wstring& path,unsigned frames,unsigned skipped,double fps){
+static void heartbeat(const std::wstring& path,unsigned frames,unsigned skipped,double fps,DWORD width,DWORD height,double meanMs,double maxMs){
     // Parent reads the file only periodically. Atomic replace avoids partial metrics.
     auto tmp=path+L".tmp";
     FILE* f=_wfopen(tmp.c_str(),L"wb");
     if(!f)return;
-    fprintf(f,"%u %u %.2f\n",frames,skipped,fps);
+    fprintf(f,"%u %u %.2f %lu %lu %.3f %.3f\n",frames,skipped,fps,(unsigned long)width,(unsigned long)height,meanMs,maxMs);
     fclose(f);
     MoveFileExW(tmp.c_str(),path.c_str(),MOVEFILE_REPLACE_EXISTING);
 }
@@ -255,7 +256,8 @@ static int run(){
     if(offset>.20){check(media.engine->SetCurrentTime(offset));}
     check(media.engine->Play());
     stage="playback";
-    unsigned frames=0,skipped=0,windowFrames=0;bool shown=false;
+    unsigned frames=0,skipped=0,windowFrames=0,timingCount=0;bool shown=false;
+    double timingSum=0,timingMax=0;
     double lastFrame=utc(),lastReport=lastFrame,first=lastFrame;
     LONGLONG lastPts=-1;
     while(parent.alive()&&!quit&&!notify->failed&&(loop||!notify->ended)&&(loop||utc()<end)){
@@ -269,6 +271,8 @@ static int run(){
         if(FAILED(tick))throw tick;
         if(tick==S_OK&&pts!=lastPts){
             lastPts=pts;
+            // Observational only: CPU-side transfer/submission time, not GPU completion time.
+            auto timingStart=std::chrono::steady_clock::now();
             ComPtr<ID3D11Texture2D> back;check(chain->GetBuffer(0,IID_PPV_ARGS(back.GetAddressOf())));
             // TransferVideoFrame is GPU-assisted when the codec/driver support it.
             // Clear only for non-16:9 sources, to preserve black letterboxes.
@@ -279,6 +283,8 @@ static int run(){
             check(media.engine->TransferVideoFrame(back.Get(),&sourceRect,&dest,&black));
             back.Reset();
             HRESULT present=chain->Present(0,DXGI_PRESENT_DO_NOT_WAIT);
+            double ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-timingStart).count();
+            timingSum+=ms;timingMax=std::max(timingMax,ms);++timingCount;
             if(present==DXGI_ERROR_WAS_STILL_DRAWING){++skipped;}
             else{
                 check(present);++frames;++windowFrames;lastFrame=now;
@@ -286,24 +292,24 @@ static int run(){
                     for(auto& w:screens)SetWindowPos(w.hwnd,HWND_TOPMOST,w.bounds.left,w.bounds.top,
                         w.bounds.right-w.bounds.left,w.bounds.bottom-w.bounds.top,SWP_NOACTIVATE|SWP_SHOWWINDOW);
                     shown=true;first=now;lastReport=now;
-                    heartbeat(beat,frames,skipped,0);
+                    heartbeat(beat,frames,skipped,0,vw,vh,timingCount?timingSum/timingCount:0,timingMax);
                 }
             }
         }
         if(now-lastFrame>5){stage="no-frames-for-5s";return 5;}
         if(shown&&now-lastReport>=1.0){
             double fps=windowFrames/(now-lastReport);
-            heartbeat(beat,frames,skipped,fps);
+            heartbeat(beat,frames,skipped,fps,vw,vh,timingCount?timingSum/timingCount:0,timingMax);
             // Keep the original frame submission path. Slow but advancing
             // video is not a dead renderer and must not trigger restart loops.
-            lastReport=now;windowFrames=0;
+            lastReport=now;windowFrames=0;timingCount=0;timingSum=0;timingMax=0;
         }
         MsgWaitForMultipleObjectsEx(1,&parent.handle,8,QS_ALLINPUT,MWMO_INPUTAVAILABLE);
     }
     if(shown&&frames){
         const double elapsed=utc()-lastReport;
-        if(elapsed>.25)heartbeat(beat,frames,skipped,windowFrames/elapsed);
-        else heartbeat(beat,frames,skipped,frames/std::max(0.1,utc()-first));
+        if(elapsed>.25)heartbeat(beat,frames,skipped,windowFrames/elapsed,vw,vh,timingCount?timingSum/timingCount:0,timingMax);
+        else heartbeat(beat,frames,skipped,frames/std::max(0.1,utc()-first),vw,vh,timingCount?timingSum/timingCount:0,timingMax);
     }
     if(notify->failed)stage="media-engine-error";
     else if(!shown)stage="no-first-frame";

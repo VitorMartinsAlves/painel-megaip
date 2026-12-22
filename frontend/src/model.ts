@@ -1,12 +1,17 @@
-export type Media={id:string;title:string;kind:'image'|'video';purpose:'normal'|'commercial';status:'queued'|'processing'|'ready'|'error';duration:number;size:number;sha256:string;enabled:boolean;thumbnail?:boolean;error?:string;conversion?:{phase:string;percent:number|null;eta_seconds:number|null}};
-export type Clip={id:string;title:string;started_at:number;ends_at:number;loop?:boolean;loop_anchor?:number};
+export type Profile='1080p'|'900p'|'720p';
+export const profiles:Profile[]=['1080p','900p','720p'];
+export type Quality=Profile|'';
+export type Variant={status:'queued'|'processing'|'ready'|'error';sha256?:string|null;size?:number|null;duration?:number|null;width?:number|null;height?:number|null;error?:string|null;conversion?:{phase:string;percent:number|null;eta_seconds:number|null}};
+export type Media={id:string;title:string;kind:'image'|'video';purpose:'normal'|'commercial';status:'queued'|'processing'|'ready'|'error';duration:number;size:number;sha256:string;enabled:boolean;thumbnail?:boolean;error?:string;standard_checked?:number;standard_1080?:number;width?:number|null;height?:number|null;variants?:Partial<Record<Profile,Variant>>;conversion?:{phase:string;percent:number|null;eta_seconds:number|null}};
+export type Clip={id:string;title:string;profile?:Profile;width?:number;height?:number;started_at:number;ends_at:number;loop?:boolean;loop_anchor?:number};
 export type Manifest={active:Clip|null;next:Clip|null};
 export type Output={id:string;name:string;width:number;height:number};
 export type UpdateOutcome={result:'applied'|'rolled-back'|'not-applied'|'rollback-error';target:string;at:number;error?:string|null};
 export type UpdateReport={state:string;reason?:string|null;last_check?:number|null;next_check?:number|null;target?:string|null;error?:string|null;last_result?:string|null;last_reason?:string|null;last_error?:string|null;outcome?:UpdateOutcome|null};
-export type Device={id:string;name:string;hostname:string;kind:'wall'|'standalone';site:string;approved:boolean;online:boolean;last_seen:number;outputs:Output[];player_version:number;player_sha256?:string|null;updater?:UpdateReport|null;reports:Record<string,{state:string;media:string|null}>;effective:Record<string,Manifest|null>};
+export type VideoPerformance={profile?:Profile|null;width?:number|null;height?:number|null;expected_fps?:number|null;fps?:number;frames?:number;skipped?:number;submit_mean_ms?:number|null;submit_max_ms?:number|null};
+export type Device={id:string;name:string;hostname:string;kind:'wall'|'standalone';site:string;approved:boolean;online:boolean;last_seen:number;outputs:Output[];player_version:number;player_sha256?:string|null;updater?:UpdateReport|null;reports:Record<string,{state:string;media:string|null;performance?:VideoPerformance}>;effective:Record<string,Manifest|null>};
 export type WallMode="legacy"|"indicators"|"mixed"|"media";
-export type Rule={wall_mode?:WallMode;target:string;normal:string[];ads:string[];interval_seconds:number;include_common:boolean|number;anchor:number};
+export type Rule={wall_mode?:WallMode;target:string;normal:string[];ads:string[];normal_profiles?:Record<string,Profile>;ads_profiles?:Record<string,Profile>;interval_seconds:number;include_common:boolean|number;anchor:number};
 export type Fleet={devices:Device[];rules:Rule[];available_player_sha256?:string|null};
 export const shortBuild=(sha?:string|null)=>sha?sha.slice(0,12):'Não informada';
 export function versionState(d:Device,available?:string|null,connected=true):{label:string;tone:string}{
@@ -60,3 +65,7 @@ export function playerState(d:Device,o:string,items:Media[]):{label:string;tone:
  return {label:(r?names[r.state]||r.state:'Aguardando confirmação')+(title?' · '+title:''),tone:good?'good':r?.state.includes('error')||r?.state.startsWith('exit-')||r?.state==='watchdog'||r?.state==='invalid-media'?'bad':'warn'};
 }
 export function previewURL(d:Device,o?:Output,panel=0){return d.kind==='wall'?'/display/'+panel+'?device='+d.id:o?'/fleet-display/'+d.id+'/'+o.id:'';}
+
+export const qualityName=(m:Media|undefined,p:Quality)=>p|| (m?.standard_1080?'1080p':'Original');
+export const variantStatus=(m:Media,p:Profile)=>m.variants?.[p]?.status||'missing';
+export const defaultsFor=(m:Media):Quality=>!m.standard_1080&&m.variants?.['1080p']?.status==='ready'?'1080p':'';
