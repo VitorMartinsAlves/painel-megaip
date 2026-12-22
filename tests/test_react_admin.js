@@ -1,12 +1,15 @@
 "use strict";
 const {chromium}=require("playwright");
 const {spawn,execFileSync}=require("node:child_process");
+const crypto=require("node:crypto");
 const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),assert=require("node:assert/strict");
 (async()=>{
  const screenshots=process.env.UI_SCREENSHOTS;
  if(screenshots)fs.mkdirSync(screenshots,{recursive:true});
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"megaip-react-")),url="http://127.0.0.1:18974";
- const server=spawn("python",["-c","from app import create_app; create_app("+JSON.stringify(dir)+",'test-admin-password').run(host='127.0.0.1',port=18974,use_reloader=False)"],{stdio:["ignore","ignore","inherit"]});
+ const exe=path.join(dir,"player.exe"),binary=Buffer.from("MZtest-version"),build=crypto.createHash("sha256").update(binary).digest("hex");
+ fs.writeFileSync(exe,binary);
+ const server=spawn("python",["-c","from app import create_app; create_app("+JSON.stringify(dir)+",'test-admin-password').run(host='127.0.0.1',port=18974,use_reloader=False)"],{stdio:["ignore","ignore","inherit"],env:{...process.env,PLAYER_BINARY:exe}});
  let browser;
  try{
   for(let i=0;i<100;i++){try{if((await fetch(url+"/healthz")).ok)break}catch{}await new Promise(r=>setTimeout(r,100))}
@@ -23,13 +26,16 @@ const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),asse
   await page.getByText("Programação publicada. Confira o estado do player.").waitFor();
   assert.ok((await page.request.get(url+"/api/fleet").then(r=>r.json())).rules.some(r=>r.target==="wall-default"));
   const id="a".repeat(32),out="c".repeat(32);
-  const payload={id,secret:"b".repeat(64),hostname:"CORREDOR",kind:"standalone",outputs:[{id:out,name:"DISPLAY1",width:1080,height:1920}]};
+  const payload={id,secret:"b".repeat(64),hostname:"CORREDOR",kind:"standalone",player_version:4,player_sha256:"f".repeat(64),outputs:[{id:out,name:"DISPLAY1",width:1080,height:1920}]};
   assert.ok((await page.request.post(url+"/api/fleet/checkin",{data:payload})).ok());
   await page.getByRole("link",{name:"Telas",exact:true}).click();
   await page.getByRole("button",{name:"Atualizar",exact:true}).click();
   await page.getByRole("button",{name:"Aprovar",exact:true}).click();
   await page.getByLabel("Nome da tela ou computador").fill("TV do Corredor");await page.getByRole("button",{name:"Aprovar dispositivo"}).click();
   await page.getByRole("heading",{name:"TV do Corredor"}).waitFor();
+  const corridor=page.locator(".screen-card").filter({has:page.getByRole("heading",{name:"TV do Corredor"})});
+  await corridor.getByText("Atualização disponível",{exact:true}).waitFor();
+  assert.ok(await corridor.getByText("ffffffffffff",{exact:true}).isVisible());
   if(screenshots)await page.screenshot({path:path.join(screenshots,"telas.png"),fullPage:true});
   await page.getByRole("link",{name:"Biblioteca",exact:true}).click();
   const clip=path.join(dir,"RH.mp4");
@@ -96,6 +102,18 @@ const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),asse
   await page.getByText("Painel publicado.",{exact:true}).waitFor();
   assert.equal((await page.request.get(url+"/api/state").then(r=>r.json())).data.months[0].installed,896);
   for(const label of ["Consolidado","Configurações","Diagnóstico","Backup"]){await page.getByRole("link",{name:label,exact:true}).click();await page.getByRole("heading",{level:1}).waitFor();}
+  // Upgrade, downgrade and legacy versions must never produce a false green status.
+  assert.ok((await page.request.post(url+"/api/fleet/checkin",{data:{...payload,player_sha256:build}})).ok());
+  await page.getByRole("link",{name:"Diagnóstico",exact:true}).click();
+  await page.getByRole("button",{name:"Atualizar",exact:true}).click();
+  const versions=page.getByRole("region",{name:"Versões dos players"});
+  await versions.getByText("Atualizado",{exact:true}).waitFor();
+  assert.equal(await versions.getByText(build.slice(0,12),{exact:true}).count(),2);
+  if(screenshots)await page.screenshot({path:path.join(screenshots,"diagnostico-versoes.png"),fullPage:true});
+  assert.ok((await page.request.post(url+"/api/fleet/checkin",{data:{...payload,player_sha256:null}})).ok());
+  await page.getByRole("button",{name:"Atualizar",exact:true}).click();
+  await versions.getByText("Versão não informada",{exact:true}).waitFor();
+  assert.equal(await versions.getByText("Atualizado",{exact:true}).count(),0);
   await page.setViewportSize({width:390,height:844});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Mobile overflow");
   assert.deepEqual(errors,[]);

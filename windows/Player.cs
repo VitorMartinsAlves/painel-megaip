@@ -779,6 +779,9 @@ namespace MegaIP {
             if(args.Length==3&&args[0]=="--apply-update"){int parent;if(!Int32.TryParse(args[1],out parent)||parent<=0)return 1;return Updater.Apply(parent,args[2]);}
             if(args.Contains("--update-probe")){try{Protocol.LoadConfig(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"player.json"));Updater.SelfTest();CommercialPlayer.TestMetrics();CommercialPlayer.TestRendererPackage();return 0;}catch(Exception e){Log.Write("Pré-teste recusado: "+e);return 1;}}
             if(args.Contains("--self-test")){try{SelfTest();return 0;}catch(Exception e){Console.Error.WriteLine(e);return 1;}}
+            if(args.Length==3&&args[0]=="--probe-fleet"){
+                try{FleetLink.Probe(args[1],args[2]);return 0;}catch{return 1;}
+            }
             if(args.Contains("--probe-diagnostics")){
                 try{int i=Array.IndexOf(args,"--probe-diagnostics");var meter=new WallMeter();var report=meter.Report();report.configured=13;report.connected=0;report.panels=new int[0];report.mode="indicators";report.phase=-1;WallMeter.Send(args[i+1],report);return 0;}catch{return 1;}
             }

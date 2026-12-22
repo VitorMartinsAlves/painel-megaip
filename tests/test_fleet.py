@@ -1,3 +1,5 @@
+import hashlib
+import os
 import io
 import shutil
 import subprocess
@@ -12,6 +14,49 @@ from app import create_app
 from fleet import playlist, wall_playlist
 
 class FleetTests(unittest.TestCase):
+    def test_exact_running_build_and_legacy_rollback(self):
+        with tempfile.TemporaryDirectory() as root:
+            binary=Path(root)/"player.exe"
+            binary.write_bytes(b"MZtest-player")
+            current=hashlib.sha256(binary.read_bytes()).hexdigest()
+            folder=Path(root)/"data"
+            with patch.dict(os.environ,{"PLAYER_BINARY":str(binary)}):
+                app=create_app(folder,"test-fleet-password")
+                c=app.test_client()
+                wall=dict(id="1"*32,secret="2"*64,hostname="WALL",kind="wall",outputs=[],player_version=4)
+                portrait=dict(id="3"*32,secret="4"*64,hostname="CORREDOR",kind="standalone",outputs=[],player_version=4)
+                self.assertEqual(c.get("/api/fleet").status_code,401)
+                self.assertEqual(c.post("/api/fleet/checkin",json=wall).status_code,200)
+                self.assertEqual(c.post("/api/fleet/checkin",json={**portrait,"player_sha256":current}).status_code,200)
+                token=c.get("/api/session").json["csrf"]
+                c.post("/api/login",json={"password":"test-fleet-password"},headers={"X-CSRF-Token":token})
+                def details():return c.get("/api/fleet").json
+                def devices():return {d["hostname"]:d for d in details()["devices"]}
+                self.assertEqual(details()["available_player_sha256"],c.get("/api/player/update").json["sha256"])
+                self.assertIsNone(devices()["WALL"]["player_sha256"])
+                self.assertEqual(devices()["CORREDOR"]["player_sha256"],current)
+                self.assertEqual(c.post("/api/fleet/checkin",json={**wall,"player_sha256":"f"*64}).status_code,200)
+                self.assertEqual(devices()["WALL"]["player_sha256"],"f"*64)
+                for invalid in ("bad","A"*64,12,[],"a"*65):
+                    self.assertEqual(c.post("/api/fleet/checkin",json={**wall,"player_sha256":invalid}).status_code,400)
+                self.assertEqual(devices()["WALL"]["player_sha256"],"f"*64)
+                self.assertEqual(c.post("/api/fleet/checkin",json={**wall,"secret":"5"*64,"player_sha256":current}).status_code,403)
+                self.assertEqual(devices()["WALL"]["player_sha256"],"f"*64)
+                self.assertEqual(c.post("/api/fleet/checkin",json={**wall,"player_sha256":current}).status_code,200)
+                self.assertEqual(devices()["WALL"]["player_sha256"],current)
+                # A rollback to a player without build reporting must clear the old value.
+                self.assertEqual(c.post("/api/fleet/checkin",json=wall).status_code,200)
+                self.assertIsNone(devices()["WALL"]["player_sha256"])
+                with patch("fleet.time.time",return_value=time.time()+46):
+                    self.assertFalse(devices()["CORREDOR"]["online"])
+                binary.write_bytes(b"MZanother-build")
+                restarted=create_app(folder,"test-fleet-password").test_client()
+                token=restarted.get("/api/session").json["csrf"]
+                restarted.post("/api/login",json={"password":"test-fleet-password"},headers={"X-CSRF-Token":token})
+                after=restarted.get("/api/fleet").json
+                self.assertNotEqual(after["available_player_sha256"],current)
+                self.assertEqual(next(d for d in after["devices"] if d["hostname"]=="CORREDOR")["player_sha256"],current)
+
     def test_playlist(self):
         rows=[dict(id="a",status="ready",title="A",sha256="b"*64,size=100,duration=10),dict(id="b",status="ready",title="B",sha256="c"*64,size=100,duration=20)]
         self.assertEqual(playlist(rows,["a","b"],100,110,0)["active"]["id"],"b")

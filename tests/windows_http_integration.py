@@ -1,4 +1,5 @@
 """Publish over real HTTP and let the compiled Windows player decode the response."""
+import hashlib
 import json
 import os
 import subprocess
@@ -12,6 +13,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app import create_app
 from werkzeug.serving import make_server
 
+exe = Path(__file__).resolve().parents[1]/"windows"/"MegaIP.Player.exe"
+# Compare against the exact executable distributed by this test server.
+os.environ["PLAYER_BINARY"] = str(exe)
 with tempfile.TemporaryDirectory() as folder:
     server = make_server("127.0.0.1", 0, create_app(folder, "integration-password-123"))
     url = f"http://127.0.0.1:{server.server_port}"
@@ -29,12 +33,19 @@ with tempfile.TemporaryDirectory() as folder:
         state = request("/api/state")
         state["data"]["months"][0]["installed"] = 896
         request("/api/state", {"version":state["version"],"data":state["data"]}, "PUT", token)
-        exe = Path(__file__).resolve().parents[1]/"windows"/"MegaIP.Player.exe"
         subprocess.run([str(exe), "--probe-state", url], check=True, timeout=20)
         assert request("/api/state")["commercials"]["active"] is None
         subprocess.run([str(exe), "--probe-diagnostics", url], check=True, timeout=20)
         report=request("/api/player/diagnostics")["clients"][0]["report"]
         assert report["configured"]==13 and report["protocol"]==1
+        for kind in ("wall","standalone"):
+            subprocess.run([str(exe), "--probe-fleet", url, kind], check=True, timeout=20)
+        fleet = request("/api/fleet")
+        digest = hashlib.sha256(exe.read_bytes()).hexdigest()
+        assert fleet["available_player_sha256"] == digest
+        assert {d["kind"] for d in fleet["devices"]} == {"wall","standalone"}
+        assert all(d["player_sha256"] == digest and d["online"] for d in fleet["devices"])
+        print("Exact running executable confirmed in wall and standalone check-ins.")
     finally:
         server.shutdown()
         thread.join(timeout=5)

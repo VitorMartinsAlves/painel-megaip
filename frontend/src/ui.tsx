@@ -1,8 +1,12 @@
 import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {AlertCircle,CheckCircle2,Film,Image,Monitor,Smartphone,LayoutGrid,ExternalLink,X} from 'lucide-react';
-import {duration,mediaURL,previewURL,type Device,type Output,type Media,months,panels} from './model';
+import {duration,mediaURL,previewURL,versionState,shortBuild,type Device,type Output,type Media,months,panels} from './model';
 export type Action=(work:()=>Promise<unknown>,message:string)=>Promise<boolean>;
 export function Status({tone='neutral',children}:{tone?:string;children:ReactNode}){return <span className={'status '+tone}><i/>{children}</span>}
+export function PlayerVersion({device,available,connected=true}:{device:Device;available?:string|null;connected?:boolean}){
+ const status=versionState(device,available,connected);
+ return <div className="player-version"><div><small>{device.online&&connected?'Versão instalada':'Última versão informada'}</small><code title={device.player_sha256||undefined}>{shortBuild(device.player_sha256)}</code></div><Status tone={status.tone}>{status.label}</Status></div>
+}
 export function Empty({title,children}:{title:string;children?:ReactNode}){return <div className="empty"><Monitor size={28}/><strong>{title}</strong>{children&&<p>{children}</p>}</div>}
 export function Head({title,description,children}:{title:string;description:string;children?:ReactNode}){return <header className="page-head"><div><h1>{title}</h1><p>{description}</p></div><div className="actions">{children}</div></header>}
 export function ScreenIcon({d,o}:{d?:Device;o?:Output}){const Icon=d?.kind==='wall'?LayoutGrid:o&&o.height>o.width?Smartphone:Monitor;return <Icon size={22}/>}

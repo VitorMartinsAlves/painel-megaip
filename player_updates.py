@@ -26,6 +26,9 @@ def register_player_updates(app):
             app.logger.error("Atualização do player indisponível; os indicadores continuam funcionando.")
             binary = digest = None
 
+    # The fleet compares the same cached digest used by the automatic updater.
+    app.config["PLAYER_BINARY_SHA256"] = digest
+
     @app.get("/api/player/update")
     def player_manifest():
         if binary is None:
