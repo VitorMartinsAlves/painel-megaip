@@ -301,12 +301,13 @@ def register_commercials(app, db, folder, authorized, csrf):
             if profile=="720p":rate=min(rate,2500)
             bitrate=str(rate)+"k"
             long,short=PROFILES[profile]
-            vf=f"scale=w='min(if(gte(iw,ih),{long},{short}),iw)':h='min(if(gte(iw,ih),{short},{long}),ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,fps=24,setsar=1"
+            # Convert full-range JPEG/video samples to limited range, not just their tag.
+            vf=f"scale=w='min(if(gte(iw,ih),{long},{short}),iw)':h='min(if(gte(iw,ih),{short},{long}),ih)':force_original_aspect_ratio=decrease:force_divisible_by=2:out_range=tv,format=yuv420p,fps=24,setsar=1"
             run_encoder(["ffmpeg","-nostdin","-v","error","-y","-threads","2",
                 "-protocol_whitelist","file,pipe",*(["-f","image2","-c:v",streams[0]["codec_name"],"-loop","1"] if image else []),
                 "-i",str(source),"-map","0:v:0","-an","-sn","-dn","-map_metadata","-1","-vf",vf,
                 "-filter_threads","1","-c:v","libx264","-threads","2","-preset","veryfast","-crf","22",
-                "-maxrate",bitrate,"-bufsize",bitrate,"-pix_fmt","yuv420p","-profile:v","main",
+                "-maxrate",bitrate,"-bufsize",bitrate,"-pix_fmt","yuv420p","-color_range","tv","-profile:v","main",
                 "-g","48","-movflags","+faststart","-t",str(10 if image else max_duration),"-fs",str(max_media),str(temp)],
                 duration,7200 if row["purpose"]=="normal" else 900,lambda sample:report(ident,progress_profile,sample))
             report(ident,progress_profile,{"phase":"finalizing","percent":99,"eta_seconds":None})
