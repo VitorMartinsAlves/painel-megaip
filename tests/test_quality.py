@@ -68,6 +68,35 @@ class QualityTests(unittest.TestCase):
             self.assertFalse(any(root.glob(ident+"*")))
             self.assertEqual(c.get("/api/state").json["commercials"]["next"],None)
 
+    def test_full_range_jpeg_and_video_convert_to_limited_range(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder=Path(temp)
+            image=folder/"portrait.jpg"
+            video=folder/"full-range.mp4"
+            subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","testsrc2=size=180x320:rate=24",
+                "-frames:v","1","-c:v","mjpeg","-pix_fmt","yuvj420p","-threads","1",str(image)],check=True,timeout=30)
+            subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","testsrc2=size=320x180:rate=24",
+                "-t","2","-vf","scale=out_range=pc,format=yuv420p","-c:v","libx264","-color_range","pc",
+                "-threads","1",str(video)],check=True,timeout=30)
+            c,h=auth(create_app(folder,PASSWORD))
+            root=folder/"commercials"
+            for source,kind,length in ((image,"image",10),(video,"video",2)):
+                with self.subTest(source=source.name):
+                    r=c.post("/api/commercials",data={"video":(io.BytesIO(source.read_bytes()),source.name)},headers=h)
+                    self.assertEqual(r.status_code,202,r.get_data(as_text=True))
+                    ident=r.json["id"]
+                    m=wait_profiles(c,root,ident)
+                    self.assertEqual(m["kind"],kind)
+                    self.assertEqual(m["duration"],length)
+                    for profile,v in m["variants"].items():
+                        self.assertEqual(v["status"],"ready",v)
+                        path=root/(ident+("" if profile=="1080p" else "."+profile)+".mp4")
+                        probe=json.loads(subprocess.check_output(["ffprobe","-v","error","-select_streams","v:0",
+                            "-show_entries","stream=codec_name,profile,pix_fmt,color_range,avg_frame_rate,sample_aspect_ratio",
+                            "-of","json",str(path)]))["streams"][0]
+                        self.assertEqual((probe["codec_name"],probe["profile"],probe["pix_fmt"],probe.get("color_range","tv"),
+                            probe["avg_frame_rate"],probe["sample_aspect_ratio"]),("h264","Main","yuv420p","tv","24/1","1:1"))
+
     def test_two_normal_uploads_can_queue_together(self):
         with tempfile.TemporaryDirectory() as temp:
             folder=Path(temp);self.source(folder/"test.mp4")
