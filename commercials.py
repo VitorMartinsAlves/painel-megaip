@@ -258,7 +258,7 @@ def register_commercials(app, db, folder, authorized, csrf):
 
     def probe_media(path):
         p=subprocess.run(["ffprobe","-v","error","-protocol_whitelist","file,pipe",
-            "-show_entries","format=duration:stream=codec_type,codec_name,width,height,pix_fmt,avg_frame_rate,r_frame_rate,profile,sample_aspect_ratio,duration","-of","json",str(path)],
+            "-show_entries","format=duration,format_name:stream=codec_type,codec_name,width,height,pix_fmt,avg_frame_rate,r_frame_rate,profile,sample_aspect_ratio,duration","-of","json",str(path)],
             capture_output=True,check=True,timeout=30)
         return json.loads(p.stdout)
 
@@ -286,7 +286,10 @@ def register_commercials(app, db, folder, authorized, csrf):
         try:
             report(ident,progress_profile,{"phase":"preparing","percent":None,"eta_seconds":None})
             data=probe_media(source)
-            image=original and row["kind"]=="image"
+            image=original and data.get("format",{}).get("format_name") in ("jpeg_pipe","png_pipe","image2")
+            if original and progress_profile=="1080-base":
+                with closing(db()) as con,con:
+                    con.execute("UPDATE commercials SET kind=? WHERE id=?",("image" if image else "video",ident))
             duration=10.0 if image else video_duration(data)
             streams=[v for v in data["streams"] if v["codec_type"]=="video"]
             max_duration,max_media=media_limits(row["purpose"])

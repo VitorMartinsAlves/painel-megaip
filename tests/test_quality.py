@@ -97,6 +97,26 @@ class QualityTests(unittest.TestCase):
                         self.assertEqual((probe["codec_name"],probe["profile"],probe["pix_fmt"],probe.get("color_range","tv"),
                             probe["avg_frame_rate"],probe["sample_aspect_ratio"]),("h264","Main","yuv420p","tv","24/1","1:1"))
 
+    def test_mislabeled_video_preserves_motion(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder=Path(temp)
+            source=folder/"motion.mp4"
+            subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","testsrc2=size=180x320:rate=24",
+                "-t","2","-c:v","libx264","-threads","1","-pix_fmt","yuv420p",str(source)],check=True,timeout=30)
+            c,h=auth(create_app(folder,PASSWORD))
+            r=c.post("/api/commercials",data={"video":(io.BytesIO(source.read_bytes()),"motion.jpg")},headers=h)
+            self.assertEqual(r.status_code,202)
+            ident=r.json["id"];root=folder/"commercials"
+            m=wait_profiles(c,root,ident)
+            self.assertEqual(m["kind"],"video")
+            self.assertEqual(m["duration"],2)
+            for profile,v in m["variants"].items():
+                self.assertEqual(v["status"],"ready",v)
+                path=root/(ident+("" if profile=="1080p" else "."+profile)+".mp4")
+                hashes=subprocess.check_output(["ffmpeg","-v","error","-i",str(path),"-f","framemd5","-"]).decode()
+                frames=[line.rsplit(",",1)[-1].strip() for line in hashes.splitlines() if line and not line.startswith("#")]
+                self.assertGreater(len(set(frames)),1)
+
     def test_two_normal_uploads_can_queue_together(self):
         with tempfile.TemporaryDirectory() as temp:
             folder=Path(temp);self.source(folder/"test.mp4")
