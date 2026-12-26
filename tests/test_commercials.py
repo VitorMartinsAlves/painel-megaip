@@ -73,6 +73,36 @@ class CommercialTests(unittest.TestCase):
             self.assertEqual(c.delete("/api/commercials/"+ident,headers=h).status_code,200)
             self.assertEqual(c.get(media).status_code,404)
 
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"),"FFmpeg not installed")
+    def test_video_with_longer_audio_track_converts(self):
+        # The container duration includes audio after the video ends. A video-only
+        # transcode must validate against the video stream, not the audio tail.
+        with tempfile.TemporaryDirectory() as folder:
+            source=Path(folder)/"audio-tail.mp4"
+            subprocess.run(["ffmpeg","-v","error",
+                "-f","lavfi","-i","color=c=blue:s=320x180:r=24:d=2",
+                "-f","lavfi","-i","sine=frequency=440:duration=5",
+                "-map","0:v:0","-map","1:a:0","-c:v","libx264",
+                "-threads","1","-c:a","aac",str(source)],check=True,timeout=30)
+            from commercials import PROFILES
+            self.assertIn("1080p",PROFILES)
+            app=create_app(folder,"test-commercial-password")
+            c=app.test_client()
+            csrf=c.get("/api/session").json["csrf"]
+            csrf=c.post("/api/login",json={"username":"admin","password":"test-commercial-password"},
+                headers={"X-CSRF-Token":csrf}).json["csrf"]
+            result=c.post("/api/commercials",data={"video":(io.BytesIO(source.read_bytes()),"audio-tail.mp4")},
+                headers={"X-CSRF-Token":csrf})
+            self.assertEqual(result.status_code,202)
+            ident=result.json["id"]
+            for _ in range(300):
+                item=next(i for i in c.get("/api/commercials").json["items"] if i["id"]==ident)
+                if item["status"] in ("ready","error"):
+                    break
+                time.sleep(.1)
+            self.assertEqual(item["status"],"ready",item.get("error"))
+            self.assertEqual(item["duration"],2)
+
     def test_encoding_progress(self):
         self.assertEqual(encoding_progress({"out_time_us":"50000000","speed":"2x"},100),{"phase":"encoding","percent":50,"eta_seconds":25})
         self.assertEqual(encoding_progress({"out_time_us":"100000000","speed":"2x"},100)["percent"],99)

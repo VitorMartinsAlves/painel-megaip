@@ -258,9 +258,21 @@ def register_commercials(app, db, folder, authorized, csrf):
 
     def probe_media(path):
         p=subprocess.run(["ffprobe","-v","error","-protocol_whitelist","file,pipe",
-            "-show_entries","format=duration:stream=codec_type,codec_name,width,height,pix_fmt,avg_frame_rate,r_frame_rate,profile,sample_aspect_ratio","-of","json",str(path)],
+            "-show_entries","format=duration:stream=codec_type,codec_name,width,height,pix_fmt,avg_frame_rate,r_frame_rate,profile,sample_aspect_ratio,duration","-of","json",str(path)],
             capture_output=True,check=True,timeout=30)
         return json.loads(p.stdout)
+
+    def video_duration(data):
+        """Prefer video stream duration; container duration can include a longer audio tail."""
+        videos=[stream for stream in data.get("streams",[]) if stream.get("codec_type")=="video"]
+        for value in ([videos[0].get("duration")] if videos else [])+[data.get("format",{}).get("duration")]:
+            try:
+                seconds=float(value)
+                if math.isfinite(seconds) and seconds>0:
+                    return seconds
+            except (TypeError, ValueError):
+                continue
+        raise ValueError("Não foi possível determinar a duração do vídeo.")
 
     def standard(data, profile):
         streams=[v for v in data["streams"] if v["codec_type"]=="video"]
@@ -275,7 +287,7 @@ def register_commercials(app, db, folder, authorized, csrf):
             report(ident,progress_profile,{"phase":"preparing","percent":None,"eta_seconds":None})
             data=probe_media(source)
             image=original and row["kind"]=="image"
-            duration=10.0 if image else float(data["format"]["duration"])
+            duration=10.0 if image else video_duration(data)
             streams=[v for v in data["streams"] if v["codec_type"]=="video"]
             max_duration,max_media=media_limits(row["purpose"])
             if not math.isfinite(duration) or not 1<=duration<=max_duration or not streams:
@@ -301,9 +313,12 @@ def register_commercials(app, db, folder, authorized, csrf):
             size=temp.stat().st_size
             if not 0<size<max_media:raise ValueError("O vídeo convertido excede o limite.")
             result=probe_media(temp)
-            length=float(result["format"]["duration"])
-            if not math.isfinite(length) or length<duration-1 or length>max_duration+.1 or not standard(result,profile):
-                raise ValueError("Conversão incompleta ou fora do padrão.")
+            length=video_duration(result)
+            if length<duration-1 or length>max_duration+.1:
+                raise ValueError(f"Duração incorreta após conversão: origem {duration:.2f}s, saída {length:.2f}s.")
+            if not standard(result,profile):
+                details=", ".join(f"{v.get('codec_name','?')} {v.get('profile','?')} {v.get('width','?')}x{v.get('height','?')} {v.get('pix_fmt','?')} {v.get('avg_frame_rate','?')} FPS SAR={v.get('sample_aspect_ratio','?')}" for v in result.get("streams",[]) if v.get("codec_type")=="video")
+                raise ValueError(f"Formato de saída inválido ({profile}): {details[:150] or 'sem vídeo'}.")
             v=next(v for v in result["streams"] if v["codec_type"]=="video")
             with temp.open("rb") as f:digest=hashlib.file_digest(f,"sha256").hexdigest()
             os.replace(temp,target)
@@ -386,7 +401,7 @@ def register_commercials(app, db, folder, authorized, csrf):
                             current=con.execute("SELECT * FROM commercials WHERE id=?",(ident,)).fetchone()
                             queue_variants(con,current,LOWER_PROFILES,automatic=True)
                 except Exception as exc:
-                    app.logger.warning("Commercial %s profile %s conversion failed: %s",ident,profile,type(exc).__name__)
+                    app.logger.error("Commercial %s profile %s conversion failed: %s: %s",ident,profile,type(exc).__name__,exc,exc_info=True)
                     error=str(exc) if isinstance(exc,ValueError) else "Não foi possível converter o arquivo."
                     with closing(db()) as con,con:
                         if profile:
